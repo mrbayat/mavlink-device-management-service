@@ -1,0 +1,146 @@
+package identity
+
+import (
+	"encoding/hex"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"mavlink-device-management-service/internal/domain"
+)
+
+const (
+	maxDisplayName = 128
+	maxDescription = 512
+	fingerprintLen = 64
+)
+
+// SystemActorID is the domain actor written on create and deactivate.
+var SystemActorID = uuid.MustParse("01900000-0000-7000-8000-000000000001")
+
+// Role is DEVICE or GCS.
+type Role string
+
+const (
+	RoleDevice Role = "DEVICE"
+	RoleGCS    Role = "GCS"
+)
+
+// Status is ACTIVE or INACTIVE.
+type Status string
+
+const (
+	StatusActive   Status = "ACTIVE"
+	StatusInactive Status = "INACTIVE"
+)
+
+// Identity is one device or GCS record.
+type Identity struct {
+	ID            uuid.UUID
+	Role          Role
+	Fingerprint   string
+	Status        Status
+	DisplayName   string
+	Description   string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeactivatedAt *time.Time
+	CreatedBy     uuid.UUID
+	UpdatedBy     uuid.UUID
+	DeactivatedBy *uuid.UUID
+}
+
+// New builds an active identity with a UUIDv7 id.
+func New(role Role, fingerprint, displayName, description string) (Identity, error) {
+	role, err := parseRole(role)
+	if err != nil {
+		return Identity{}, err
+	}
+	fp, err := normalizeFingerprint(fingerprint)
+	if err != nil {
+		return Identity{}, err
+	}
+	name, err := parseDisplayName(displayName)
+	if err != nil {
+		return Identity{}, err
+	}
+	desc, err := parseDescription(description)
+	if err != nil {
+		return Identity{}, err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Identity{}, err
+	}
+	now := time.Now().UTC()
+	return Identity{
+		ID:          id,
+		Role:        role,
+		Fingerprint: fp,
+		Status:      StatusActive,
+		DisplayName: name,
+		Description: desc,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		CreatedBy:   SystemActorID,
+		UpdatedBy:   SystemActorID,
+	}, nil
+}
+
+// Deactivate marks an active identity inactive.
+func (i *Identity) Deactivate() error {
+	if i.Status == StatusInactive {
+		return domain.ErrAlreadyInactive
+	}
+	now := time.Now().UTC()
+	actor := SystemActorID
+	i.Status = StatusInactive
+	i.DeactivatedAt = &now
+	i.DeactivatedBy = &actor
+	i.UpdatedBy = actor
+	i.UpdatedAt = now
+	return nil
+}
+
+func parseRole(role Role) (Role, error) {
+	switch role {
+	case RoleDevice, RoleGCS:
+		return role, nil
+	default:
+		return "", domain.ErrInvalidRole
+	}
+}
+
+func normalizeFingerprint(s string) (string, error) {
+	if len(s) != fingerprintLen {
+		return "", domain.ErrInvalidFingerprint
+	}
+	if _, err := hex.DecodeString(s); err != nil {
+		return "", domain.ErrInvalidFingerprint
+	}
+	return strings.ToLower(s), nil
+}
+
+func parseDisplayName(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	n := utf8.RuneCountInString(s)
+	if n < 1 || n > maxDisplayName || hasControl(s) {
+		return "", domain.ErrInvalidDisplayName
+	}
+	return s, nil
+}
+
+func parseDescription(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxDescription || hasControl(s) {
+		return "", domain.ErrInvalidDescription
+	}
+	return s, nil
+}
+
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
