@@ -69,14 +69,38 @@ func (p *Pool) Close() {
 	}
 }
 
+type txKey struct{}
+
+// WithTx starts one transaction and gives it to repositories on this context.
+func (p *Pool) WithTx(ctx context.Context, fn func(context.Context) error) error {
+	tx, err := p.inner.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (p *Pool) exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return tx.Exec(ctx, sql, args...)
+	}
 	return p.inner.Exec(ctx, sql, args...)
 }
 
 func (p *Pool) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return tx.Query(ctx, sql, args...)
+	}
 	return p.inner.Query(ctx, sql, args...)
 }
 
 func (p *Pool) queryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return tx.QueryRow(ctx, sql, args...)
+	}
 	return p.inner.QueryRow(ctx, sql, args...)
 }

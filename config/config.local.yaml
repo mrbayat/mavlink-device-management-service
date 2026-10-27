@@ -41,3 +41,12 @@ list:
 
 log:
   level: info
+
+outbox:
+  enabled: true
+  relay_enabled: true
+  batch_size: 50
+  event_version: 1
+  topic: mavlink.management.events
+  poll_interval: 1s
+  max_attempts: 5

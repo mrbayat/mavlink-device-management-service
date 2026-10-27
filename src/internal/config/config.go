@@ -18,6 +18,7 @@ type Config struct {
 	Postgres PostgresConfig `yaml:"postgres"`
 	List     ListConfig     `yaml:"list"`
 	Log      LogConfig      `yaml:"log"`
+	Outbox   OutboxConfig   `yaml:"outbox"`
 	Secrets  Secrets        `yaml:"-"`
 }
 
@@ -77,6 +78,17 @@ type ListConfig struct {
 // LogConfig is the slog level name.
 type LogConfig struct {
 	Level string `yaml:"level"`
+}
+
+// OutboxConfig is transactional outbox write and relay tuning.
+type OutboxConfig struct {
+	Enabled      bool     `yaml:"enabled"`
+	RelayEnabled bool     `yaml:"relay_enabled"`
+	BatchSize    int      `yaml:"batch_size"`
+	EventVersion int      `yaml:"event_version"`
+	Topic        string   `yaml:"topic"`
+	PollInterval Duration `yaml:"poll_interval"`
+	MaxAttempts  int      `yaml:"max_attempts"`
 }
 
 // Secrets are read from the environment and never written to YAML.
@@ -176,6 +188,20 @@ func (c *Config) Validate(env string) error {
 	}
 	if c.List.MaxLimit >= 1 && c.List.DefaultLimit > c.List.MaxLimit {
 		v.add("list.default_limit (%d) must be <= max_limit (%d)", c.List.DefaultLimit, c.List.MaxLimit)
+	}
+
+	if c.Outbox.Enabled {
+		if c.Outbox.BatchSize < 1 {
+			v.add("outbox.batch_size must be >= 1, got %d", c.Outbox.BatchSize)
+		}
+		if c.Outbox.MaxAttempts < 1 {
+			v.add("outbox.max_attempts must be >= 1, got %d", c.Outbox.MaxAttempts)
+		}
+		if c.Outbox.EventVersion < 1 {
+			v.add("outbox.event_version must be >= 1, got %d", c.Outbox.EventVersion)
+		}
+		v.requireString("outbox.topic", c.Outbox.Topic)
+		v.requireDuration("outbox.poll_interval", c.Outbox.PollInterval)
 	}
 
 	switch strings.ToLower(strings.TrimSpace(c.Log.Level)) {

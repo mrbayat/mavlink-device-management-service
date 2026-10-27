@@ -1,6 +1,7 @@
 package composition
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	"mavlink-device-management-service/internal/infrastructure/messaging/kafka"
+	"mavlink-device-management-service/internal/infrastructure/outbox"
 	"mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -23,9 +25,11 @@ type Root struct {
 	Cfg    *config.Config
 	Server *http.Server
 
-	redis *redis.Client
-	pg    *postgres.Pool
-	kafka *kafka.Client
+	redis    *redis.Client
+	pg       *postgres.Pool
+	kafka    *kafka.Client
+	producer *kafka.Producer
+	relay    *outbox.Relay
 }
 
 // Build connects Redis, PostgreSQL, then Kafka if enabled, then builds Gin.
@@ -45,9 +49,14 @@ func Build(cfg *config.Config) (*Root, error) {
 	resp := response.New()
 	idRepo := postgres.NewIdentityRepository(r.pg)
 	grantRepo := postgres.NewGrantRepository(r.pg)
-	identities := handler.NewIdentities(appidentity.NewService(idRepo), resp, cfg.List)
-	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo), resp, cfg.List)
+	outboxRepo := postgres.NewOutboxRepository(r.pg)
+	identities := handler.NewIdentities(appidentity.NewService(idRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
+	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
+	if err := r.startRelay(outboxRepo); err != nil {
+		r.CloseInfra()
+		return nil, err
+	}
 	r.Server = &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
 		Handler: router.New(router.Handlers{
@@ -96,8 +105,33 @@ func (r *Root) initKafka() error {
 	return nil
 }
 
-// CloseInfra closes Kafka, Redis, and the pool. HTTP is closed by the caller.
+func (r *Root) startRelay(repo *postgres.OutboxRepository) error {
+	if !r.Cfg.Outbox.Enabled || !r.Cfg.Outbox.RelayEnabled {
+		return nil
+	}
+	if r.kafka == nil {
+		return fmt.Errorf("outbox relay requires kafka")
+	}
+	p, err := kafka.NewProducer(r.Cfg)
+	if err != nil {
+		return r.fail("kafka producer", err)
+	}
+	r.producer = p
+	r.relay = outbox.NewRelay(r.pg, repo, p, r.Cfg.Outbox)
+	r.relay.Start(context.Background())
+	return nil
+}
+
+// CloseInfra stops the relay, then Kafka, Redis, and the pool.
 func (r *Root) CloseInfra() {
+	if r.relay != nil {
+		r.relay.Stop()
+		r.relay = nil
+	}
+	if r.producer != nil {
+		_ = r.producer.Close()
+		r.producer = nil
+	}
 	if r.kafka != nil {
 		_ = r.kafka.Close()
 		r.kafka = nil

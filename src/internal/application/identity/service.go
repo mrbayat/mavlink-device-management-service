@@ -6,8 +6,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	ident "mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/outbox"
 	"mavlink-device-management-service/internal/domain/port"
 )
 
@@ -22,12 +24,15 @@ type ListInput struct {
 
 // Service runs identity use cases against the phase-11 repository port.
 type Service struct {
-	repo port.IdentityRepository
+	repo   port.IdentityRepository
+	tx     port.Tx
+	outbox port.OutboxRepository
+	cfg    config.OutboxConfig
 }
 
-// NewService wires the repository supplied by composition.
-func NewService(repo port.IdentityRepository) *Service {
-	return &Service{repo: repo}
+// NewService wires the repository and optional outbox supplied by composition.
+func NewService(repo port.IdentityRepository, tx port.Tx, events port.OutboxRepository, cfg config.OutboxConfig) *Service {
+	return &Service{repo: repo, tx: tx, outbox: events, cfg: cfg}
 }
 
 // Create builds an active identity and stores it.
@@ -36,7 +41,7 @@ func (s *Service) Create(ctx context.Context, role ident.Role, fingerprint, disp
 	if err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.repo.Create(ctx, id); err != nil {
+	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Create(ctx, id) }, outbox.IdentityCreated, id); err != nil {
 		return ident.Identity{}, err
 	}
 	return id, nil
@@ -83,7 +88,7 @@ func (s *Service) Deactivate(ctx context.Context, id uuid.UUID) (ident.Identity,
 	if err := got.Deactivate(); err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.repo.Update(ctx, got); err != nil {
+	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Update(ctx, got) }, outbox.IdentityDeactivated, got); err != nil {
 		return ident.Identity{}, err
 	}
 	return got, nil
@@ -98,8 +103,28 @@ func (s *Service) Activate(ctx context.Context, id uuid.UUID) (ident.Identity, e
 	if err := got.Activate(); err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.repo.Update(ctx, got); err != nil {
+	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Update(ctx, got) }, outbox.IdentityActivated, got); err != nil {
 		return ident.Identity{}, err
 	}
 	return got, nil
+}
+
+func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, id ident.Identity) error {
+	fn := func(ctx context.Context) error {
+		if err := mutate(ctx); err != nil {
+			return err
+		}
+		if !s.cfg.Enabled || s.outbox == nil {
+			return nil
+		}
+		ev, err := outbox.FromIdentity(eventType, s.cfg.EventVersion, id)
+		if err != nil {
+			return err
+		}
+		return s.outbox.Save(ctx, ev)
+	}
+	if s.cfg.Enabled && s.tx != nil {
+		return s.tx.WithTx(ctx, fn)
+	}
+	return fn(ctx)
 }

@@ -9,17 +9,14 @@ import (
 	"mavlink-device-management-service/internal/config"
 )
 
+var errNoBrokers = errors.New("kafka: no brokers")
+
 // Client is a broker connection used only for reachability.
 type Client struct {
 	inner sarama.Client
 }
 
-// Open dials the brokers and reads metadata. It does not create topics or messages.
-func Open(cfg *config.Config) (*Client, error) {
-	brokers := splitBrokers(cfg.Secrets.KafkaBrokers)
-	if len(brokers) == 0 {
-		return nil, errors.New("kafka: no brokers")
-	}
+func newSaramaConfig(cfg *config.Config) *sarama.Config {
 	sc := sarama.NewConfig()
 	sc.Net.DialTimeout = cfg.Kafka.DialTimeout.Duration()
 	sc.Net.ReadTimeout = cfg.Kafka.DialTimeout.Duration()
@@ -32,7 +29,16 @@ func Open(cfg *config.Config) (*Client, error) {
 		sc.Net.SASL.User = cfg.Secrets.KafkaUsername
 		sc.Net.SASL.Password = cfg.Secrets.KafkaPassword
 	}
-	c, err := sarama.NewClient(brokers, sc)
+	return sc
+}
+
+// Open dials the brokers and reads metadata. It does not create topics or messages.
+func Open(cfg *config.Config) (*Client, error) {
+	brokers := splitBrokers(cfg.Secrets.KafkaBrokers)
+	if len(brokers) == 0 {
+		return nil, errNoBrokers
+	}
+	c, err := sarama.NewClient(brokers, newSaramaConfig(cfg))
 	if err != nil {
 		return nil, err
 	}
