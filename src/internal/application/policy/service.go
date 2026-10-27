@@ -3,13 +3,25 @@ package policy
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/outbox"
 	dompolicy "mavlink-device-management-service/internal/domain/policy"
 	"mavlink-device-management-service/internal/domain/port"
 )
+
+// ListInput is one page of publications plus optional search fields.
+type ListInput struct {
+	Limit    int
+	Page     int
+	Revision int64
+	Status   string
+}
 
 // Service publishes one router policy revision.
 type Service struct {
@@ -74,4 +86,31 @@ func (s *Service) Publish(ctx context.Context, description string) (dompolicy.Pu
 	}
 	slog.Info("router policy", "revision", pub.Revision, "status", pub.Status, "topic", s.cfg.PolicyTopic)
 	return pub, nil
+}
+
+// Get returns one publication including the stored snapshot bytes.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (dompolicy.Publication, error) {
+	return s.pubs.Get(ctx, id)
+}
+
+// List returns one page of publications without snapshot. page is 1-based.
+func (s *Service) List(ctx context.Context, in ListInput) ([]dompolicy.Publication, error) {
+	filter, err := listFilter(in)
+	if err != nil {
+		return nil, err
+	}
+	return s.pubs.List(ctx, filter)
+}
+
+func listFilter(in ListInput) (dompolicy.ListFilter, error) {
+	status := strings.TrimSpace(in.Status)
+	if status != "" && !dompolicy.ValidStatus(status) {
+		return dompolicy.ListFilter{}, domain.ErrInvalidStatus
+	}
+	return dompolicy.ListFilter{
+		Revision: in.Revision,
+		Status:   status,
+		Limit:    in.Limit,
+		Offset:   (in.Page - 1) * in.Limit,
+	}, nil
 }

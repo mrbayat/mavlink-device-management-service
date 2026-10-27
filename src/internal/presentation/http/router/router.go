@@ -53,6 +53,9 @@ func New(h Handlers, runMode string) *gin.Engine {
 	}
 	if h.Policy != nil {
 		r.POST("/api/management/v1/router/publish", h.Policy.Publish)
+		g := r.Group("/api/management/v1/router/publications")
+		g.GET("", h.Policy.List)
+		g.GET("/:id", h.Policy.Get)
 	}
 	return r
 }

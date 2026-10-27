@@ -18,6 +18,8 @@ var (
 	ErrGrantConflict          = errors.New("grant already exists")
 	ErrInvalidGrantEndpoints  = errors.New("grant endpoints are invalid")
 
+	ErrPublicationNotFound = errors.New("router publication not found")
+
 	ErrInvalidCertRole     = errors.New("certificate role is invalid")
 	ErrInvalidCertID       = errors.New("certificate id is invalid")
 	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")

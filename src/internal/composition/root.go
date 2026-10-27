@@ -55,7 +55,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	identities := handler.NewIdentities(appidentity.NewService(idRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
-	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp)
+	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
 	if err := r.startRelay(outboxRepo, policyRepo); err != nil {
 		r.CloseInfra()
 		return nil, err
@@ -106,6 +106,13 @@ func (r *Root) initKafka() error {
 	}
 	r.kafka = c
 	slog.Info("kafka connected", "brokers", r.Cfg.Secrets.KafkaBrokers)
+	if topic := strings.TrimSpace(r.Cfg.Outbox.PolicyTopic); topic != "" {
+		created, err := kafka.EnsureTopic(r.Cfg, topic)
+		if err != nil {
+			return r.fail("kafka", err)
+		}
+		slog.Info("kafka topic", "topic", topic, "created", created)
+	}
 	return nil
 }
 

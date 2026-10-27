@@ -3,10 +3,14 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/policy"
 )
 
@@ -46,6 +50,81 @@ func (r *PolicyRepository) Create(ctx context.Context, p policy.Publication) err
 		p.UpdatedAt.UTC(),
 	)
 	return err
+}
+
+// Get returns one row including the stored snapshot JSON, or ErrPublicationNotFound.
+func (r *PolicyRepository) Get(ctx context.Context, id uuid.UUID) (policy.Publication, error) {
+	got, err := scanPublicationDetail(r.pool.queryRow(ctx, sqlPolicyGet, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return policy.Publication{}, domain.ErrPublicationNotFound
+	}
+	return got, err
+}
+
+// List returns a page ordered by revision then id, both descending. It does not read snapshot.
+func (r *PolicyRepository) List(ctx context.Context, filter policy.ListFilter) ([]policy.Publication, error) {
+	q, args := policyListQuery(filter)
+	rows, err := r.pool.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy.Publication, error) {
+		return scanPublication(row)
+	})
+}
+
+func policyListQuery(filter policy.ListFilter) (string, []any) {
+	conds := make([]string, 0, 2)
+	args := make([]any, 0, 4)
+	eq := func(col string, v any) {
+		args = append(args, v)
+		conds = append(conds, fmt.Sprintf("%s = $%d", col, len(args)))
+	}
+	if filter.Revision > 0 {
+		eq("revision", filter.Revision)
+	}
+	if filter.Status != "" {
+		eq("status", filter.Status)
+	}
+
+	var b strings.Builder
+	b.WriteString(sqlPolicyList)
+	if len(conds) > 0 {
+		b.WriteString(" WHERE ")
+		b.WriteString(strings.Join(conds, " AND "))
+	}
+	fmt.Fprintf(&b, " ORDER BY revision DESC, id DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+	args = append(args, filter.Limit, filter.Offset)
+	return b.String(), args
+}
+
+func scanPublication(row rowScanner) (policy.Publication, error) {
+	var p policy.Publication
+	if err := row.Scan(
+		&p.ID, &p.Revision, &p.Description, &p.PublishedBy, &p.PublishedAt,
+		&p.Status, &p.CreatedAt, &p.UpdatedAt,
+	); err != nil {
+		return policy.Publication{}, err
+	}
+	return utcPublication(p), nil
+}
+
+func scanPublicationDetail(row rowScanner) (policy.Publication, error) {
+	var p policy.Publication
+	if err := row.Scan(
+		&p.ID, &p.Revision, &p.Description, &p.PublishedBy, &p.PublishedAt,
+		&p.SnapshotJSON, &p.Status, &p.CreatedAt, &p.UpdatedAt,
+	); err != nil {
+		return policy.Publication{}, err
+	}
+	return utcPublication(p), nil
+}
+
+func utcPublication(p policy.Publication) policy.Publication {
+	p.PublishedAt = p.PublishedAt.UTC()
+	p.CreatedAt = p.CreatedAt.UTC()
+	p.UpdatedAt = p.UpdatedAt.UTC()
+	return p
 }
 
 // MarkStatus updates only status. The trigger refreshes updated_at.
