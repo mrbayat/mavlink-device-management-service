@@ -8,8 +8,9 @@ var (
 	ErrInvalidDisplayName = errors.New("identity display name is invalid")
 	ErrInvalidDescription = errors.New("identity description is invalid")
 
-	ErrAlreadyInactive  = errors.New("identity is already inactive")
-	ErrIdentityNotFound = errors.New("identity not found")
+	ErrAlreadyInactive      = errors.New("identity is already inactive")
+	ErrIdentityNotFound     = errors.New("identity not found")
+	ErrFingerprintConflict  = errors.New("identity fingerprint already exists")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.

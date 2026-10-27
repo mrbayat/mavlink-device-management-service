@@ -1,0 +1,32 @@
+package errmap
+
+import (
+	"errors"
+	"net/http"
+
+	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/presentation/http/binding"
+)
+
+// Status maps a use-case or binding error to an HTTP status. It never exposes SQL.
+func Status(err error) int {
+	if err == nil {
+		return http.StatusOK
+	}
+	switch {
+	case errors.Is(err, domain.ErrIdentityNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, domain.ErrFingerprintConflict),
+		errors.Is(err, domain.ErrAlreadyInactive):
+		return http.StatusConflict
+	case errors.Is(err, binding.ErrInvalidJSON),
+		errors.Is(err, binding.ErrUnknownField),
+		errors.Is(err, binding.ErrTrailingData),
+		errors.Is(err, binding.ErrInvalidFieldType),
+		errors.Is(err, binding.ErrBodyTooLarge):
+		return http.StatusBadRequest
+	case domain.IsValidation(err):
+		return http.StatusBadRequest
+	}
+	return http.StatusInternalServerError
+}

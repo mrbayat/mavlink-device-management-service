@@ -13,5 +13,5 @@ type IdentityRepository interface {
 	Create(ctx context.Context, id identity.Identity) error
 	Update(ctx context.Context, id identity.Identity) error
 	Get(ctx context.Context, id uuid.UUID) (identity.Identity, error)
-	List(ctx context.Context) ([]identity.Identity, error)
+	List(ctx context.Context, limit, offset int) ([]identity.Identity, error)
 }

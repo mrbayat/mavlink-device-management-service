@@ -9,7 +9,8 @@ import (
 
 // Handlers are the HTTP endpoints registered in this phase.
 type Handlers struct {
-	Health *handler.Health
+	Health     *handler.Health
+	Identities *handler.Identities
 }
 
 // New builds a Gin engine with Correlation, Recovery, and Logging.
@@ -25,5 +26,12 @@ func New(h Handlers, runMode string) *gin.Engine {
 		middleware.Logging(),
 	)
 	r.GET("/health", h.Health.Handle)
+	if h.Identities != nil {
+		g := r.Group("/api/management/v1/identities")
+		g.POST("", h.Identities.Create)
+		g.GET("", h.Identities.List)
+		g.GET("/:id", h.Identities.Get)
+		g.POST("/:id/deactivate", h.Identities.Deactivate)
+	}
 	return r
 }

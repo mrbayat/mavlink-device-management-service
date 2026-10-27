@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	"mavlink-device-management-service/internal/infrastructure/messaging/kafka"
@@ -39,9 +40,17 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.CloseInfra()
 		return nil, err
 	}
+	resp := response.New()
+	identities := handler.NewIdentities(
+		appidentity.NewService(postgres.NewIdentityRepository(r.pg)),
+		resp,
+	)
 	r.Server = &http.Server{
-		Addr:    fmt.Sprintf(":%d", cfg.Server.InternalPort),
-		Handler: router.New(router.Handlers{Health: handler.NewHealth(r.pg.Ping, response.New())}, cfg.Server.RunMode),
+		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
+		Handler: router.New(router.Handlers{
+			Health:     handler.NewHealth(r.pg.Ping, resp),
+			Identities: identities,
+		}, cfg.Server.RunMode),
 	}
 	return r, nil
 }

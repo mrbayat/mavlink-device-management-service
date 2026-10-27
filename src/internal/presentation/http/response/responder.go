@@ -12,3 +12,8 @@ func New() Responder { return Responder{} }
 func (Responder) Empty(c *gin.Context, status int) {
 	c.AbortWithStatus(status)
 }
+
+// JSON writes status and a JSON body.
+func (Responder) JSON(c *gin.Context, status int, body any) {
+	c.JSON(status, body)
+}

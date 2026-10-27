@@ -18,8 +18,8 @@ func TestIsValidation(t *testing.T) {
 	if !domain.IsValidation(domain.ErrInvalidRole) {
 		t.Fatal("invalid role should be validation")
 	}
-	if domain.IsValidation(domain.ErrAlreadyInactive) || domain.IsValidation(domain.ErrIdentityNotFound) {
-		t.Fatal("already-inactive and not-found are not validation")
+	if domain.IsValidation(domain.ErrAlreadyInactive) || domain.IsValidation(domain.ErrIdentityNotFound) || domain.IsValidation(domain.ErrFingerprintConflict) {
+		t.Fatal("already-inactive, not-found, and conflict are not validation")
 	}
 }
 

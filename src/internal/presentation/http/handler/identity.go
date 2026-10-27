@@ -1,0 +1,140 @@
+package handler
+
+import (
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	appidentity "mavlink-device-management-service/internal/application/identity"
+	ident "mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/infrastructure/logging"
+	"mavlink-device-management-service/internal/presentation/http/binding"
+	"mavlink-device-management-service/internal/presentation/http/dto"
+	"mavlink-device-management-service/internal/presentation/http/errmap"
+	"mavlink-device-management-service/internal/presentation/http/response"
+)
+
+const (
+	defaultListLimit = 50
+	maxListLimit     = 100
+	defaultListPage  = 1
+)
+
+// Identities serves the identity HTTP routes.
+type Identities struct {
+	app  *appidentity.Service
+	resp response.Responder
+}
+
+// NewIdentities wires the use case supplied by composition.
+func NewIdentities(app *appidentity.Service, resp response.Responder) *Identities {
+	return &Identities{app: app, resp: resp}
+}
+
+// Create handles POST /api/management/v1/identities.
+func (h *Identities) Create(c *gin.Context) {
+	var req dto.CreateIdentityRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	id, err := h.app.Create(c.Request.Context(), ident.Role(req.Role), req.Fingerprint, req.DisplayName, req.Description)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusCreated, dto.FromIdentity(id))
+}
+
+// Get handles GET /api/management/v1/identities/:id.
+func (h *Identities) Get(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.Get(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromIdentity(got))
+}
+
+// List handles GET /api/management/v1/identities.
+func (h *Identities) List(c *gin.Context) {
+	limit, page, ok := parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.app.List(c.Request.Context(), limit, page)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.IdentityListResponse{
+		Items: dto.FromIdentities(items),
+		Limit: limit,
+		Page:  page,
+	})
+}
+
+// Deactivate handles POST /api/management/v1/identities/:id/deactivate.
+func (h *Identities) Deactivate(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.Deactivate(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromIdentity(got))
+}
+
+func (h *Identities) fail(c *gin.Context, err error) {
+	status := errmap.Status(err)
+	if status >= http.StatusInternalServerError {
+		slog.Error("http",
+			"method", c.Request.Method,
+			"path", c.FullPath(),
+			"status", status,
+			"request_id", logging.RequestID(c.Request.Context()),
+		)
+	}
+	h.resp.Empty(c, status)
+}
+
+func parsePathID(c *gin.Context) (uuid.UUID, bool) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func parseListQuery(c *gin.Context) (limit, page int, ok bool) {
+	limit = defaultListLimit
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > maxListLimit {
+			return 0, 0, false
+		}
+		limit = n
+	}
+	page = defaultListPage
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return 0, 0, false
+		}
+		page = n
+	}
+	return limit, page, true
+}

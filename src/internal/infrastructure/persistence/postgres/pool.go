@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"mavlink-device-management-service/internal/config"
@@ -65,4 +67,16 @@ func (p *Pool) Close() {
 	if p != nil && p.inner != nil {
 		p.inner.Close()
 	}
+}
+
+func (p *Pool) exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return p.inner.Exec(ctx, sql, args...)
+}
+
+func (p *Pool) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return p.inner.Query(ctx, sql, args...)
+}
+
+func (p *Pool) queryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return p.inner.QueryRow(ctx, sql, args...)
 }
