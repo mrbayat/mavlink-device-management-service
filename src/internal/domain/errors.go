@@ -13,6 +13,10 @@ var (
 	ErrAlreadyActive       = errors.New("identity is already active")
 	ErrIdentityNotFound    = errors.New("identity not found")
 	ErrFingerprintConflict = errors.New("identity fingerprint already exists")
+
+	ErrGrantNotFound          = errors.New("grant not found")
+	ErrGrantConflict          = errors.New("grant already exists")
+	ErrInvalidGrantEndpoints  = errors.New("grant endpoints are invalid")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -22,7 +26,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidFingerprint),
 		errors.Is(err, ErrInvalidDisplayName),
 		errors.Is(err, ErrInvalidDescription),
-		errors.Is(err, ErrInvalidStatus):
+		errors.Is(err, ErrInvalidStatus),
+		errors.Is(err, ErrInvalidGrantEndpoints):
 		return true
 	}
 	return false

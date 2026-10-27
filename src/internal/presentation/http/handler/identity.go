@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	appidentity "mavlink-device-management-service/internal/application/identity"
+	"mavlink-device-management-service/internal/config"
 	ident "mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
@@ -18,21 +19,16 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-const (
-	defaultListLimit = 50
-	maxListLimit     = 100
-	defaultListPage  = 1
-)
-
 // Identities serves the identity HTTP routes.
 type Identities struct {
 	app  *appidentity.Service
 	resp response.Responder
+	list config.ListConfig
 }
 
 // NewIdentities wires the use case supplied by composition.
-func NewIdentities(app *appidentity.Service, resp response.Responder) *Identities {
-	return &Identities{app: app, resp: resp}
+func NewIdentities(app *appidentity.Service, resp response.Responder, list config.ListConfig) *Identities {
+	return &Identities{app: app, resp: resp, list: list}
 }
 
 // Create handles POST /api/management/v1/identities.
@@ -67,7 +63,7 @@ func (h *Identities) Get(c *gin.Context) {
 
 // List handles GET /api/management/v1/identities.
 func (h *Identities) List(c *gin.Context) {
-	q, ok := parseListQuery(c)
+	q, ok := h.parseListQuery(c)
 	if !ok {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
@@ -135,17 +131,17 @@ func parsePathID(c *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-func parseListQuery(c *gin.Context) (appidentity.ListInput, bool) {
+func (h *Identities) parseListQuery(c *gin.Context) (appidentity.ListInput, bool) {
 	in := appidentity.ListInput{
-		Limit:       defaultListLimit,
-		Page:        defaultListPage,
+		Limit:       h.list.DefaultLimit,
+		Page:        h.list.DefaultPage,
 		Role:        strings.TrimSpace(c.Query("role")),
 		Status:      strings.TrimSpace(c.Query("status")),
 		DisplayName: strings.TrimSpace(c.Query("display_name")),
 	}
 	if raw := c.Query("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
-		if err != nil || n < 0 || n > maxListLimit {
+		if err != nil || n < 0 || n > h.list.MaxLimit {
 			return appidentity.ListInput{}, false
 		}
 		in.Limit = n

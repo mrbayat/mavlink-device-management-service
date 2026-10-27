@@ -16,6 +16,7 @@ type Config struct {
 	Redis    RedisConfig    `yaml:"redis"`
 	Kafka    KafkaConfig    `yaml:"kafka"`
 	Postgres PostgresConfig `yaml:"postgres"`
+	List     ListConfig     `yaml:"list"`
 	Log      LogConfig      `yaml:"log"`
 	Secrets  Secrets        `yaml:"-"`
 }
@@ -64,6 +65,13 @@ type PostgresConfig struct {
 	LogSlowQueryDuration      Duration `yaml:"log_slow_query_duration"`
 	EnableQueryLogging        bool     `yaml:"enable_query_logging"`
 	EnablePoolStats           bool     `yaml:"enable_pool_stats"`
+}
+
+// ListConfig is list pagination for Identity and Grant.
+type ListConfig struct {
+	DefaultLimit int `yaml:"default_limit"`
+	MaxLimit     int `yaml:"max_limit"`
+	DefaultPage  int `yaml:"default_page"`
 }
 
 // LogConfig is the slog level name.
@@ -156,6 +164,19 @@ func (c *Config) Validate(env string) error {
 	v.requireDuration("postgres.default_query_timeout", c.Postgres.DefaultQueryTimeout)
 	v.requireDuration("postgres.default_transaction_timeout", c.Postgres.DefaultTransactionTimeout)
 	v.requireDuration("postgres.log_slow_query_duration", c.Postgres.LogSlowQueryDuration)
+
+	if c.List.DefaultPage < 1 {
+		v.add("list.default_page must be >= 1, got %d", c.List.DefaultPage)
+	}
+	if c.List.MaxLimit < 1 {
+		v.add("list.max_limit must be >= 1, got %d", c.List.MaxLimit)
+	}
+	if c.List.DefaultLimit < 0 {
+		v.add("list.default_limit must be >= 0, got %d", c.List.DefaultLimit)
+	}
+	if c.List.MaxLimit >= 1 && c.List.DefaultLimit > c.List.MaxLimit {
+		v.add("list.default_limit (%d) must be <= max_limit (%d)", c.List.DefaultLimit, c.List.MaxLimit)
+	}
 
 	switch strings.ToLower(strings.TrimSpace(c.Log.Level)) {
 	case "debug", "info", "warn", "error":

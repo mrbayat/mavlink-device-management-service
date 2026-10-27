@@ -14,9 +14,11 @@ func Status(err error) int {
 		return http.StatusOK
 	}
 	switch {
-	case errors.Is(err, domain.ErrIdentityNotFound):
+	case errors.Is(err, domain.ErrIdentityNotFound),
+		errors.Is(err, domain.ErrGrantNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrFingerprintConflict),
+		errors.Is(err, domain.ErrGrantConflict),
 		errors.Is(err, domain.ErrAlreadyInactive),
 		errors.Is(err, domain.ErrAlreadyActive):
 		return http.StatusConflict

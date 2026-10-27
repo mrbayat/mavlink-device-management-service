@@ -34,5 +34,10 @@ postgres:
   enable_query_logging: false
   enable_pool_stats: false
 
+list:
+  default_limit: 50
+  max_limit: 100
+  default_page: 1
+
 log:
   level: info

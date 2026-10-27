@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
@@ -41,15 +42,16 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, err
 	}
 	resp := response.New()
-	identities := handler.NewIdentities(
-		appidentity.NewService(postgres.NewIdentityRepository(r.pg)),
-		resp,
-	)
+	idRepo := postgres.NewIdentityRepository(r.pg)
+	grantRepo := postgres.NewGrantRepository(r.pg)
+	identities := handler.NewIdentities(appidentity.NewService(idRepo), resp, cfg.List)
+	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo), resp, cfg.List)
 	r.Server = &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
 		Handler: router.New(router.Handlers{
 			Health:     handler.NewHealth(r.pg.Ping, resp),
 			Identities: identities,
+			Grants:     grants,
 		}, cfg.Server.RunMode),
 	}
 	return r, nil
