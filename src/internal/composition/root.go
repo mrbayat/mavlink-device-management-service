@@ -10,6 +10,7 @@ import (
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
+	apppolicy "mavlink-device-management-service/internal/application/policy"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	"mavlink-device-management-service/internal/infrastructure/messaging/kafka"
@@ -50,10 +51,12 @@ func Build(cfg *config.Config) (*Root, error) {
 	idRepo := postgres.NewIdentityRepository(r.pg)
 	grantRepo := postgres.NewGrantRepository(r.pg)
 	outboxRepo := postgres.NewOutboxRepository(r.pg)
+	policyRepo := postgres.NewPolicyRepository(r.pg)
 	identities := handler.NewIdentities(appidentity.NewService(idRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
-	if err := r.startRelay(outboxRepo); err != nil {
+	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp)
+	if err := r.startRelay(outboxRepo, policyRepo); err != nil {
 		r.CloseInfra()
 		return nil, err
 	}
@@ -64,6 +67,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Identities: identities,
 			Grants:     grants,
 			Certs:      certs,
+			Policy:     policy,
 		}, cfg.Server.RunMode),
 	}
 	return r, nil
@@ -105,7 +109,7 @@ func (r *Root) initKafka() error {
 	return nil
 }
 
-func (r *Root) startRelay(repo *postgres.OutboxRepository) error {
+func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {
 	if !r.Cfg.Outbox.Enabled || !r.Cfg.Outbox.RelayEnabled {
 		return nil
 	}
@@ -117,7 +121,7 @@ func (r *Root) startRelay(repo *postgres.OutboxRepository) error {
 		return r.fail("kafka producer", err)
 	}
 	r.producer = p
-	r.relay = outbox.NewRelay(r.pg, repo, p, r.Cfg.Outbox)
+	r.relay = outbox.NewRelay(r.pg, repo, pubs, p, r.Cfg.Outbox)
 	r.relay.Start(context.Background())
 	return nil
 }

@@ -13,6 +13,7 @@ type Handlers struct {
 	Identities *handler.Identities
 	Grants     *handler.Grants
 	Certs      *handler.Certs
+	Policy     *handler.Policy
 }
 
 // New builds a Gin engine with Correlation, Recovery, and Logging.
@@ -49,6 +50,9 @@ func New(h Handlers, runMode string) *gin.Engine {
 		g.POST("/ca", h.Certs.IssueCA)
 		g.POST("/client", h.Certs.IssueClient)
 		g.POST("/server", h.Certs.IssueServer)
+	}
+	if h.Policy != nil {
+		r.POST("/api/management/v1/router/publish", h.Policy.Publish)
 	}
 	return r
 }

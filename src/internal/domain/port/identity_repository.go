@@ -14,4 +14,5 @@ type IdentityRepository interface {
 	Update(ctx context.Context, id identity.Identity) error
 	Get(ctx context.Context, id uuid.UUID) (identity.Identity, error)
 	List(ctx context.Context, filter identity.ListFilter) ([]identity.Identity, error)
+	ListAll(ctx context.Context) ([]identity.Identity, error)
 }

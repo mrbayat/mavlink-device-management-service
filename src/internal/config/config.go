@@ -87,6 +87,7 @@ type OutboxConfig struct {
 	BatchSize    int      `yaml:"batch_size"`
 	EventVersion int      `yaml:"event_version"`
 	Topic        string   `yaml:"topic"`
+	PolicyTopic  string   `yaml:"policy_topic"`
 	PollInterval Duration `yaml:"poll_interval"`
 	MaxAttempts  int      `yaml:"max_attempts"`
 }
@@ -201,6 +202,7 @@ func (c *Config) Validate(env string) error {
 			v.add("outbox.event_version must be >= 1, got %d", c.Outbox.EventVersion)
 		}
 		v.requireString("outbox.topic", c.Outbox.Topic)
+		v.requireString("outbox.policy_topic", c.Outbox.PolicyTopic)
 		v.requireDuration("outbox.poll_interval", c.Outbox.PollInterval)
 	}
 

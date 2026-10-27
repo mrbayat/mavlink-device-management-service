@@ -81,9 +81,26 @@ SELECT id, aggregate_type, aggregate_id, event_type, partition_key,
 	payload, status, attempts, last_error, created_at, published_at
 FROM outbox_events
 WHERE status = 1
+	AND event_type <> 'router.policy.published'
 ORDER BY created_at ASC, id ASC
 LIMIT $1
 FOR UPDATE SKIP LOCKED`
+
+	sqlOutboxClaimOldestPolicy = `
+SELECT id, aggregate_type, aggregate_id, event_type, partition_key,
+	payload, status, attempts, last_error, created_at, published_at
+FROM outbox_events
+WHERE status = 1
+	AND event_type = 'router.policy.published'
+ORDER BY created_at ASC, id ASC
+LIMIT 1
+FOR UPDATE SKIP LOCKED`
+
+	sqlOutboxMarkRetry = `
+UPDATE outbox_events
+SET attempts = attempts + 1,
+	last_error = $2
+WHERE id = $1::uuid AND status = 1`
 
 	sqlOutboxMarkPublished = `
 UPDATE outbox_events
@@ -97,4 +114,34 @@ SET attempts = attempts + 1,
 	last_error = $2,
 	status = CASE WHEN attempts + 1 >= $3 THEN 3 ELSE status END
 WHERE id = $1::uuid AND status = 1`
+)
+
+const (
+	sqlIdentityListAll = `
+SELECT ` + identityColumns + `
+FROM identities
+ORDER BY id ASC`
+
+	sqlGrantListAll = sqlGrantSelect + `
+ORDER BY g.device_id ASC, g.gcs_id ASC`
+
+	sqlPolicyBumpRevision = `
+UPDATE router_policy_counter
+SET revision = revision + 1
+WHERE id = true
+RETURNING revision`
+
+	sqlPolicyInsert = `
+INSERT INTO router_policy_publications (
+	id, revision, description, published_by, published_at,
+	snapshot, status, created_at, updated_at
+) VALUES (
+	$1::uuid, $2, $3, NULL, $4,
+	$5::jsonb, $6, $7, $8
+)`
+
+	sqlPolicyMarkStatus = `
+UPDATE router_policy_publications
+SET status = $2
+WHERE id = $1::uuid`
 )

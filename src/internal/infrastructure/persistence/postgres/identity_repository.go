@@ -77,6 +77,17 @@ func (r *IdentityRepository) Get(ctx context.Context, id uuid.UUID) (identity.Id
 	return got, err
 }
 
+// ListAll returns every identity ordered by id. It is used inside a policy snapshot transaction.
+func (r *IdentityRepository) ListAll(ctx context.Context) ([]identity.Identity, error) {
+	rows, err := r.pool.query(ctx, sqlIdentityListAll)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (identity.Identity, error) {
+		return scanIdentity(row)
+	})
+}
+
 // List returns a page ordered by created_at then id.
 func (r *IdentityRepository) List(ctx context.Context, filter identity.ListFilter) ([]identity.Identity, error) {
 	q, args := listQuery(filter)

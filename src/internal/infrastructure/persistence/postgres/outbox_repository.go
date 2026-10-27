@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -65,6 +66,18 @@ func (r *OutboxRepository) ClaimPending(ctx context.Context, limit int) ([]outbo
 	})
 }
 
+// ClaimOldestPolicy locks the oldest pending router.policy.published row.
+func (r *OutboxRepository) ClaimOldestPolicy(ctx context.Context) (outbox.Event, bool, error) {
+	ev, err := scanOutbox(r.pool.queryRow(ctx, sqlOutboxClaimOldestPolicy))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return outbox.Event{}, false, nil
+		}
+		return outbox.Event{}, false, err
+	}
+	return ev, true, nil
+}
+
 // MarkPublished sets status 2 and published_at in the current transaction.
 func (r *OutboxRepository) MarkPublished(ctx context.Context, ids []uuid.UUID) error {
 	if len(ids) == 0 {
@@ -91,6 +104,18 @@ func (r *OutboxRepository) MarkFailed(ctx context.Context, id uuid.UUID, cause s
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("outbox: no rows failed")
+	}
+	return nil
+}
+
+// MarkRetry increments attempts and last_error but leaves status pending.
+func (r *OutboxRepository) MarkRetry(ctx context.Context, id uuid.UUID, cause string) error {
+	tag, err := r.pool.exec(ctx, sqlOutboxMarkRetry, id, cause)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("outbox: no rows retried")
 	}
 	return nil
 }

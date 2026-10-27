@@ -72,6 +72,17 @@ func (r *GrantRepository) Get(ctx context.Context, id uuid.UUID) (grant.Grant, e
 	return got, err
 }
 
+// ListAll returns every grant ordered by device then gcs.
+func (r *GrantRepository) ListAll(ctx context.Context) ([]grant.Grant, error) {
+	rows, err := r.pool.query(ctx, sqlGrantListAll)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (grant.Grant, error) {
+		return scanGrant(row)
+	})
+}
+
 // List returns a page ordered by created_at then id.
 func (r *GrantRepository) List(ctx context.Context, filter grant.ListFilter) ([]grant.Grant, error) {
 	q, args := grantListQuery(filter)

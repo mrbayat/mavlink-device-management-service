@@ -14,4 +14,5 @@ type GrantRepository interface {
 	Update(ctx context.Context, g grant.Grant) error
 	Get(ctx context.Context, id uuid.UUID) (grant.Grant, error)
 	List(ctx context.Context, filter grant.ListFilter) ([]grant.Grant, error)
+	ListAll(ctx context.Context) ([]grant.Grant, error)
 }

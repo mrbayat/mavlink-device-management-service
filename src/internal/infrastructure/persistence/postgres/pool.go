@@ -73,7 +73,16 @@ type txKey struct{}
 
 // WithTx starts one transaction and gives it to repositories on this context.
 func (p *Pool) WithTx(ctx context.Context, fn func(context.Context) error) error {
-	tx, err := p.inner.Begin(ctx)
+	return p.withIso(ctx, pgx.ReadCommitted, fn)
+}
+
+// WithRepeatableRead starts one REPEATABLE READ transaction.
+func (p *Pool) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
+	return p.withIso(ctx, pgx.RepeatableRead, fn)
+}
+
+func (p *Pool) withIso(ctx context.Context, iso pgx.TxIsoLevel, fn func(context.Context) error) error {
+	tx, err := p.inner.BeginTx(ctx, pgx.TxOptions{IsoLevel: iso})
 	if err != nil {
 		return err
 	}

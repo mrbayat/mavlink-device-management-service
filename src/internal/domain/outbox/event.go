@@ -2,12 +2,14 @@ package outbox
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/policy"
 )
 
 const (
@@ -24,6 +26,9 @@ const (
 	GrantCreated        = "grant.created"
 	GrantDeactivated    = "grant.deactivated"
 	GrantActivated      = "grant.activated"
+
+	AggregateRouterPolicy = policy.AggregateType
+	PolicyPublished       = policy.EventPublished
 )
 
 // Envelope is the JSON stored in outbox_events.payload.
@@ -108,6 +113,16 @@ func FromGrant(eventType string, version int, g grant.Grant) (Event, error) {
 		"mode":      g.Mode,
 		"status":    string(g.Status),
 	})
+}
+
+// FromPolicy builds a router policy event. partition_key is the decimal revision.
+func FromPolicy(version int, pub policy.Publication) (Event, error) {
+	ev, err := New(AggregateRouterPolicy, pub.ID, PolicyPublished, version, pub.PublishedAt, pub.Message)
+	if err != nil {
+		return Event{}, err
+	}
+	ev.PartitionKey = strconv.FormatInt(pub.Revision, 10)
+	return ev, nil
 }
 
 func idStrOf(id uuid.UUID) string {
