@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-const maxBodyBytes = 8 << 10
+const (
+	maxBodyBytes     = 8 << 10
+	MaxCertBodyBytes = 64 << 10
+)
 
 var (
 	ErrInvalidJSON      = errors.New("invalid json")
@@ -20,13 +23,46 @@ var (
 
 // StrictDecode reads one JSON value, rejects unknown fields, and caps the body at 8 KiB.
 func StrictDecode[T any](r io.Reader, out *T) error {
-	body, err := io.ReadAll(io.LimitReader(r, maxBodyBytes+1))
+	return StrictDecodeMax(r, out, maxBodyBytes)
+}
+
+// StrictDecodeMax is StrictDecode with a caller-chosen byte cap.
+func StrictDecodeMax[T any](r io.Reader, out *T, max int) error {
+	body, err := readBody(r, max)
 	if err != nil {
+		return err
+	}
+	return decodeJSON(body, out)
+}
+
+// StrictDecodeEmptyOrObject accepts an empty body or one JSON object.
+func StrictDecodeEmptyOrObject[T any](r io.Reader, out *T, max int) error {
+	body, err := readBody(r, max)
+	if err != nil {
+		return err
+	}
+	trim := bytes.TrimSpace(body)
+	if len(trim) == 0 {
+		return nil
+	}
+	if trim[0] != '{' {
 		return ErrInvalidJSON
 	}
-	if len(body) > maxBodyBytes {
-		return ErrBodyTooLarge
+	return decodeJSON(body, out)
+}
+
+func readBody(r io.Reader, max int) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, int64(max)+1))
+	if err != nil {
+		return nil, ErrInvalidJSON
 	}
+	if len(body) > max {
+		return nil, ErrBodyTooLarge
+	}
+	return body, nil
+}
+
+func decodeJSON[T any](body []byte, out *T) error {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {

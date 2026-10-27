@@ -17,6 +17,11 @@ var (
 	ErrGrantNotFound          = errors.New("grant not found")
 	ErrGrantConflict          = errors.New("grant already exists")
 	ErrInvalidGrantEndpoints  = errors.New("grant endpoints are invalid")
+
+	ErrInvalidCertRole     = errors.New("certificate role is invalid")
+	ErrInvalidCertID       = errors.New("certificate id is invalid")
+	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")
+	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -27,7 +32,11 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidDisplayName),
 		errors.Is(err, ErrInvalidDescription),
 		errors.Is(err, ErrInvalidStatus),
-		errors.Is(err, ErrInvalidGrantEndpoints):
+		errors.Is(err, ErrInvalidGrantEndpoints),
+		errors.Is(err, ErrInvalidCertRole),
+		errors.Is(err, ErrInvalidCertID),
+		errors.Is(err, ErrInvalidCertDNS),
+		errors.Is(err, ErrInvalidCertMaterial):
 		return true
 	}
 	return false

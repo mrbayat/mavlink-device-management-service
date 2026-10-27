@@ -12,6 +12,7 @@ type Handlers struct {
 	Health     *handler.Health
 	Identities *handler.Identities
 	Grants     *handler.Grants
+	Certs      *handler.Certs
 }
 
 // New builds a Gin engine with Correlation, Recovery, and Logging.
@@ -42,6 +43,12 @@ func New(h Handlers, runMode string) *gin.Engine {
 		g.GET("/:id", h.Grants.Get)
 		g.POST("/:id/deactivate", h.Grants.Deactivate)
 		g.POST("/:id/activate", h.Grants.Activate)
+	}
+	if h.Certs != nil {
+		g := r.Group("/api/management/v1/certs")
+		g.POST("/ca", h.Certs.IssueCA)
+		g.POST("/client", h.Certs.IssueClient)
+		g.POST("/server", h.Certs.IssueServer)
 	}
 	return r
 }
