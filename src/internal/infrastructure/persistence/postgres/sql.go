@@ -28,7 +28,5 @@ WHERE id = $1`
 
 	sqlIdentityList = `
 SELECT ` + identityColumns + `
-FROM identities
-ORDER BY created_at ASC, id ASC
-LIMIT $1 OFFSET $2`
+FROM identities`
 )

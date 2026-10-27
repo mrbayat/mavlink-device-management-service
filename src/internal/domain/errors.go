@@ -7,10 +7,12 @@ var (
 	ErrInvalidFingerprint = errors.New("identity fingerprint is invalid")
 	ErrInvalidDisplayName = errors.New("identity display name is invalid")
 	ErrInvalidDescription = errors.New("identity description is invalid")
+	ErrInvalidStatus      = errors.New("identity status is invalid")
 
-	ErrAlreadyInactive      = errors.New("identity is already inactive")
-	ErrIdentityNotFound     = errors.New("identity not found")
-	ErrFingerprintConflict  = errors.New("identity fingerprint already exists")
+	ErrAlreadyInactive     = errors.New("identity is already inactive")
+	ErrAlreadyActive       = errors.New("identity is already active")
+	ErrIdentityNotFound    = errors.New("identity not found")
+	ErrFingerprintConflict = errors.New("identity fingerprint already exists")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -19,7 +21,8 @@ func IsValidation(err error) bool {
 	case errors.Is(err, ErrInvalidRole),
 		errors.Is(err, ErrInvalidFingerprint),
 		errors.Is(err, ErrInvalidDisplayName),
-		errors.Is(err, ErrInvalidDescription):
+		errors.Is(err, ErrInvalidDescription),
+		errors.Is(err, ErrInvalidStatus):
 		return true
 	}
 	return false

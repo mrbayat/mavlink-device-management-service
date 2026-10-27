@@ -18,7 +18,7 @@ const (
 	fingerprintLen = 64
 )
 
-// SystemActorID is the domain actor written on create and deactivate.
+// SystemActorID is the domain actor written on create, deactivate, and activate.
 var SystemActorID = uuid.MustParse("01900000-0000-7000-8000-000000000001")
 
 // Role is DEVICE or GCS.
@@ -36,6 +36,15 @@ const (
 	StatusActive   Status = "ACTIVE"
 	StatusInactive Status = "INACTIVE"
 )
+
+// ListFilter is the repository page and optional search.
+type ListFilter struct {
+	Role        Role
+	Status      Status
+	DisplayName string
+	Limit       int
+	Offset      int
+}
 
 // Identity is one device or GCS record.
 type Identity struct {
@@ -101,6 +110,20 @@ func (i *Identity) Deactivate() error {
 	i.DeactivatedAt = &now
 	i.DeactivatedBy = &actor
 	i.UpdatedBy = actor
+	i.UpdatedAt = now
+	return nil
+}
+
+// Activate marks an inactive identity active and clears deactivation fields.
+func (i *Identity) Activate() error {
+	if i.Status == StatusActive {
+		return domain.ErrAlreadyActive
+	}
+	now := time.Now().UTC()
+	i.Status = StatusActive
+	i.DeactivatedAt = nil
+	i.DeactivatedBy = nil
+	i.UpdatedBy = SystemActorID
 	i.UpdatedAt = now
 	return nil
 }

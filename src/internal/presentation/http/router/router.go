@@ -32,6 +32,7 @@ func New(h Handlers, runMode string) *gin.Engine {
 		g.GET("", h.Identities.List)
 		g.GET("/:id", h.Identities.Get)
 		g.POST("/:id/deactivate", h.Identities.Deactivate)
+		g.POST("/:id/activate", h.Identities.Activate)
 	}
 	return r
 }

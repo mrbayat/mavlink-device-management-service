@@ -18,8 +18,8 @@ func TestIsValidation(t *testing.T) {
 	if !domain.IsValidation(domain.ErrInvalidRole) {
 		t.Fatal("invalid role should be validation")
 	}
-	if domain.IsValidation(domain.ErrAlreadyInactive) || domain.IsValidation(domain.ErrIdentityNotFound) || domain.IsValidation(domain.ErrFingerprintConflict) {
-		t.Fatal("already-inactive, not-found, and conflict are not validation")
+	if domain.IsValidation(domain.ErrAlreadyInactive) || domain.IsValidation(domain.ErrAlreadyActive) || domain.IsValidation(domain.ErrIdentityNotFound) || domain.IsValidation(domain.ErrFingerprintConflict) {
+		t.Fatal("already-inactive, already-active, not-found, and conflict are not validation")
 	}
 }
 
@@ -120,6 +120,32 @@ func TestDeactivate_RejectsSecondCall(t *testing.T) {
 		t.Fatalf("updated=%v deactivated=%v", id.UpdatedAt, *id.DeactivatedAt)
 	}
 	if err := id.Deactivate(); err != domain.ErrAlreadyInactive {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestActivate_ActiveIdentity(t *testing.T) {
+	t.Parallel()
+	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := id.Activate(); err != domain.ErrAlreadyActive {
+		t.Fatalf("got %v", err)
+	}
+	if err := id.Deactivate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := id.Activate(); err != nil {
+		t.Fatal(err)
+	}
+	if id.Status != identity.StatusActive || id.DeactivatedAt != nil || id.DeactivatedBy != nil {
+		t.Fatalf("active fields: %+v", id)
+	}
+	if id.UpdatedBy != identity.SystemActorID || id.UpdatedAt.Location() != time.UTC {
+		t.Fatalf("updated=%v by=%s", id.UpdatedAt, id.UpdatedBy)
+	}
+	if err := id.Activate(); err != domain.ErrAlreadyActive {
 		t.Fatalf("got %v", err)
 	}
 }

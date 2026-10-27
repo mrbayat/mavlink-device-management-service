@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -66,20 +67,20 @@ func (h *Identities) Get(c *gin.Context) {
 
 // List handles GET /api/management/v1/identities.
 func (h *Identities) List(c *gin.Context) {
-	limit, page, ok := parseListQuery(c)
+	q, ok := parseListQuery(c)
 	if !ok {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, err := h.app.List(c.Request.Context(), limit, page)
+	items, err := h.app.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 	h.resp.JSON(c, http.StatusOK, dto.IdentityListResponse{
 		Items: dto.FromIdentities(items),
-		Limit: limit,
-		Page:  page,
+		Limit: q.Limit,
+		Page:  q.Page,
 	})
 }
 
@@ -91,6 +92,21 @@ func (h *Identities) Deactivate(c *gin.Context) {
 		return
 	}
 	got, err := h.app.Deactivate(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromIdentity(got))
+}
+
+// Activate handles POST /api/management/v1/identities/:id/activate.
+func (h *Identities) Activate(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.Activate(c.Request.Context(), id)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -119,22 +135,27 @@ func parsePathID(c *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-func parseListQuery(c *gin.Context) (limit, page int, ok bool) {
-	limit = defaultListLimit
+func parseListQuery(c *gin.Context) (appidentity.ListInput, bool) {
+	in := appidentity.ListInput{
+		Limit:       defaultListLimit,
+		Page:        defaultListPage,
+		Role:        strings.TrimSpace(c.Query("role")),
+		Status:      strings.TrimSpace(c.Query("status")),
+		DisplayName: strings.TrimSpace(c.Query("display_name")),
+	}
 	if raw := c.Query("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 || n > maxListLimit {
-			return 0, 0, false
+			return appidentity.ListInput{}, false
 		}
-		limit = n
+		in.Limit = n
 	}
-	page = defaultListPage
 	if raw := c.Query("page"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
-			return 0, 0, false
+			return appidentity.ListInput{}, false
 		}
-		page = n
+		in.Page = n
 	}
-	return limit, page, true
+	return in, true
 }

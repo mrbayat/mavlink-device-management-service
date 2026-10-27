@@ -17,7 +17,8 @@ func Status(err error) int {
 	case errors.Is(err, domain.ErrIdentityNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrFingerprintConflict),
-		errors.Is(err, domain.ErrAlreadyInactive):
+		errors.Is(err, domain.ErrAlreadyInactive),
+		errors.Is(err, domain.ErrAlreadyActive):
 		return http.StatusConflict
 	case errors.Is(err, binding.ErrInvalidJSON),
 		errors.Is(err, binding.ErrUnknownField),

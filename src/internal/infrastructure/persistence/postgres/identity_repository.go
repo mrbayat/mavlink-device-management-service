@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -76,14 +78,57 @@ func (r *IdentityRepository) Get(ctx context.Context, id uuid.UUID) (identity.Id
 }
 
 // List returns a page ordered by created_at then id.
-func (r *IdentityRepository) List(ctx context.Context, limit, offset int) ([]identity.Identity, error) {
-	rows, err := r.pool.query(ctx, sqlIdentityList, limit, offset)
+func (r *IdentityRepository) List(ctx context.Context, filter identity.ListFilter) ([]identity.Identity, error) {
+	q, args := listQuery(filter)
+	rows, err := r.pool.query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (identity.Identity, error) {
 		return scanIdentity(row)
 	})
+}
+
+func listQuery(filter identity.ListFilter) (string, []any) {
+	var b strings.Builder
+	b.WriteString(sqlIdentityList)
+	args := make([]any, 0, 5)
+	n := 1
+	and := func(cond string, v any) {
+		if n == 1 {
+			b.WriteString(" WHERE ")
+		} else {
+			b.WriteString(" AND ")
+		}
+		fmt.Fprintf(&b, cond, n)
+		args = append(args, v)
+		n++
+	}
+	if filter.Role != "" {
+		and("role = $%d", string(filter.Role))
+	}
+	if filter.Status != "" {
+		and("status = $%d", string(filter.Status))
+	}
+	if filter.DisplayName != "" {
+		and(`display_name LIKE $%d ESCAPE '\'`, likeContains(filter.DisplayName))
+	}
+	fmt.Fprintf(&b, " ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n, n+1)
+	args = append(args, filter.Limit, filter.Offset)
+	return b.String(), args
+}
+
+func likeContains(s string) string {
+	var b strings.Builder
+	b.WriteByte('%')
+	for _, r := range s {
+		if r == '\\' || r == '%' || r == '_' {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	b.WriteByte('%')
+	return b.String()
 }
 
 type rowScanner interface {
