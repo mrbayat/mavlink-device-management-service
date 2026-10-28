@@ -6,11 +6,12 @@ WORKDIR /app
 
 ENV GOPROXY=https://mirror.abrha.net/repository/go/,direct
 
-COPY go.mod go.sum ./
+COPY src/go.mod src/go.sum ./
 
 RUN go mod download
 
-COPY . .
+COPY src/ .
+COPY config ./config
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-w -s -extldflags '-static'" \
