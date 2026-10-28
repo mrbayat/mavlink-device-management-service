@@ -24,6 +24,16 @@ var (
 	ErrInvalidCertID       = errors.New("certificate id is invalid")
 	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")
 	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
+
+	ErrInvalidUsername     = errors.New("user username is invalid")
+	ErrInvalidFullname     = errors.New("user fullname is invalid")
+	ErrInvalidPasswordHash = errors.New("user password hash is invalid")
+	ErrInvalidUserRole     = errors.New("user role is invalid")
+	ErrInvalidCreatedBy    = errors.New("user created_by is invalid")
+	ErrUserNotFound        = errors.New("user not found")
+	ErrUsernameConflict    = errors.New("user username already exists")
+	ErrUserAlreadyInactive = errors.New("user is already inactive")
+	ErrUserAlreadyActive   = errors.New("user is already active")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -38,7 +48,12 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidCertRole),
 		errors.Is(err, ErrInvalidCertID),
 		errors.Is(err, ErrInvalidCertDNS),
-		errors.Is(err, ErrInvalidCertMaterial):
+		errors.Is(err, ErrInvalidCertMaterial),
+		errors.Is(err, ErrInvalidUsername),
+		errors.Is(err, ErrInvalidFullname),
+		errors.Is(err, ErrInvalidPasswordHash),
+		errors.Is(err, ErrInvalidUserRole),
+		errors.Is(err, ErrInvalidCreatedBy):
 		return true
 	}
 	return false
