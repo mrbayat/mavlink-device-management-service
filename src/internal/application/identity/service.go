@@ -36,12 +36,14 @@ func NewService(repo port.IdentityRepository, tx port.Tx, events port.OutboxRepo
 }
 
 // Create builds an active identity and stores it.
-func (s *Service) Create(ctx context.Context, role ident.Role, fingerprint, displayName, description string) (ident.Identity, error) {
-	id, err := ident.New(role, fingerprint, displayName, description)
+func (s *Service) Create(ctx context.Context, actor uuid.UUID, role ident.Role, fingerprint, displayName, description string) (ident.Identity, error) {
+	id, err := ident.New(role, fingerprint, displayName, description, actor)
 	if err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Create(ctx, id) }, outbox.IdentityCreated, id); err != nil {
+	if err := s.write(ctx, func(ctx context.Context) error {
+		return s.repo.Create(ctx, id)
+	}, outbox.IdentityCreated, actor, id); err != nil {
 		return ident.Identity{}, err
 	}
 	return id, nil
@@ -80,36 +82,36 @@ func listFilter(in ListInput) (ident.ListFilter, error) {
 }
 
 // Deactivate marks an existing identity inactive and stores the result.
-func (s *Service) Deactivate(ctx context.Context, id uuid.UUID) (ident.Identity, error) {
-	got, err := s.repo.Get(ctx, id)
-	if err != nil {
-		return ident.Identity{}, err
-	}
-	if err := got.Deactivate(); err != nil {
-		return ident.Identity{}, err
-	}
-	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Update(ctx, got) }, outbox.IdentityDeactivated, got); err != nil {
-		return ident.Identity{}, err
-	}
-	return got, nil
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
+	return s.apply(ctx, actor, id, outbox.IdentityDeactivated, func(got *ident.Identity) error {
+		return got.Deactivate(actor)
+	})
 }
 
 // Activate marks an existing identity active and stores the result.
-func (s *Service) Activate(ctx context.Context, id uuid.UUID) (ident.Identity, error) {
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
+	return s.apply(ctx, actor, id, outbox.IdentityActivated, func(got *ident.Identity) error {
+		return got.Activate(actor)
+	})
+}
+
+func (s *Service) apply(ctx context.Context, actor, id uuid.UUID, eventType string, fn func(*ident.Identity) error) (ident.Identity, error) {
 	got, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return ident.Identity{}, err
 	}
-	if err := got.Activate(); err != nil {
+	if err := fn(&got); err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.write(ctx, func(ctx context.Context) error { return s.repo.Update(ctx, got) }, outbox.IdentityActivated, got); err != nil {
+	if err := s.write(ctx, func(ctx context.Context) error {
+		return s.repo.Update(ctx, got)
+	}, eventType, actor, got); err != nil {
 		return ident.Identity{}, err
 	}
 	return got, nil
 }
 
-func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, id ident.Identity) error {
+func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, actor uuid.UUID, id ident.Identity) error {
 	fn := func(ctx context.Context) error {
 		if err := mutate(ctx); err != nil {
 			return err
@@ -117,7 +119,7 @@ func (s *Service) write(ctx context.Context, mutate func(context.Context) error,
 		if !s.cfg.Enabled || s.outbox == nil {
 			return nil
 		}
-		ev, err := outbox.FromIdentity(eventType, s.cfg.EventVersion, id)
+		ev, err := outbox.FromIdentity(eventType, s.cfg.EventVersion, id, actor)
 		if err != nil {
 			return err
 		}

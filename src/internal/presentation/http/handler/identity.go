@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -38,7 +39,11 @@ func (h *Identities) Create(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	id, err := h.app.Create(c.Request.Context(), ident.Role(req.Role), req.Fingerprint, req.DisplayName, req.Description)
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	id, err := h.app.Create(c.Request.Context(), actor, ident.Role(req.Role), req.Fingerprint, req.DisplayName, req.Description)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -82,27 +87,25 @@ func (h *Identities) List(c *gin.Context) {
 
 // Deactivate handles POST /api/management/v1/identities/:id/deactivate.
 func (h *Identities) Deactivate(c *gin.Context) {
-	id, ok := parsePathID(c)
-	if !ok {
-		h.resp.Empty(c, http.StatusBadRequest)
-		return
-	}
-	got, err := h.app.Deactivate(c.Request.Context(), id)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.resp.JSON(c, http.StatusOK, dto.FromIdentity(got))
+	h.mutate(c, h.app.Deactivate)
 }
 
 // Activate handles POST /api/management/v1/identities/:id/activate.
 func (h *Identities) Activate(c *gin.Context) {
+	h.mutate(c, h.app.Activate)
+}
+
+func (h *Identities) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (ident.Identity, error)) {
 	id, ok := parsePathID(c)
 	if !ok {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	got, err := h.app.Activate(c.Request.Context(), id)
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	got, err := fn(c.Request.Context(), actor, id)
 	if err != nil {
 		h.fail(c, err)
 		return

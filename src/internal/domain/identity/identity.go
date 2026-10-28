@@ -18,7 +18,8 @@ const (
 	fingerprintLen = 64
 )
 
-// SystemActorID is the domain actor written on create, deactivate, and activate.
+// SystemActorID is kept for historical rows and mental migration. New operator
+// writes use the authenticated user, not this constant.
 var SystemActorID = uuid.MustParse("01900000-0000-7000-8000-000000000001")
 
 // Role is DEVICE or GCS.
@@ -63,7 +64,10 @@ type Identity struct {
 }
 
 // New builds an active identity with a UUIDv7 id.
-func New(role Role, fingerprint, displayName, description string) (Identity, error) {
+func New(role Role, fingerprint, displayName, description string, actor uuid.UUID) (Identity, error) {
+	if err := requireActor(actor); err != nil {
+		return Identity{}, err
+	}
 	role, err := parseRole(role)
 	if err != nil {
 		return Identity{}, err
@@ -94,18 +98,20 @@ func New(role Role, fingerprint, displayName, description string) (Identity, err
 		Description: desc,
 		CreatedAt:   now,
 		UpdatedAt:   now,
-		CreatedBy:   SystemActorID,
-		UpdatedBy:   SystemActorID,
+		CreatedBy:   actor,
+		UpdatedBy:   actor,
 	}, nil
 }
 
 // Deactivate marks an active identity inactive.
-func (i *Identity) Deactivate() error {
+func (i *Identity) Deactivate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
 	if i.Status == StatusInactive {
 		return domain.ErrAlreadyInactive
 	}
 	now := time.Now().UTC()
-	actor := SystemActorID
 	i.Status = StatusInactive
 	i.DeactivatedAt = &now
 	i.DeactivatedBy = &actor
@@ -115,7 +121,10 @@ func (i *Identity) Deactivate() error {
 }
 
 // Activate marks an inactive identity active and clears deactivation fields.
-func (i *Identity) Activate() error {
+func (i *Identity) Activate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
 	if i.Status == StatusActive {
 		return domain.ErrAlreadyActive
 	}
@@ -123,8 +132,15 @@ func (i *Identity) Activate() error {
 	i.Status = StatusActive
 	i.DeactivatedAt = nil
 	i.DeactivatedBy = nil
-	i.UpdatedBy = SystemActorID
+	i.UpdatedBy = actor
 	i.UpdatedAt = now
+	return nil
+}
+
+func requireActor(actor uuid.UUID) error {
+	if actor == uuid.Nil {
+		return domain.ErrInvalidCreatedBy
+	}
 	return nil
 }
 

@@ -6,7 +6,6 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain"
-	"mavlink-device-management-service/internal/domain/identity"
 )
 
 // ModeFullDuplex is the only grant mode in this phase.
@@ -47,7 +46,10 @@ type Grant struct {
 }
 
 // New builds an active full-duplex grant. It does not look up identities.
-func New(deviceID, gcsID uuid.UUID) (Grant, error) {
+func New(deviceID, gcsID, actor uuid.UUID) (Grant, error) {
+	if err := requireActor(actor); err != nil {
+		return Grant{}, err
+	}
 	if deviceID == uuid.Nil || gcsID == uuid.Nil || deviceID == gcsID {
 		return Grant{}, domain.ErrInvalidGrantEndpoints
 	}
@@ -64,18 +66,20 @@ func New(deviceID, gcsID uuid.UUID) (Grant, error) {
 		Status:    StatusActive,
 		CreatedAt: now,
 		UpdatedAt: now,
-		CreatedBy: identity.SystemActorID,
-		UpdatedBy: identity.SystemActorID,
+		CreatedBy: actor,
+		UpdatedBy: actor,
 	}, nil
 }
 
 // Deactivate marks an active grant inactive.
-func (g *Grant) Deactivate() error {
+func (g *Grant) Deactivate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
 	if g.Status == StatusInactive {
 		return domain.ErrAlreadyInactive
 	}
 	now := time.Now().UTC()
-	actor := identity.SystemActorID
 	g.Status = StatusInactive
 	g.DeactivatedAt = &now
 	g.DeactivatedBy = &actor
@@ -85,7 +89,10 @@ func (g *Grant) Deactivate() error {
 }
 
 // Activate marks an inactive grant active and clears deactivation fields.
-func (g *Grant) Activate() error {
+func (g *Grant) Activate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
 	if g.Status == StatusActive {
 		return domain.ErrAlreadyActive
 	}
@@ -93,7 +100,14 @@ func (g *Grant) Activate() error {
 	g.Status = StatusActive
 	g.DeactivatedAt = nil
 	g.DeactivatedBy = nil
-	g.UpdatedBy = identity.SystemActorID
+	g.UpdatedBy = actor
 	g.UpdatedAt = now
+	return nil
+}
+
+func requireActor(actor uuid.UUID) error {
+	if actor == uuid.Nil {
+		return domain.ErrInvalidCreatedBy
+	}
 	return nil
 }

@@ -59,8 +59,8 @@ type Event struct {
 }
 
 // New builds a pending event. eventId equals the row id.
-func New(aggregateType string, aggregateID uuid.UUID, eventType string, version int, occurredAt time.Time, data any) (Event, error) {
-	if aggregateType == "" || aggregateID == uuid.Nil || eventType == "" || version < 1 {
+func New(aggregateType string, aggregateID uuid.UUID, eventType string, version int, occurredAt time.Time, actor uuid.UUID, data any) (Event, error) {
+	if aggregateType == "" || aggregateID == uuid.Nil || eventType == "" || version < 1 || actor == uuid.Nil {
 		return Event{}, fmt.Errorf("outbox: invalid event")
 	}
 	id, err := uuid.NewV7()
@@ -71,21 +71,20 @@ func New(aggregateType string, aggregateID uuid.UUID, eventType string, version 
 		data = map[string]any{}
 	}
 	occurredAt = occurredAt.UTC()
-	idStr := id.String()
 	return Event{
 		ID:            id,
 		AggregateType: aggregateType,
 		AggregateID:   aggregateID,
 		EventType:     eventType,
-		PartitionKey:  idStrOf(aggregateID),
+		PartitionKey:  aggregateID.String(),
 		Envelope: Envelope{
-			EventID:       idStr,
+			EventID:       id.String(),
 			EventType:     eventType,
 			EventVersion:  version,
 			OccurredAt:    occurredAt,
 			AggregateType: aggregateType,
 			AggregateID:   aggregateID.String(),
-			ActorID:       identity.SystemActorID.String(),
+			ActorID:       actor.String(),
 			Data:          data,
 		},
 		Status:    StatusPending,
@@ -94,8 +93,8 @@ func New(aggregateType string, aggregateID uuid.UUID, eventType string, version 
 }
 
 // FromIdentity builds an identity event. data has no PEM or request body.
-func FromIdentity(eventType string, version int, id identity.Identity) (Event, error) {
-	return New(AggregateIdentity, id.ID, eventType, version, id.UpdatedAt, map[string]any{
+func FromIdentity(eventType string, version int, id identity.Identity, actor uuid.UUID) (Event, error) {
+	return New(AggregateIdentity, id.ID, eventType, version, id.UpdatedAt, actor, map[string]any{
 		"id":           id.ID.String(),
 		"role":         string(id.Role),
 		"fingerprint":  id.Fingerprint,
@@ -105,8 +104,8 @@ func FromIdentity(eventType string, version int, id identity.Identity) (Event, e
 }
 
 // FromGrant builds a grant event. data has no PEM or request body.
-func FromGrant(eventType string, version int, g grant.Grant) (Event, error) {
-	return New(AggregateGrant, g.ID, eventType, version, g.UpdatedAt, map[string]any{
+func FromGrant(eventType string, version int, g grant.Grant, actor uuid.UUID) (Event, error) {
+	return New(AggregateGrant, g.ID, eventType, version, g.UpdatedAt, actor, map[string]any{
 		"id":        g.ID.String(),
 		"device_id": g.DeviceID.String(),
 		"gcs_id":    g.GCSID.String(),
@@ -116,15 +115,11 @@ func FromGrant(eventType string, version int, g grant.Grant) (Event, error) {
 }
 
 // FromPolicy builds a router policy event. partition_key is the decimal revision.
-func FromPolicy(version int, pub policy.Publication) (Event, error) {
-	ev, err := New(AggregateRouterPolicy, pub.ID, PolicyPublished, version, pub.PublishedAt, pub.Message)
+func FromPolicy(version int, pub policy.Publication, actor uuid.UUID) (Event, error) {
+	ev, err := New(AggregateRouterPolicy, pub.ID, PolicyPublished, version, pub.PublishedAt, actor, pub.Message)
 	if err != nil {
 		return Event{}, err
 	}
 	ev.PartitionKey = strconv.FormatInt(pub.Revision, 10)
 	return ev, nil
-}
-
-func idStrOf(id uuid.UUID) string {
-	return id.String()
 }

@@ -36,7 +36,11 @@ func (h *Policy) Publish(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	pub, err := h.app.Publish(c.Request.Context(), req.Description)
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	pub, err := h.app.Publish(c.Request.Context(), actor, req.Description)
 	if err != nil {
 		h.fail(c, err)
 		return

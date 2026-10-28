@@ -13,6 +13,8 @@ import (
 
 const validFP = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
 
+var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+
 func TestIsValidation(t *testing.T) {
 	t.Parallel()
 	if !domain.IsValidation(domain.ErrInvalidRole) {
@@ -25,7 +27,7 @@ func TestIsValidation(t *testing.T) {
 
 func TestNew_ActiveIdentity(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "")
+	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,14 +49,28 @@ func TestNew_ActiveIdentity(t *testing.T) {
 	if got.DeactivatedAt != nil || got.DeactivatedBy != nil {
 		t.Fatal("active identity must have empty deactivation fields")
 	}
-	if got.CreatedBy != identity.SystemActorID || got.UpdatedBy != identity.SystemActorID {
+	if got.CreatedBy != testActor || got.UpdatedBy != testActor {
 		t.Fatalf("actors: created=%s updated=%s", got.CreatedBy, got.UpdatedBy)
+	}
+	if got.CreatedBy == identity.SystemActorID {
+		t.Fatal("created_by must not be SystemActorID")
+	}
+}
+
+func TestNew_RejectsNilActor(t *testing.T) {
+	t.Parallel()
+	_, err := identity.New(identity.RoleDevice, validFP, "device-a", "", uuid.Nil)
+	if err != domain.ErrInvalidCreatedBy {
+		t.Fatalf("got %v", err)
+	}
+	if !domain.IsValidation(err) {
+		t.Fatalf("want validation: %v", err)
 	}
 }
 
 func TestNew_NormalizesFingerprint(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleGCS, strings.ToUpper(validFP), " gcs-a ", "  note  ")
+	got, err := identity.New(identity.RoleGCS, strings.ToUpper(validFP), " gcs-a ", "  note  ", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +106,7 @@ func TestNew_RejectsInvalid(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := identity.New(tc.role, tc.fp, tc.display, tc.desc)
+			_, err := identity.New(tc.role, tc.fp, tc.display, tc.desc, testActor)
 			if err != tc.want {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
@@ -103,56 +119,57 @@ func TestNew_RejectsInvalid(t *testing.T) {
 
 func TestDeactivate_RejectsSecondCall(t *testing.T) {
 	t.Parallel()
-	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "")
+	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := id.Deactivate(); err != nil {
+	if err := id.Deactivate(testActor); err != nil {
 		t.Fatal(err)
 	}
 	if id.Status != identity.StatusInactive || id.DeactivatedAt == nil || id.DeactivatedBy == nil {
 		t.Fatalf("inactive fields: %+v", id)
 	}
-	if *id.DeactivatedBy != identity.SystemActorID || id.UpdatedBy != identity.SystemActorID {
+	if *id.DeactivatedBy != testActor || id.UpdatedBy != testActor {
 		t.Fatalf("actors after deactivate: %+v", id)
 	}
 	if !id.UpdatedAt.Equal(*id.DeactivatedAt) {
 		t.Fatalf("updated=%v deactivated=%v", id.UpdatedAt, *id.DeactivatedAt)
 	}
-	if err := id.Deactivate(); err != domain.ErrAlreadyInactive {
+	if err := id.Deactivate(testActor); err != domain.ErrAlreadyInactive {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestActivate_ActiveIdentity(t *testing.T) {
 	t.Parallel()
-	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "")
+	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := id.Activate(); err != domain.ErrAlreadyActive {
+	if err := id.Activate(testActor); err != domain.ErrAlreadyActive {
 		t.Fatalf("got %v", err)
 	}
-	if err := id.Deactivate(); err != nil {
+	if err := id.Deactivate(testActor); err != nil {
 		t.Fatal(err)
 	}
-	if err := id.Activate(); err != nil {
+	other := uuid.MustParse("01900000-0000-7000-8000-0000000000bb")
+	if err := id.Activate(other); err != nil {
 		t.Fatal(err)
 	}
 	if id.Status != identity.StatusActive || id.DeactivatedAt != nil || id.DeactivatedBy != nil {
 		t.Fatalf("active fields: %+v", id)
 	}
-	if id.UpdatedBy != identity.SystemActorID || id.UpdatedAt.Location() != time.UTC {
+	if id.UpdatedBy != other || id.UpdatedAt.Location() != time.UTC {
 		t.Fatalf("updated=%v by=%s", id.UpdatedAt, id.UpdatedBy)
 	}
-	if err := id.Activate(); err != domain.ErrAlreadyActive {
+	if err := id.Activate(other); err != domain.ErrAlreadyActive {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestNew_UsesUTC(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "")
+	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}

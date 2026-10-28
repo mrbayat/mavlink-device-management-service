@@ -23,10 +23,8 @@ type Auth struct {
 	login   *appauth.Service
 	refresh *apprefresh.Service
 	logout  *applogout.Service
-	codec   appauth.TokenCodec
 	resp    response.Responder
 	cookie  config.AuthCookieConfig
-	now     func() time.Time
 }
 
 // NewAuth wires the use cases supplied by composition.
@@ -34,7 +32,6 @@ func NewAuth(
 	login *appauth.Service,
 	refresh *apprefresh.Service,
 	logout *applogout.Service,
-	codec appauth.TokenCodec,
 	resp response.Responder,
 	cookie config.AuthCookieConfig,
 ) *Auth {
@@ -42,10 +39,8 @@ func NewAuth(
 		login:   login,
 		refresh: refresh,
 		logout:  logout,
-		codec:   codec,
 		resp:    resp,
 		cookie:  cookie,
-		now:     func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -86,22 +81,16 @@ func (h *Auth) Refresh(c *gin.Context) {
 
 // Logout handles POST /api/management/v1/auth/logout.
 func (h *Auth) Logout(c *gin.Context) {
-	compact, _ := c.Cookie(h.cookie.AccessName)
-	if compact == "" {
-		h.fail(c, applogout.ErrAccessTokenInvalid)
+	p, ok := principalFrom(c, h.resp)
+	if !ok {
 		return
 	}
-	claims, err := h.codec.ParseAccess(compact, h.now())
-	if err != nil {
-		h.fail(c, applogout.ErrAccessTokenInvalid)
-		return
-	}
-	if err := h.logout.Logout(c.Request.Context(), claims.Subject, claims.SessionID); err != nil {
+	if err := h.logout.Logout(c.Request.Context(), p.UserID, p.SessionID); err != nil {
 		h.fail(c, err)
 		return
 	}
 	h.clearSessionCookies(c)
-	h.logOK(c, http.StatusNoContent, "session_id", claims.SessionID.String())
+	h.logOK(c, http.StatusNoContent, "session_id", p.SessionID.String())
 	h.resp.Empty(c, http.StatusNoContent)
 }
 

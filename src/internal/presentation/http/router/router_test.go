@@ -1,0 +1,132 @@
+package router
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"mavlink-device-management-service/internal/application/auth"
+	appidentity "mavlink-device-management-service/internal/application/identity"
+	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/user"
+	"mavlink-device-management-service/internal/presentation/http/handler"
+	"mavlink-device-management-service/internal/presentation/http/response"
+)
+
+const validFP = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
+
+func TestHealth_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/health", nil, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d", w.Code)
+	}
+}
+
+func TestIdentities_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/identities", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestIdentities_AdminAllowed(t *testing.T) {
+	body := `{"role":"DEVICE","fingerprint":"` + validFP + `","display_name":"device-a"}`
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities", strings.NewReader(body), "ok")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestIdentities_ForbiddenRole(t *testing.T) {
+	w := serve(t, testEngine(t, user.Role("OPERATOR")), http.MethodGet, "/api/management/v1/identities", nil, "ok")
+	if w.Code != http.StatusForbidden || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func testEngine(t *testing.T, role user.Role) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	identities := handler.NewIdentities(appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	return New(Handlers{
+		Health:     handler.NewHealth(nil, response.New()),
+		Identities: identities,
+	}, gin.TestMode, Access{
+		Codec: &stubCodec{claims: auth.TokenClaims{
+			Use:       auth.TokenUseAccess,
+			Subject:   actor,
+			Role:      role,
+			SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+		}},
+		CookieName: "management_access",
+	})
+}
+
+func serve(t *testing.T, r *gin.Engine, method, path string, body *strings.Reader, access string) *httptest.ResponseRecorder {
+	t.Helper()
+	var req *http.Request
+	if body != nil {
+		req = httptest.NewRequest(method, path, body)
+		req.Header.Set("Content-Type", "application/json")
+	} else {
+		req = httptest.NewRequest(method, path, nil)
+	}
+	if access != "" {
+		req.AddCookie(&http.Cookie{Name: "management_access", Value: access})
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+type stubCodec struct {
+	claims auth.TokenClaims
+}
+
+func (s *stubCodec) Sign(auth.TokenClaims) (string, error) { return "token", nil }
+func (s *stubCodec) ParseRefresh(string, time.Time) (auth.TokenClaims, error) {
+	return auth.TokenClaims{}, errors.New("unused")
+}
+func (s *stubCodec) ParseAccess(compact string, _ time.Time) (auth.TokenClaims, error) {
+	if compact == "" {
+		return auth.TokenClaims{}, errors.New("empty")
+	}
+	return s.claims, nil
+}
+
+type memIdentities struct {
+	byID map[uuid.UUID]identity.Identity
+}
+
+func (m *memIdentities) Create(_ context.Context, id identity.Identity) error {
+	m.byID[id.ID] = id
+	return nil
+}
+func (m *memIdentities) Update(_ context.Context, id identity.Identity) error {
+	m.byID[id.ID] = id
+	return nil
+}
+func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity, error) {
+	return m.byID[id], nil
+}
+func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
+	return nil, nil
+}
+func (m *memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
+
+type memTx struct{}
+
+func (memTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (memTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}

@@ -9,6 +9,7 @@ import (
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/presentation/http/binding"
+	"mavlink-device-management-service/internal/presentation/http/middleware"
 )
 
 // Status maps a use-case or binding error to an HTTP status. It never exposes SQL.
@@ -24,8 +25,13 @@ func Status(err error) int {
 	}
 	switch {
 	case errors.Is(err, appauth.ErrInvalidCredentials),
-		errors.Is(err, applogout.ErrAccessTokenInvalid):
+		errors.Is(err, applogout.ErrAccessTokenInvalid),
+		errors.Is(err, middleware.ErrAccessRequired):
 		return http.StatusUnauthorized
+	case errors.Is(err, middleware.ErrForbidden):
+		return http.StatusForbidden
+	case errors.Is(err, middleware.ErrPrincipalMissing):
+		return http.StatusInternalServerError
 	case errors.Is(err, applogout.ErrSessionNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrIdentityNotFound),

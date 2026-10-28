@@ -39,7 +39,11 @@ func (h *Grants) Create(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	g, err := h.app.Create(c.Request.Context(), req.DeviceID, req.GCSID)
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	g, err := h.app.Create(c.Request.Context(), actor, req.DeviceID, req.GCSID)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -73,12 +77,22 @@ func (h *Grants) List(c *gin.Context) {
 
 // Deactivate handles POST /api/management/v1/grants/:id/deactivate.
 func (h *Grants) Deactivate(c *gin.Context) {
-	h.byID(c, h.app.Deactivate)
+	h.mutate(c, h.app.Deactivate)
 }
 
 // Activate handles POST /api/management/v1/grants/:id/activate.
 func (h *Grants) Activate(c *gin.Context) {
-	h.byID(c, h.app.Activate)
+	h.mutate(c, h.app.Activate)
+}
+
+func (h *Grants) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (grant.Grant, error)) {
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	h.byID(c, func(ctx context.Context, id uuid.UUID) (grant.Grant, error) {
+		return fn(ctx, actor, id)
+	})
 }
 
 func (h *Grants) byID(c *gin.Context, fn func(context.Context, uuid.UUID) (grant.Grant, error)) {

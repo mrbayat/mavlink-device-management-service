@@ -22,6 +22,7 @@ import (
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/domain/user"
+	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
@@ -39,7 +40,7 @@ func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 	}
 	users := &authUsers{row: account}
 	svc := mustLoginService(t, users, &authHasher{password: "secret", stored: "stored"}, &authSigner{})
-	h := newAuthHandler(t, svc, nil, nil, &authSigner{}, testCookies())
+	h := newAuthHandler(t, svc, nil, nil, testCookies())
 	r := gin.New()
 	r.POST("/api/management/v1/auth/login", h.Login)
 
@@ -85,7 +86,7 @@ func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 func TestLogin_UnauthorizedOnBadCredentials(t *testing.T) {
 	users := &authUsers{}
 	svc := mustLoginService(t, users, &authHasher{password: "secret", stored: "stored"}, &authSigner{})
-	h := newAuthHandler(t, svc, nil, nil, &authSigner{}, config.AuthCookieConfig{
+	h := newAuthHandler(t, svc, nil, nil, config.AuthCookieConfig{
 		AccessName: "management_access", RefreshName: "management_refresh",
 		AccessPath: "/", RefreshPath: "/refresh", HTTPOnly: true, SameSite: "strict",
 	})
@@ -119,7 +120,7 @@ func TestRefresh_SetsCookiesWithoutRawTokens(t *testing.T) {
 		CreatedAt: time.Now().UTC().Add(-time.Hour),
 	}}
 	refreshSvc := mustRefreshService(t, tokens, families, &authReplay{}, &authCipher{}, &refreshCodec{})
-	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), refreshSvc, nil, &refreshCodec{}, testCookies())
+	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), refreshSvc, nil, testCookies())
 	r := gin.New()
 	r.POST("/api/management/v1/auth/refresh", h.Refresh)
 	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/auth/refresh", nil)
@@ -145,11 +146,15 @@ func TestLogout_ClearsCookies(t *testing.T) {
 		SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
 		JTI:       uuid.MustParse("01900000-0000-7000-8000-0000000000ee"),
 	}}
-	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), nil, logoutSvc, codec, testCookies())
+	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), nil, logoutSvc, testCookies())
 	r := gin.New()
 	r.POST("/api/management/v1/auth/logout", h.Logout)
 	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/auth/logout", nil)
-	req.AddCookie(&http.Cookie{Name: "management_access", Value: "access-token"})
+	req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{
+		UserID:    codec.access.Subject,
+		Role:      codec.access.Role,
+		SessionID: codec.access.SessionID,
+	}))
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusNoContent {
@@ -177,7 +182,7 @@ func testCookies() config.AuthCookieConfig {
 	}
 }
 
-func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Service, logout *applogout.Service, codec appauth.TokenCodec, cookie config.AuthCookieConfig) *Auth {
+func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Service, logout *applogout.Service, cookie config.AuthCookieConfig) *Auth {
 	t.Helper()
 	if refresh == nil {
 		refresh = mustRefreshService(t, &authTokens{}, &authFamilies{}, &authReplay{}, &authCipher{}, &authSigner{})
@@ -185,7 +190,7 @@ func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Se
 	if logout == nil {
 		logout = mustLogoutService(t, &authFamilies{})
 	}
-	return NewAuth(login, refresh, logout, codec, response.New(), cookie)
+	return NewAuth(login, refresh, logout, response.New(), cookie)
 }
 
 func mustLoginService(t *testing.T, users *authUsers, hasher *authHasher, signer *authSigner) *appauth.Service {

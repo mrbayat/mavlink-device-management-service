@@ -33,7 +33,7 @@ func (r *PolicyRepository) NextRevision(ctx context.Context) (int64, error) {
 	return rev, nil
 }
 
-// Create inserts one pending publication. published_by is stored as NULL.
+// Create inserts one pending publication, including published_by when set.
 func (r *PolicyRepository) Create(ctx context.Context, p policy.Publication) error {
 	snap, err := json.Marshal(p.Message)
 	if err != nil {
@@ -43,6 +43,7 @@ func (r *PolicyRepository) Create(ctx context.Context, p policy.Publication) err
 		p.ID,
 		p.Revision,
 		p.Description,
+		p.PublishedBy,
 		p.PublishedAt.UTC(),
 		snap,
 		p.Status,

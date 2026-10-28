@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"mavlink-device-management-service/internal/domain"
 )
 
 const (
@@ -45,8 +47,11 @@ func ValidStatus(s string) bool {
 	return false
 }
 
-// NewPublication builds a pending row. published_by is left empty.
-func NewPublication(revision int64, description string, at time.Time, snap Snapshot) (Publication, error) {
+// NewPublication builds a pending row with the operator who published it.
+func NewPublication(revision int64, description string, at time.Time, snap Snapshot, publishedBy uuid.UUID) (Publication, error) {
+	if publishedBy == uuid.Nil {
+		return Publication{}, domain.ErrInvalidCreatedBy
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Publication{}, err
@@ -56,6 +61,7 @@ func NewPublication(revision int64, description string, at time.Time, snap Snaps
 		ID:          id,
 		Revision:    revision,
 		Description: description,
+		PublishedBy: &publishedBy,
 		PublishedAt: at,
 		Message: Message{
 			EventType:   EventPublished,

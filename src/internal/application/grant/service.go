@@ -38,7 +38,7 @@ func NewService(identities port.IdentityRepository, grants port.GrantRepository,
 }
 
 // Create stores a grant after checking both identities and their roles.
-func (s *Service) Create(ctx context.Context, deviceIDRaw, gcsIDRaw string) (grant.Grant, error) {
+func (s *Service) Create(ctx context.Context, actor uuid.UUID, deviceIDRaw, gcsIDRaw string) (grant.Grant, error) {
 	deviceID, err := parseUUID(deviceIDRaw)
 	if err != nil {
 		return grant.Grant{}, err
@@ -55,13 +55,13 @@ func (s *Service) Create(ctx context.Context, deviceIDRaw, gcsIDRaw string) (gra
 	if err != nil {
 		return grant.Grant{}, err
 	}
-	g, err := grant.New(deviceID, gcsID)
+	g, err := grant.New(deviceID, gcsID, actor)
 	if err != nil {
 		return grant.Grant{}, err
 	}
 	if err := s.write(ctx, func(ctx context.Context) error {
 		return s.grants.Create(ctx, g)
-	}, outbox.GrantCreated, g); err != nil {
+	}, outbox.GrantCreated, actor, g); err != nil {
 		return grant.Grant{}, err
 	}
 	g.DeviceName = dev.DisplayName
@@ -133,40 +133,36 @@ func optionalUUID(raw string) (uuid.UUID, error) {
 }
 
 // Deactivate marks an existing grant inactive and stores the result.
-func (s *Service) Deactivate(ctx context.Context, id uuid.UUID) (grant.Grant, error) {
-	got, err := s.grants.Get(ctx, id)
-	if err != nil {
-		return grant.Grant{}, err
-	}
-	if err := got.Deactivate(); err != nil {
-		return grant.Grant{}, err
-	}
-	if err := s.write(ctx, func(ctx context.Context) error {
-		return s.grants.Update(ctx, got)
-	}, outbox.GrantDeactivated, got); err != nil {
-		return grant.Grant{}, err
-	}
-	return s.grants.Get(ctx, id)
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (grant.Grant, error) {
+	return s.apply(ctx, actor, id, outbox.GrantDeactivated, func(got *grant.Grant) error {
+		return got.Deactivate(actor)
+	})
 }
 
 // Activate marks an existing grant active and stores the result.
-func (s *Service) Activate(ctx context.Context, id uuid.UUID) (grant.Grant, error) {
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (grant.Grant, error) {
+	return s.apply(ctx, actor, id, outbox.GrantActivated, func(got *grant.Grant) error {
+		return got.Activate(actor)
+	})
+}
+
+func (s *Service) apply(ctx context.Context, actor, id uuid.UUID, eventType string, fn func(*grant.Grant) error) (grant.Grant, error) {
 	got, err := s.grants.Get(ctx, id)
 	if err != nil {
 		return grant.Grant{}, err
 	}
-	if err := got.Activate(); err != nil {
+	if err := fn(&got); err != nil {
 		return grant.Grant{}, err
 	}
 	if err := s.write(ctx, func(ctx context.Context) error {
 		return s.grants.Update(ctx, got)
-	}, outbox.GrantActivated, got); err != nil {
+	}, eventType, actor, got); err != nil {
 		return grant.Grant{}, err
 	}
 	return s.grants.Get(ctx, id)
 }
 
-func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, g grant.Grant) error {
+func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, actor uuid.UUID, g grant.Grant) error {
 	fn := func(ctx context.Context) error {
 		if err := mutate(ctx); err != nil {
 			return err
@@ -174,7 +170,7 @@ func (s *Service) write(ctx context.Context, mutate func(context.Context) error,
 		if !s.cfg.Enabled || s.outbox == nil {
 			return nil
 		}
-		ev, err := outbox.FromGrant(eventType, s.cfg.EventVersion, g)
+		ev, err := outbox.FromGrant(eventType, s.cfg.EventVersion, g, actor)
 		if err != nil {
 			return err
 		}

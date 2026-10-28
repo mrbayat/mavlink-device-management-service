@@ -3,6 +3,8 @@ package router
 import (
 	"github.com/gin-gonic/gin"
 
+	"mavlink-device-management-service/internal/application/auth"
+	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 )
@@ -17,8 +19,14 @@ type Handlers struct {
 	Auth       *handler.Auth
 }
 
+// Access is the access-cookie authenticator for protected management routes.
+type Access struct {
+	Codec      auth.TokenCodec
+	CookieName string
+}
+
 // New builds a Gin engine with Correlation, Recovery, and Logging.
-func New(h Handlers, runMode string) *gin.Engine {
+func New(h Handlers, runMode string, access Access) *gin.Engine {
 	if runMode == "" {
 		runMode = gin.ReleaseMode
 	}
@@ -30,14 +38,21 @@ func New(h Handlers, runMode string) *gin.Engine {
 		middleware.Logging(),
 	)
 	r.GET("/health", h.Health.Handle)
+
+	operator := []gin.HandlerFunc{
+		middleware.RequireAccess(access.Codec, access.CookieName),
+		middleware.RequireRoles(user.RoleAdmin, user.RoleSuperadmin),
+	}
+
 	if h.Auth != nil {
-		g := r.Group("/api/management/v1/auth")
-		g.POST("/login", h.Auth.Login)
-		g.POST("/refresh", h.Auth.Refresh)
-		g.POST("/logout", h.Auth.Logout)
+		public := r.Group("/api/management/v1/auth")
+		public.POST("/login", h.Auth.Login)
+		public.POST("/refresh", h.Auth.Refresh)
+		protected := r.Group("/api/management/v1/auth", operator...)
+		protected.POST("/logout", h.Auth.Logout)
 	}
 	if h.Identities != nil {
-		g := r.Group("/api/management/v1/identities")
+		g := r.Group("/api/management/v1/identities", operator...)
 		g.POST("", h.Identities.Create)
 		g.GET("", h.Identities.List)
 		g.GET("/:id", h.Identities.Get)
@@ -45,7 +60,7 @@ func New(h Handlers, runMode string) *gin.Engine {
 		g.POST("/:id/activate", h.Identities.Activate)
 	}
 	if h.Grants != nil {
-		g := r.Group("/api/management/v1/grants")
+		g := r.Group("/api/management/v1/grants", operator...)
 		g.POST("", h.Grants.Create)
 		g.GET("", h.Grants.List)
 		g.GET("/:id", h.Grants.Get)
@@ -53,16 +68,17 @@ func New(h Handlers, runMode string) *gin.Engine {
 		g.POST("/:id/activate", h.Grants.Activate)
 	}
 	if h.Certs != nil {
-		g := r.Group("/api/management/v1/certs")
+		g := r.Group("/api/management/v1/certs", operator...)
 		g.POST("/ca", h.Certs.IssueCA)
 		g.POST("/client", h.Certs.IssueClient)
 		g.POST("/server", h.Certs.IssueServer)
 	}
 	if h.Policy != nil {
-		r.POST("/api/management/v1/router/publish", h.Policy.Publish)
-		g := r.Group("/api/management/v1/router/publications")
-		g.GET("", h.Policy.List)
-		g.GET("/:id", h.Policy.Get)
+		g := r.Group("/api/management/v1/router", operator...)
+		g.POST("/publish", h.Policy.Publish)
+		pubs := g.Group("/publications")
+		pubs.GET("", h.Policy.List)
+		pubs.GET("/:id", h.Policy.Get)
 	}
 	return r
 }

@@ -136,8 +136,8 @@ INSERT INTO router_policy_publications (
 	id, revision, description, published_by, published_at,
 	snapshot, status, created_at, updated_at
 ) VALUES (
-	$1::uuid, $2, $3, NULL, $4,
-	$5::jsonb, $6, $7, $8
+	$1::uuid, $2, $3, $4, $5,
+	$6::jsonb, $7, $8, $9
 )`
 
 	sqlPolicyMarkStatus = `
