@@ -4,13 +4,17 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	appcreateuser "mavlink-device-management-service/internal/application/createuser"
+	applistusers "mavlink-device-management-service/internal/application/listusers"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/infrastructure/logging"
@@ -26,12 +30,21 @@ type Users struct {
 	create *appcreateuser.Service
 	set    *appsetpassword.Service
 	status *appuserstatus.Service
+	list   *applistusers.Service
 	resp   response.Responder
+	cfg    config.ListConfig
 }
 
 // NewUsers wires the use cases supplied by composition.
-func NewUsers(create *appcreateuser.Service, set *appsetpassword.Service, status *appuserstatus.Service, resp response.Responder) *Users {
-	return &Users{create: create, set: set, status: status, resp: resp}
+func NewUsers(
+	create *appcreateuser.Service,
+	set *appsetpassword.Service,
+	status *appuserstatus.Service,
+	list *applistusers.Service,
+	resp response.Responder,
+	cfg config.ListConfig,
+) *Users {
+	return &Users{create: create, set: set, status: status, list: list, resp: resp, cfg: cfg}
 }
 
 // Create handles POST /api/management/v1/users.
@@ -60,6 +73,51 @@ func (h *Users) Create(c *gin.Context) {
 	}
 	h.logOK(c, http.StatusCreated, got.ID)
 	h.resp.JSON(c, http.StatusCreated, dto.FromUser(got))
+}
+
+// List handles GET /api/management/v1/users.
+func (h *Users) List(c *gin.Context) {
+	q, ok := h.parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.list.List(c.Request.Context(), q)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.UserListResponse{
+		Items: dto.FromUsers(items),
+		Limit: q.Limit,
+		Page:  q.Page,
+	})
+}
+
+func (h *Users) parseListQuery(c *gin.Context) (applistusers.ListInput, bool) {
+	in := applistusers.ListInput{
+		Limit:    h.cfg.DefaultLimit,
+		Page:     h.cfg.DefaultPage,
+		Role:     strings.TrimSpace(c.Query("role")),
+		Status:   strings.TrimSpace(c.Query("status")),
+		Username: strings.TrimSpace(c.Query("username")),
+		Fullname: strings.TrimSpace(c.Query("fullname")),
+	}
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > h.cfg.MaxLimit {
+			return applistusers.ListInput{}, false
+		}
+		in.Limit = n
+	}
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return applistusers.ListInput{}, false
+		}
+		in.Page = n
+	}
+	return in, true
 }
 
 // SetPassword handles POST /api/management/v1/users/:userId/password.

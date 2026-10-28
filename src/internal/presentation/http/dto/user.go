@@ -20,6 +20,13 @@ type UserResponse struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// UserListResponse is a page of operators.
+type UserListResponse struct {
+	Items []UserResponse `json:"items"`
+	Limit int            `json:"limit"`
+	Page  int            `json:"page"`
+}
+
 // FromUser maps a domain user to the HTTP body.
 func FromUser(u user.User) UserResponse {
 	return UserResponse{
@@ -30,4 +37,13 @@ func FromUser(u user.User) UserResponse {
 		Status:    string(u.Status),
 		CreatedAt: rfc3339UTC(u.CreatedAt),
 	}
+}
+
+// FromUsers maps a page of users to HTTP items. A nil input becomes [].
+func FromUsers(items []user.User) []UserResponse {
+	out := make([]UserResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, FromUser(item))
+	}
+	return out
 }

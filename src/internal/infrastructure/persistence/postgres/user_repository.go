@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -79,16 +81,64 @@ func (r *UserRepository) GetByUsername(ctx context.Context, username string) (us
 	return r.scanUser(r.pool.queryRow(ctx, sqlUserGetByUsername, username))
 }
 
+// List returns a page ordered by created_at descending, then id descending.
+func (r *UserRepository) List(ctx context.Context, filter user.ListFilter) ([]user.User, error) {
+	q, args := userListQuery(filter)
+	rows, err := r.pool.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (user.User, error) {
+		return scanUserRow(row)
+	})
+}
+
+func userListQuery(filter user.ListFilter) (string, []any) {
+	var b strings.Builder
+	b.WriteString(sqlUserList)
+	args := make([]any, 0, 6)
+	n := 1
+	and := func(cond string, v any) {
+		if n == 1 {
+			b.WriteString(" WHERE ")
+		} else {
+			b.WriteString(" AND ")
+		}
+		fmt.Fprintf(&b, cond, n)
+		args = append(args, v)
+		n++
+	}
+	if filter.Role != "" {
+		and("role = $%d", string(filter.Role))
+	}
+	if filter.Status != "" {
+		and("status = $%d", string(filter.Status))
+	}
+	if filter.Username != "" {
+		and(`username LIKE $%d ESCAPE '\'`, likeContains(filter.Username))
+	}
+	if filter.Fullname != "" {
+		and(`fullname LIKE $%d ESCAPE '\'`, likeContains(filter.Fullname))
+	}
+	fmt.Fprintf(&b, " ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n, n+1)
+	args = append(args, filter.Limit, filter.Offset)
+	return b.String(), args
+}
+
 func (r *UserRepository) scanUser(row rowScanner) (user.User, error) {
-	var u user.User
-	err := row.Scan(
-		&u.ID, &u.Username, &u.PasswordHash, &u.Fullname, &u.Role, &u.Status,
-		&u.CreatedAt, &u.UpdatedAt, &u.CreatedBy, &u.UpdatedBy, &u.FailedAttempts, &u.LockedUntil,
-	)
+	u, err := scanUserRow(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, domain.ErrUserNotFound
 	}
-	if err != nil {
+	return u, err
+}
+
+func scanUserRow(row rowScanner) (user.User, error) {
+	var u user.User
+	if err := row.Scan(
+		&u.ID, &u.Username, &u.PasswordHash, &u.Fullname, &u.Role, &u.Status,
+		&u.CreatedAt, &u.UpdatedAt, &u.CreatedBy, &u.UpdatedBy, &u.FailedAttempts, &u.LockedUntil,
+	); err != nil {
 		return user.User{}, err
 	}
 	u.CreatedAt = u.CreatedAt.UTC()

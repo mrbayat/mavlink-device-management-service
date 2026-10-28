@@ -138,7 +138,8 @@ func (f *fakeUsers) GetByUsername(context.Context, string) (user.User, error) {
 func (f *fakeUsers) GetByIDForUpdate(context.Context, uuid.UUID) (user.User, error) {
 	return user.User{}, domain.ErrUserNotFound
 }
-func (f *fakeUsers) Update(context.Context, user.User) error { return nil }
+func (f *fakeUsers) Update(context.Context, user.User) error                    { return nil }
+func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, error) { return nil, nil }
 
 type fakeHasher struct{}
 

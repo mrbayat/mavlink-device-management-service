@@ -216,6 +216,7 @@ func (f *fakeUsers) Update(_ context.Context, u user.User) error {
 	f.rows[u.Username] = u
 	return nil
 }
+func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, error) { return nil, nil }
 
 // hashFlipUsers returns one hash before the row lock and another after, so
 // Login must re-compare instead of trusting the unlocked match.
@@ -237,6 +238,9 @@ func (f *hashFlipUsers) GetByIDForUpdate(context.Context, uuid.UUID) (user.User,
 func (f *hashFlipUsers) Update(_ context.Context, u user.User) error {
 	f.locked = u
 	return nil
+}
+func (f *hashFlipUsers) List(context.Context, user.ListFilter) ([]user.User, error) {
+	return nil, nil
 }
 
 type fakeTokens struct {

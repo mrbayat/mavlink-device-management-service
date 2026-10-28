@@ -193,6 +193,10 @@ SELECT ` + userColumns + `
 FROM users
 WHERE username = $1`
 
+	sqlUserList = `
+SELECT ` + userColumns + `
+FROM users`
+
 	sqlRefreshInsert = `
 INSERT INTO refresh_tokens (
 	token_hash, jti, user_id, session_id, role, expires_at, created_at,

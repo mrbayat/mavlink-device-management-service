@@ -11,8 +11,10 @@ import (
 	"github.com/google/uuid"
 
 	appcreateuser "mavlink-device-management-service/internal/application/createuser"
+	applistusers "mavlink-device-management-service/internal/application/listusers"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
@@ -265,6 +267,69 @@ func TestUsersCreate_ExtraFieldBadRequest(t *testing.T) {
 	}
 }
 
+func TestUsersList_AdminSeesSuperadminWithoutHash(t *testing.T) {
+	newer := operatorUser(uuid.MustParse("01900000-0000-7000-8000-0000000000bb"), user.RoleSuperadmin, user.StatusActive)
+	newer.Username = "root"
+	newer.Fullname = "Root"
+	newer.PasswordHash = "hashed-secret"
+	older := operatorUser(uuid.MustParse("01900000-0000-7000-8000-0000000000aa"), user.RoleAdmin, user.StatusActive)
+	older.Username = "ada"
+	older.Fullname = "Ada"
+	older.PasswordHash = "hashed-secret"
+	users := &authUsers{list: []user.User{newer, older}}
+	w := getUsers(t, newUsersHandler(t, users), "/users", middleware.Principal{UserID: older.ID, Role: user.RoleAdmin})
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["page"] != float64(1) || body["limit"] != float64(20) {
+		t.Fatalf("page/limit = %v", body)
+	}
+	items, _ := body["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("items = %v", body["items"])
+	}
+	first, _ := items[0].(map[string]any)
+	if first["username"] != "root" || first["role"] != "SUPERADMIN" {
+		t.Fatalf("first = %v", first)
+	}
+	if _, ok := first["password_hash"]; ok {
+		t.Fatal("hash leaked")
+	}
+	if _, ok := first["password"]; ok {
+		t.Fatal("password leaked")
+	}
+}
+
+func TestUsersList_EmptyItems(t *testing.T) {
+	w := getUsers(t, newUsersHandler(t, &authUsers{}), "/users", superadminPrincipal())
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `"items":[]`) {
+		t.Fatalf("body=%s", w.Body.String())
+	}
+}
+
+func TestUsersList_InvalidQuery(t *testing.T) {
+	cases := []string{
+		"/users?role=OPERATOR",
+		"/users?status=LOCKED",
+		"/users?page=0",
+		"/users?limit=-1",
+		"/users?limit=9999",
+	}
+	for _, path := range cases {
+		w := getUsers(t, newUsersHandler(t, &authUsers{}), path, superadminPrincipal())
+		if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+			t.Fatalf("%s status=%d body=%q", path, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestUsersDeactivate_ExtraFieldBadRequest(t *testing.T) {
 	targetID := uuid.MustParse("01900000-0000-7000-8000-00000000000b")
 	w := postUserStatus(t, newUsersHandler(t, &authUsers{
@@ -281,8 +346,21 @@ func newUsersHandler(t *testing.T, users *authUsers) *Users {
 		mustCreateService(t, users),
 		mustSetService(t, users),
 		mustStatusService(t, users),
+		mustListService(t, users),
 		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
+}
+
+func getUsers(t *testing.T, h *Users, path string, principal middleware.Principal) *httptest.ResponseRecorder {
+	t.Helper()
+	r := gin.New()
+	r.GET("/users", h.List)
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req = req.WithContext(middleware.WithPrincipal(req.Context(), principal))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
 }
 
 func postCreateUser(t *testing.T, h *Users, body string, principal middleware.Principal) *httptest.ResponseRecorder {
@@ -339,6 +417,15 @@ func mustStatusService(t *testing.T, users *authUsers) *appuserstatus.Service {
 func mustCreateService(t *testing.T, users *authUsers) *appcreateuser.Service {
 	t.Helper()
 	svc, err := appcreateuser.NewService(users, &authHasher{password: "secret", stored: "stored"}, appcreateuser.Policy{MaxPasswordLength: 128})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+func mustListService(t *testing.T, users *authUsers) *applistusers.Service {
+	t.Helper()
+	svc, err := applistusers.NewService(users)
 	if err != nil {
 		t.Fatal(err)
 	}

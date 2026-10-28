@@ -13,6 +13,7 @@ import (
 	appcreateuser "mavlink-device-management-service/internal/application/createuser"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
+	applistusers "mavlink-device-management-service/internal/application/listusers"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
@@ -220,8 +221,12 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users
 	if err != nil {
 		return nil, nil, nil, r.fail("auth create user", err)
 	}
+	listSvc, err := applistusers.NewService(users)
+	if err != nil {
+		return nil, nil, nil, r.fail("auth list users", err)
+	}
 	authHandler := handler.NewAuth(svc, refreshSvc, logoutSvc, changeSvc, resp, r.Cfg.Auth.Cookie)
-	usersHandler := handler.NewUsers(createSvc, setSvc, statusSvc, resp)
+	usersHandler := handler.NewUsers(createSvc, setSvc, statusSvc, listSvc, resp, r.Cfg.List)
 	return authHandler, usersHandler, signer, nil
 }
 
