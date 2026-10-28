@@ -14,7 +14,16 @@ import (
 const (
 	maxUsername = 64
 	maxFullname = 128
+
+	// DefaultFailureThreshold is the login failure count tests pass until
+	// configuration supplies its own. The entity does not read it itself.
+	DefaultFailureThreshold = 5
+	// DefaultLockDuration is the lock length that goes with DefaultFailureThreshold.
+	DefaultLockDuration = 15 * time.Minute
 )
+
+// SuperadminID is the seeded SUPERADMIN row. It is not identity.SystemActorID.
+var SuperadminID = uuid.MustParse("01900000-0000-7000-8000-000000000002")
 
 // Role is SUPERADMIN or ADMIN. It is not an identity DEVICE/GCS role.
 type Role string
@@ -42,8 +51,10 @@ type User struct {
 	Status       Status
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
-	CreatedBy    uuid.UUID
-	UpdatedBy    uuid.UUID
+	CreatedBy      uuid.UUID
+	UpdatedBy      uuid.UUID
+	FailedAttempts int
+	LockedUntil    *time.Time
 }
 
 // New builds an active user with a UUIDv7 id.
@@ -118,6 +129,27 @@ func (u *User) Activate(actor uuid.UUID, now time.Time) error {
 	u.UpdatedBy = actor
 	u.UpdatedAt = now.UTC()
 	return nil
+}
+
+// RegisterLoginFailure counts one more failure. Once the count reaches
+// threshold, the user is locked until now + lockDuration.
+func (u *User) RegisterLoginFailure(now time.Time, threshold int, lockDuration time.Duration) {
+	u.FailedAttempts++
+	if threshold > 0 && u.FailedAttempts >= threshold {
+		until := now.UTC().Add(lockDuration)
+		u.LockedUntil = &until
+	}
+}
+
+// RegisterLoginSuccess clears the failure count and any lock.
+func (u *User) RegisterLoginSuccess() {
+	u.FailedAttempts = 0
+	u.LockedUntil = nil
+}
+
+// IsLocked reports whether locked_until is set and still in the future.
+func (u User) IsLocked(now time.Time) bool {
+	return u.LockedUntil != nil && now.Before(*u.LockedUntil)
 }
 
 func parseRole(role Role) (Role, error) {

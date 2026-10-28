@@ -19,7 +19,58 @@ type Config struct {
 	List     ListConfig     `yaml:"list"`
 	Log      LogConfig      `yaml:"log"`
 	Outbox   OutboxConfig   `yaml:"outbox"`
+	Auth     AuthConfig     `yaml:"auth"`
 	Secrets  Secrets        `yaml:"-"`
+}
+
+// AuthConfig is login password, lockout, JWT, and cookie policy.
+type AuthConfig struct {
+	Password AuthPasswordConfig `yaml:"password"`
+	Lockout  AuthLockoutConfig  `yaml:"lockout"`
+	JWT      AuthJWTConfig      `yaml:"jwt"`
+	Cookie   AuthCookieConfig   `yaml:"cookie"`
+}
+
+// AuthPasswordConfig is password length and Argon2id cost.
+type AuthPasswordConfig struct {
+	MaxLength int              `yaml:"max_length"`
+	Argon2    AuthArgon2Config `yaml:"argon2"`
+}
+
+// AuthArgon2Config is the Argon2id cost for new hashes.
+type AuthArgon2Config struct {
+	MemoryKiB   int `yaml:"memory_kib"`
+	Iterations  int `yaml:"iterations"`
+	Parallelism int `yaml:"parallelism"`
+	SaltLength  int `yaml:"salt_length"`
+	KeyLength   int `yaml:"key_length"`
+}
+
+// AuthLockoutConfig is consecutive login-failure lockout.
+type AuthLockoutConfig struct {
+	FailureThreshold int      `yaml:"failure_threshold"`
+	Duration         Duration `yaml:"duration"`
+}
+
+// AuthJWTConfig is ES256 access and refresh token policy.
+type AuthJWTConfig struct {
+	Issuer     string   `yaml:"issuer"`
+	Audience   string   `yaml:"audience"`
+	Algorithm  string   `yaml:"algorithm"`
+	AccessTTL  Duration `yaml:"access_ttl"`
+	RefreshTTL Duration `yaml:"refresh_ttl"`
+}
+
+// AuthCookieConfig is the browser cookies that carry the JWTs.
+type AuthCookieConfig struct {
+	AccessName  string `yaml:"access_name"`
+	RefreshName string `yaml:"refresh_name"`
+	AccessPath  string `yaml:"access_path"`
+	RefreshPath string `yaml:"refresh_path"`
+	Domain      string `yaml:"domain"`
+	Secure      bool   `yaml:"secure"`
+	HTTPOnly    bool   `yaml:"http_only"`
+	SameSite    string `yaml:"same_site"`
 }
 
 // ServerConfig is the HTTP listen port and gin run mode.
@@ -102,9 +153,12 @@ type Secrets struct {
 	RedisPort        string
 	RedisDB          string
 	RedisPassword    string
-	KafkaBrokers     string
-	KafkaUsername    string
-	KafkaPassword    string
+	KafkaBrokers      string
+	KafkaUsername     string
+	KafkaPassword     string
+	JWTSigningKeyPEM  string
+	JWTKeyID          string
+	SuperadminPassword string
 }
 
 func loadSecrets() Secrets {
@@ -121,9 +175,12 @@ func loadSecrets() Secrets {
 		RedisPort:        strings.TrimSpace(os.Getenv("REDIS_PORT")),
 		RedisDB:          db,
 		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
-		KafkaBrokers:     strings.TrimSpace(os.Getenv("KAFKA_BROKERS")),
-		KafkaUsername:    strings.TrimSpace(os.Getenv("KAFKA_USERNAME")),
-		KafkaPassword:    os.Getenv("KAFKA_PASSWORD"),
+		KafkaBrokers:       strings.TrimSpace(os.Getenv("KAFKA_BROKERS")),
+		KafkaUsername:      strings.TrimSpace(os.Getenv("KAFKA_USERNAME")),
+		KafkaPassword:      os.Getenv("KAFKA_PASSWORD"),
+		JWTSigningKeyPEM:   os.Getenv("JWT_SIGNING_KEY_PEM"),
+		JWTKeyID:           strings.TrimSpace(os.Getenv("JWT_KEY_ID")),
+		SuperadminPassword: os.Getenv("SUPERADMIN_PASSWORD"),
 	}
 }
 
@@ -211,6 +268,57 @@ func (c *Config) Validate(env string) error {
 	default:
 		v.add("log.level is invalid")
 	}
+
+	if c.Auth.Password.MaxLength < 1 || c.Auth.Password.MaxLength > 128 {
+		v.add("auth.password.max_length must be between 1 and 128, got %d", c.Auth.Password.MaxLength)
+	}
+	if c.Auth.Password.Argon2.MemoryKiB < 8192 || c.Auth.Password.Argon2.MemoryKiB > 1<<20 {
+		v.add("auth.password.argon2.memory_kib must be between 8192 and 1048576, got %d", c.Auth.Password.Argon2.MemoryKiB)
+	}
+	if c.Auth.Password.Argon2.Iterations < 2 || c.Auth.Password.Argon2.Iterations > 10 {
+		v.add("auth.password.argon2.iterations must be between 2 and 10, got %d", c.Auth.Password.Argon2.Iterations)
+	}
+	if c.Auth.Password.Argon2.Parallelism < 1 || c.Auth.Password.Argon2.Parallelism > 16 {
+		v.add("auth.password.argon2.parallelism must be between 1 and 16, got %d", c.Auth.Password.Argon2.Parallelism)
+	}
+	if c.Auth.Password.Argon2.SaltLength < 16 || c.Auth.Password.Argon2.SaltLength > 64 {
+		v.add("auth.password.argon2.salt_length must be between 16 and 64, got %d", c.Auth.Password.Argon2.SaltLength)
+	}
+	if c.Auth.Password.Argon2.KeyLength < 16 || c.Auth.Password.Argon2.KeyLength > 64 {
+		v.add("auth.password.argon2.key_length must be between 16 and 64, got %d", c.Auth.Password.Argon2.KeyLength)
+	}
+	if c.Auth.Lockout.FailureThreshold < 1 {
+		v.add("auth.lockout.failure_threshold must be >= 1, got %d", c.Auth.Lockout.FailureThreshold)
+	}
+	v.requireDuration("auth.lockout.duration", c.Auth.Lockout.Duration)
+	v.requireString("auth.jwt.issuer", c.Auth.JWT.Issuer)
+	v.requireString("auth.jwt.audience", c.Auth.JWT.Audience)
+	if strings.TrimSpace(c.Auth.JWT.Algorithm) != "ES256" {
+		v.add("auth.jwt.algorithm must be ES256")
+	}
+	v.requireDuration("auth.jwt.access_ttl", c.Auth.JWT.AccessTTL)
+	if c.Auth.JWT.RefreshTTL.Duration() <= c.Auth.JWT.AccessTTL.Duration() {
+		v.add("auth.jwt.refresh_ttl must be greater than access_ttl")
+	}
+	v.requireString("auth.cookie.access_name", c.Auth.Cookie.AccessName)
+	v.requireString("auth.cookie.refresh_name", c.Auth.Cookie.RefreshName)
+	if strings.TrimSpace(c.Auth.Cookie.AccessName) != "" &&
+		strings.TrimSpace(c.Auth.Cookie.AccessName) == strings.TrimSpace(c.Auth.Cookie.RefreshName) {
+		v.add("auth.cookie.access_name and refresh_name must differ")
+	}
+	v.requireString("auth.cookie.access_path", c.Auth.Cookie.AccessPath)
+	v.requireString("auth.cookie.refresh_path", c.Auth.Cookie.RefreshPath)
+	if !c.Auth.Cookie.HTTPOnly {
+		v.add("auth.cookie.http_only must be true")
+	}
+	if strings.ToLower(strings.TrimSpace(c.Auth.Cookie.SameSite)) != "strict" {
+		v.add("auth.cookie.same_site must be strict")
+	}
+	if env != "local" && !c.Auth.Cookie.Secure {
+		v.add("auth.cookie.secure must be true when APP_ENV is not local")
+	}
+	v.requireString("JWT_SIGNING_KEY_PEM", c.Secrets.JWTSigningKeyPEM)
+	v.requireString("JWT_KEY_ID", c.Secrets.JWTKeyID)
 
 	v.requireString("POSTGRES_HOST", c.Secrets.PostgresHost)
 	v.requireSecretPort("POSTGRES_PORT", c.Secrets.PostgresPort)

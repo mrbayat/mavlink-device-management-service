@@ -156,3 +156,127 @@ SELECT id, revision, description, published_by, published_at,
 FROM router_policy_publications
 WHERE id = $1::uuid`
 )
+
+const userColumns = `id, username, password_hash, fullname, role, status,
+	created_at, updated_at, created_by, updated_by, failed_attempts, locked_until`
+
+const (
+	sqlUserInsert = `
+INSERT INTO users (
+	` + userColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5, $6,
+	$7, $8, $9, $10, $11, $12
+)`
+
+	sqlUserUpdate = `
+UPDATE users
+SET password_hash = $2,
+	fullname = $3,
+	role = $4,
+	status = $5,
+	updated_by = $6,
+	failed_attempts = $7,
+	locked_until = $8
+WHERE id = $1`
+
+	sqlUserGet = `
+SELECT ` + userColumns + `
+FROM users
+WHERE id = $1`
+
+	sqlUserGetForUpdate = sqlUserGet + `
+FOR UPDATE`
+
+	sqlUserGetByUsername = `
+SELECT ` + userColumns + `
+FROM users
+WHERE username = $1`
+
+	sqlRefreshInsert = `
+INSERT INTO refresh_tokens (
+	token_hash, jti, user_id, session_id, role, expires_at, created_at,
+	revoked_at, is_active, replaced_by_jti, successor_token_enc, successor_key_id,
+	superseded_at, generation, family_id
+) VALUES (
+	$1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7,
+	$8, $9, $10, $11, $12,
+	$13, $14, $15
+)`
+
+	sqlRefreshGetByJTIForUpdate = `
+SELECT token_hash, jti, user_id, session_id, role, expires_at, created_at,
+	revoked_at, is_active, replaced_by_jti, successor_token_enc, successor_key_id,
+	superseded_at, generation, family_id
+FROM refresh_tokens
+WHERE jti = $1::uuid
+FOR UPDATE`
+
+	sqlRefreshHeadGeneration = `
+SELECT COALESCE(MAX(generation), 0)
+FROM refresh_tokens
+WHERE family_id = $1::uuid`
+
+	sqlRefreshSupersede = `
+UPDATE refresh_tokens
+SET is_active = false,
+	revoked_at = $2,
+	superseded_at = $2,
+	replaced_by_jti = $3::uuid,
+	successor_token_enc = $4,
+	successor_key_id = $5
+WHERE token_hash = $1`
+
+	sqlRefreshRevokeActiveByFamily = `
+UPDATE refresh_tokens
+SET is_active = false,
+	revoked_at = $2
+WHERE family_id = $1::uuid
+	AND is_active
+	AND revoked_at IS NULL`
+
+	sqlFamilyInsert = `
+INSERT INTO refresh_token_families (
+	family_id, user_id, session_id, created_at, revoked_at, revoked_reason, abuse_count
+) VALUES (
+	$1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7
+)`
+
+	sqlFamilyGet = `
+SELECT family_id, user_id, session_id, created_at, revoked_at, revoked_reason, abuse_count
+FROM refresh_token_families
+WHERE family_id = $1::uuid`
+
+	sqlFamilyIncrementAbuse = `
+UPDATE refresh_token_families
+SET abuse_count = abuse_count + 1
+WHERE family_id = $1::uuid
+RETURNING abuse_count`
+
+	sqlFamilyResetAbuse = `
+UPDATE refresh_token_families
+SET abuse_count = 0
+WHERE family_id = $1::uuid AND abuse_count <> 0`
+
+	sqlFamilyExistsByUserSession = `
+SELECT EXISTS (
+	SELECT 1 FROM refresh_token_families
+	WHERE user_id = $1::uuid AND session_id = $2::uuid
+)`
+
+	sqlFamilyRevoke = `
+UPDATE refresh_token_families
+SET revoked_at = $2,
+	revoked_reason = $3
+WHERE family_id = $1::uuid AND revoked_at IS NULL`
+
+	sqlFamilyIDsByUser = `
+SELECT family_id
+FROM refresh_token_families
+WHERE user_id = $1::uuid`
+
+	sqlFamilyIDsByUserSession = `
+SELECT family_id
+FROM refresh_token_families
+WHERE user_id = $1::uuid AND session_id = $2::uuid`
+)

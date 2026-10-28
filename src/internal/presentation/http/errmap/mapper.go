@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	appauth "mavlink-device-management-service/internal/application/auth"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 )
@@ -14,6 +15,8 @@ func Status(err error) int {
 		return http.StatusOK
 	}
 	switch {
+	case errors.Is(err, appauth.ErrInvalidCredentials):
+		return http.StatusUnauthorized
 	case errors.Is(err, domain.ErrIdentityNotFound),
 		errors.Is(err, domain.ErrGrantNotFound),
 		errors.Is(err, domain.ErrPublicationNotFound):

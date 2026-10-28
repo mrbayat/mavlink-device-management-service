@@ -30,6 +30,7 @@ var (
 	ErrInvalidPasswordHash = errors.New("user password hash is invalid")
 	ErrInvalidUserRole     = errors.New("user role is invalid")
 	ErrInvalidCreatedBy    = errors.New("user created_by is invalid")
+	ErrInvalidPassword     = errors.New("user password is invalid")
 	ErrUserNotFound        = errors.New("user not found")
 	ErrUsernameConflict    = errors.New("user username already exists")
 	ErrUserAlreadyInactive = errors.New("user is already inactive")
@@ -53,7 +54,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidFullname),
 		errors.Is(err, ErrInvalidPasswordHash),
 		errors.Is(err, ErrInvalidUserRole),
-		errors.Is(err, ErrInvalidCreatedBy):
+		errors.Is(err, ErrInvalidCreatedBy),
+		errors.Is(err, ErrInvalidPassword):
 		return true
 	}
 	return false

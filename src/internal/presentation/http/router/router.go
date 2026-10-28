@@ -14,6 +14,7 @@ type Handlers struct {
 	Grants     *handler.Grants
 	Certs      *handler.Certs
 	Policy     *handler.Policy
+	Auth       *handler.Auth
 }
 
 // New builds a Gin engine with Correlation, Recovery, and Logging.
@@ -29,6 +30,9 @@ func New(h Handlers, runMode string) *gin.Engine {
 		middleware.Logging(),
 	)
 	r.GET("/health", h.Health.Handle)
+	if h.Auth != nil {
+		r.POST("/api/management/v1/auth/login", h.Auth.Login)
+	}
 	if h.Identities != nil {
 		g := r.Group("/api/management/v1/identities")
 		g.POST("", h.Identities.Create)

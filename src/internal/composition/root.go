@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"strings"
 
+	appauth "mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
+	appjwt "mavlink-device-management-service/internal/infrastructure/jwt"
 	"mavlink-device-management-service/internal/infrastructure/messaging/kafka"
 	"mavlink-device-management-service/internal/infrastructure/outbox"
 	"mavlink-device-management-service/internal/infrastructure/persistence/postgres"
@@ -56,6 +59,11 @@ func Build(cfg *config.Config) (*Root, error) {
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
+	authHandler, err := r.buildAuth(resp)
+	if err != nil {
+		r.CloseInfra()
+		return nil, err
+	}
 	if err := r.startRelay(outboxRepo, policyRepo); err != nil {
 		r.CloseInfra()
 		return nil, err
@@ -68,6 +76,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Grants:     grants,
 			Certs:      certs,
 			Policy:     policy,
+			Auth:       authHandler,
 		}, cfg.Server.RunMode),
 	}
 	return r, nil
@@ -116,6 +125,43 @@ func (r *Root) initKafka() error {
 	return nil
 }
 
+func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, error) {
+	hasher, err := appcrypto.NewArgon2id(appcrypto.Params{
+		MemoryKiB:   uint32(r.Cfg.Auth.Password.Argon2.MemoryKiB),
+		Iterations:  uint32(r.Cfg.Auth.Password.Argon2.Iterations),
+		Parallelism: uint8(r.Cfg.Auth.Password.Argon2.Parallelism),
+		SaltLength:  uint32(r.Cfg.Auth.Password.Argon2.SaltLength),
+		KeyLength:   uint32(r.Cfg.Auth.Password.Argon2.KeyLength),
+		MaxPassword: r.Cfg.Auth.Password.MaxLength,
+	})
+	if err != nil {
+		return nil, r.fail("auth hasher", err)
+	}
+	signer, err := appjwt.NewSigner(
+		r.Cfg.Secrets.JWTSigningKeyPEM,
+		r.Cfg.Secrets.JWTKeyID,
+		r.Cfg.Auth.JWT.Issuer,
+		r.Cfg.Auth.JWT.Audience,
+	)
+	if err != nil {
+		return nil, r.fail("auth jwt", err)
+	}
+	users := postgres.NewUserRepository(r.pg)
+	tokens := postgres.NewRefreshTokenRepository(r.pg)
+	families := postgres.NewFamilyRepository(r.pg, tokens)
+	svc, err := appauth.NewService(users, tokens, families, r.pg, hasher, signer, appauth.Policy{
+		MaxPasswordLength: r.Cfg.Auth.Password.MaxLength,
+		FailureThreshold:  r.Cfg.Auth.Lockout.FailureThreshold,
+		LockDuration:      r.Cfg.Auth.Lockout.Duration.Duration(),
+		AccessTTL:         r.Cfg.Auth.JWT.AccessTTL.Duration(),
+		RefreshTTL:        r.Cfg.Auth.JWT.RefreshTTL.Duration(),
+	})
+	if err != nil {
+		return nil, r.fail("auth login", err)
+	}
+	return handler.NewAuth(svc, resp, r.Cfg.Auth.Cookie), nil
+}
+
 func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {
 	if !r.Cfg.Outbox.Enabled || !r.Cfg.Outbox.RelayEnabled {
 		return nil
@@ -159,7 +205,13 @@ func (r *Root) CloseInfra() {
 
 func (r *Root) fail(kind string, err error) error {
 	s := err.Error()
-	for _, secret := range []string{r.Cfg.Secrets.PostgresPassword, r.Cfg.Secrets.RedisPassword, r.Cfg.Secrets.KafkaPassword} {
+	for _, secret := range []string{
+		r.Cfg.Secrets.PostgresPassword,
+		r.Cfg.Secrets.RedisPassword,
+		r.Cfg.Secrets.KafkaPassword,
+		r.Cfg.Secrets.JWTSigningKeyPEM,
+		r.Cfg.Secrets.SuperadminPassword,
+	} {
 		if secret != "" {
 			s = strings.ReplaceAll(s, secret, "***")
 		}

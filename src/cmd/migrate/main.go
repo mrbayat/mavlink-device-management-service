@@ -42,7 +42,14 @@ func main() {
 }
 
 func run(command, arg, path string, cfg *config.Config) error {
-	m, err := migrate.New(path, postgresDSN(cfg))
+	dsn := postgresDSN(cfg)
+	source, cleanup, err := migrationSource(path, command, arg, dsn, cfg)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	m, err := migrate.New(source, dsn)
 	if err != nil {
 		return err
 	}
@@ -109,6 +116,7 @@ func exitErr(err error, password string) {
 		msg = strings.ReplaceAll(msg, password, "***")
 		msg = strings.ReplaceAll(msg, url.QueryEscape(password), "***")
 	}
+	msg = redactSecret(msg)
 	fmt.Fprintf(os.Stderr, "Migration error: %s\n", msg)
 	os.Exit(1)
 }

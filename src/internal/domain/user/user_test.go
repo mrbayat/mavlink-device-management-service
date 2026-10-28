@@ -119,6 +119,38 @@ func TestDeactivateActivate(t *testing.T) {
 	}
 }
 
+func TestLoginLock(t *testing.T) {
+	t.Parallel()
+	u, err := user.New("ada", "hash", "Ada", user.RoleAdmin, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	if u.IsLocked(now) {
+		t.Fatal("fresh user is locked")
+	}
+	u.RegisterLoginFailure(now, user.DefaultFailureThreshold, user.DefaultLockDuration)
+	if u.FailedAttempts != 1 || u.LockedUntil != nil {
+		t.Fatalf("under threshold: %+v", u)
+	}
+	for i := 0; i < user.DefaultFailureThreshold-1; i++ {
+		u.RegisterLoginFailure(now, user.DefaultFailureThreshold, user.DefaultLockDuration)
+	}
+	if !u.IsLocked(now) || u.FailedAttempts != user.DefaultFailureThreshold {
+		t.Fatalf("at threshold: %+v", u)
+	}
+	if !u.LockedUntil.Equal(now.Add(user.DefaultLockDuration)) {
+		t.Fatalf("until = %v", u.LockedUntil)
+	}
+	if u.IsLocked(now.Add(user.DefaultLockDuration)) {
+		t.Fatal("lock has elapsed at the until instant")
+	}
+	u.RegisterLoginSuccess()
+	if u.FailedAttempts != 0 || u.LockedUntil != nil || u.IsLocked(now) {
+		t.Fatalf("after success: %+v", u)
+	}
+}
+
 func TestIsValidation_ExcludesLifecycle(t *testing.T) {
 	t.Parallel()
 	if domain.IsValidation(domain.ErrUserNotFound) || domain.IsValidation(domain.ErrUsernameConflict) ||

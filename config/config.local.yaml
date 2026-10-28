@@ -51,3 +51,31 @@ outbox:
   policy_topic: mavlink.router.policy.events
   poll_interval: 1s
   max_attempts: 5
+
+auth:
+  password:
+    max_length: 128
+    argon2:
+      memory_kib: 65536
+      iterations: 3
+      parallelism: 4
+      salt_length: 16
+      key_length: 32
+  lockout:
+    failure_threshold: 5
+    duration: 15m
+  jwt:
+    issuer: mavlink-device-management-service
+    audience: mavlink-management
+    algorithm: ES256
+    access_ttl: 15m
+    refresh_ttl: 168h
+  cookie:
+    access_name: management_access
+    refresh_name: management_refresh
+    access_path: /
+    refresh_path: /api/management/v1/auth/refresh
+    domain: ""
+    secure: false
+    http_only: true
+    same_site: strict

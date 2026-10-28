@@ -1,5 +1,15 @@
 # mavlink-device-management-service
 
+Login is `POST /api/management/v1/auth/login`. A successful response writes two HttpOnly cookies (`management_access` on `/`, `management_refresh` on `/api/management/v1/auth/refresh`) and a JSON body with `session_id`, `role`, and expiry timestamps. Raw JWTs are never in the body.
+
+Required environment variables (see `.env.example`; do not commit real values):
+
+- `JWT_SIGNING_KEY_PEM` — ES256 private key PEM (`\n` sequences are accepted)
+- `JWT_KEY_ID` — JWT `kid`
+- `SUPERADMIN_PASSWORD` — required only for `migrate up` when the superadmin seed (migration `000009`) is applied; the committed SQL keeps the `{{SUPERADMIN_PASSWORD_HASH}}` placeholder
+
+Refresh, logout, and access middleware on identity/grant/cert/publish routes are not in this phase.
+
 
 
 ## Getting started
