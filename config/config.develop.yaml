@@ -1,0 +1,89 @@
+server:
+  internal_port: 80
+  run_mode: release
+  shutdown_timeout: 10s
+
+identity:
+  service_name: mavlink-device-management-service
+  environment: develop
+
+redis:
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
+  pool_size: 10
+  max_retries: 3
+
+kafka:
+  enabled: true
+  dial_timeout: 5s
+
+postgres:
+  database: mavlink_device_management
+  sslmode: disable
+  max_conns: 10
+  min_conns: 1
+  max_conn_lifetime: 30m
+  max_conn_idle_time: 5m
+  health_check_period: 30s
+  connect_timeout: 5s
+  application_name: mavlink-device-management-service
+  default_query_timeout: 5s
+  default_transaction_timeout: 15s
+  log_slow_query_duration: 500ms
+  enable_query_logging: false
+  enable_pool_stats: false
+
+list:
+  default_limit: 50
+  max_limit: 100
+  default_page: 1
+
+log:
+  level: info
+
+outbox:
+  enabled: true
+  relay_enabled: true
+  batch_size: 50
+  event_version: 1
+  topic: mavlink.management.events
+  policy_topic: mavlink.router.policy.events
+  poll_interval: 1s
+  max_attempts: 5
+
+auth:
+  password:
+    max_length: 128
+    argon2:
+      memory_kib: 65536
+      iterations: 3
+      parallelism: 4
+      salt_length: 16
+      key_length: 32
+  lockout:
+    failure_threshold: 5
+    duration: 15m
+  jwt:
+    issuer: mavlink-device-management-service
+    audience: mavlink-management
+    algorithm: ES256
+    access_ttl: 15m
+    refresh_ttl: 168h
+  cookie:
+    access_name: management_access
+    refresh_name: management_refresh
+    access_path: /
+    refresh_path: /api/management/v1/auth/refresh
+    domain: ""
+    secure: true
+    http_only: true
+    same_site: strict
+  refresh:
+    policy: family
+    grace: 168h
+    replay_cache_ttl: 168h
+    family_max_age: 4320h
+    abuse_threshold: 3
+    session_binding: log
+    successor_key_id: v1
