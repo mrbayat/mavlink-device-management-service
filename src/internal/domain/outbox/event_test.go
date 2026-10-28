@@ -16,7 +16,7 @@ var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
 func TestFromIdentity_UsesActor(t *testing.T) {
 	t.Parallel()
-	id, err := identity.New(identity.RoleDevice, "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40", "device-a", "", testActor)
+	id, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}

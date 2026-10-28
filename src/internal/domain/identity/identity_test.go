@@ -27,7 +27,7 @@ func TestIsValidation(t *testing.T) {
 
 func TestNew_ActiveIdentity(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
+	got, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestNew_ActiveIdentity(t *testing.T) {
 	if got.Role != identity.RoleDevice || got.Status != identity.StatusActive {
 		t.Fatalf("role/status: %+v", got)
 	}
-	if got.Fingerprint != validFP {
+	if got.Fingerprint != "" {
 		t.Fatalf("fingerprint: %q", got.Fingerprint)
 	}
 	if got.DisplayName != "device-a" || got.Description != "" {
@@ -59,7 +59,7 @@ func TestNew_ActiveIdentity(t *testing.T) {
 
 func TestNew_RejectsNilActor(t *testing.T) {
 	t.Parallel()
-	_, err := identity.New(identity.RoleDevice, validFP, "device-a", "", uuid.Nil)
+	_, err := identity.New(identity.RoleDevice, "device-a", "", uuid.Nil)
 	if err != domain.ErrInvalidCreatedBy {
 		t.Fatalf("got %v", err)
 	}
@@ -68,45 +68,59 @@ func TestNew_RejectsNilActor(t *testing.T) {
 	}
 }
 
-func TestNew_NormalizesFingerprint(t *testing.T) {
+func TestNew_TrimsNames(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleGCS, strings.ToUpper(validFP), " gcs-a ", "  note  ", testActor)
+	got, err := identity.New(identity.RoleGCS, " gcs-a ", "  note  ", testActor)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if got.Fingerprint != validFP {
-		t.Fatalf("got %q", got.Fingerprint)
 	}
 	if got.DisplayName != "gcs-a" || got.Description != "note" {
 		t.Fatalf("trim: name=%q desc=%q", got.DisplayName, got.Description)
 	}
 }
 
+func TestSetFingerprint_NormalizesAndReplaces(t *testing.T) {
+	t.Parallel()
+	got, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := got.SetFingerprint(testActor, strings.ToUpper(validFP)); err != nil {
+		t.Fatal(err)
+	}
+	if got.Fingerprint != validFP {
+		t.Fatalf("got %q", got.Fingerprint)
+	}
+	other := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	later := uuid.MustParse("01900000-0000-7000-8000-0000000000bb")
+	if err := got.SetFingerprint(later, other); err != nil {
+		t.Fatal(err)
+	}
+	if got.Fingerprint != other || got.UpdatedBy != later {
+		t.Fatalf("replaced: %+v", got)
+	}
+}
+
 func TestNew_RejectsInvalid(t *testing.T) {
 	t.Parallel()
-	colonFP := "31:11:67:ae:99:fb:06:e7:9c:06:eb:d2:55:81:1d:e1:7a:69:8b:ad:60:99:3e:2d:ac:bf:e1:cf:b7:ac:5b:40"
 	cases := []struct {
 		name    string
 		role    identity.Role
-		fp      string
 		display string
 		desc    string
 		want    error
 	}{
-		{"role", "device", validFP, "n", "", domain.ErrInvalidRole},
-		{"fingerprint_short", identity.RoleDevice, "abc", "n", "", domain.ErrInvalidFingerprint},
-		{"fingerprint_colon", identity.RoleDevice, colonFP, "n", "", domain.ErrInvalidFingerprint},
-		{"fingerprint_other", identity.RoleDevice, validFP[:63] + "z", "n", "", domain.ErrInvalidFingerprint},
-		{"name_empty", identity.RoleDevice, validFP, "  ", "", domain.ErrInvalidDisplayName},
-		{"name_long", identity.RoleDevice, validFP, strings.Repeat("n", 129), "", domain.ErrInvalidDisplayName},
-		{"name_control", identity.RoleDevice, validFP, "bad\nname", "", domain.ErrInvalidDisplayName},
-		{"desc_long", identity.RoleDevice, validFP, "n", strings.Repeat("d", 513), domain.ErrInvalidDescription},
-		{"desc_control", identity.RoleDevice, validFP, "n", "bad\x00", domain.ErrInvalidDescription},
+		{"role", "device", "n", "", domain.ErrInvalidRole},
+		{"name_empty", identity.RoleDevice, "  ", "", domain.ErrInvalidDisplayName},
+		{"name_long", identity.RoleDevice, strings.Repeat("n", 129), "", domain.ErrInvalidDisplayName},
+		{"name_control", identity.RoleDevice, "bad\nname", "", domain.ErrInvalidDisplayName},
+		{"desc_long", identity.RoleDevice, "n", strings.Repeat("d", 513), domain.ErrInvalidDescription},
+		{"desc_control", identity.RoleDevice, "n", "bad\x00", domain.ErrInvalidDescription},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := identity.New(tc.role, tc.fp, tc.display, tc.desc, testActor)
+			_, err := identity.New(tc.role, tc.display, tc.desc, testActor)
 			if err != tc.want {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
@@ -117,9 +131,37 @@ func TestNew_RejectsInvalid(t *testing.T) {
 	}
 }
 
+func TestSetFingerprint_RejectsInvalid(t *testing.T) {
+	t.Parallel()
+	colonFP := "31:11:67:ae:99:fb:06:e7:9c:06:eb:d2:55:81:1d:e1:7a:69:8b:ad:60:99:3e:2d:ac:bf:e1:cf:b7:ac:5b:40"
+	cases := []struct {
+		name  string
+		actor uuid.UUID
+		fp    string
+		want  error
+	}{
+		{"short", testActor, "abc", domain.ErrInvalidFingerprint},
+		{"colon", testActor, colonFP, domain.ErrInvalidFingerprint},
+		{"nonhex", testActor, validFP[:63] + "z", domain.ErrInvalidFingerprint},
+		{"nil_actor", uuid.Nil, validFP, domain.ErrInvalidCreatedBy},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			id, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := id.SetFingerprint(tc.actor, tc.fp); err != tc.want {
+				t.Fatalf("got %v want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestDeactivate_RejectsSecondCall(t *testing.T) {
 	t.Parallel()
-	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
+	id, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +184,7 @@ func TestDeactivate_RejectsSecondCall(t *testing.T) {
 
 func TestActivate_ActiveIdentity(t *testing.T) {
 	t.Parallel()
-	id, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
+	id, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +211,7 @@ func TestActivate_ActiveIdentity(t *testing.T) {
 
 func TestNew_UsesUTC(t *testing.T) {
 	t.Parallel()
-	got, err := identity.New(identity.RoleDevice, validFP, "device-a", "", testActor)
+	got, err := identity.New(identity.RoleDevice, "device-a", "", testActor)
 	if err != nil {
 		t.Fatal(err)
 	}

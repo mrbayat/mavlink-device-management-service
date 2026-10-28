@@ -20,12 +20,13 @@ const (
 	AggregateIdentity = "identity"
 	AggregateGrant    = "grant"
 
-	IdentityCreated     = "identity.created"
-	IdentityDeactivated = "identity.deactivated"
-	IdentityActivated   = "identity.activated"
-	GrantCreated        = "grant.created"
-	GrantDeactivated    = "grant.deactivated"
-	GrantActivated      = "grant.activated"
+	IdentityCreated        = "identity.created"
+	IdentityDeactivated    = "identity.deactivated"
+	IdentityActivated      = "identity.activated"
+	IdentityFingerprintSet = "identity.fingerprint_set"
+	GrantCreated           = "grant.created"
+	GrantDeactivated       = "grant.deactivated"
+	GrantActivated         = "grant.activated"
 
 	AggregateRouterPolicy = policy.AggregateType
 	PolicyPublished       = policy.EventPublished
@@ -94,10 +95,14 @@ func New(aggregateType string, aggregateID uuid.UUID, eventType string, version 
 
 // FromIdentity builds an identity event. data has no PEM or request body.
 func FromIdentity(eventType string, version int, id identity.Identity, actor uuid.UUID) (Event, error) {
+	var fp any
+	if id.Fingerprint != "" {
+		fp = id.Fingerprint
+	}
 	return New(AggregateIdentity, id.ID, eventType, version, id.UpdatedAt, actor, map[string]any{
 		"id":           id.ID.String(),
 		"role":         string(id.Role),
-		"fingerprint":  id.Fingerprint,
+		"fingerprint":  fp,
 		"status":       string(id.Status),
 		"display_name": id.DisplayName,
 	})

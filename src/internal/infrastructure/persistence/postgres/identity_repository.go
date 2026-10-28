@@ -32,7 +32,7 @@ func (r *IdentityRepository) Create(ctx context.Context, id identity.Identity) e
 	_, err := r.pool.exec(ctx, sqlIdentityInsert,
 		id.ID,
 		string(id.Role),
-		id.Fingerprint,
+		nullableFingerprint(id.Fingerprint),
 		string(id.Status),
 		id.DisplayName,
 		id.Description,
@@ -49,16 +49,20 @@ func (r *IdentityRepository) Create(ctx context.Context, id identity.Identity) e
 	return err
 }
 
-// Update stores a deactivate result. It does not insert a new row.
+// Update stores fingerprint and status. It does not insert a new row.
 func (r *IdentityRepository) Update(ctx context.Context, id identity.Identity) error {
 	tag, err := r.pool.exec(ctx, sqlIdentityUpdate,
 		id.ID,
+		nullableFingerprint(id.Fingerprint),
 		string(id.Status),
 		id.UpdatedAt,
 		id.DeactivatedAt,
 		id.UpdatedBy,
 		id.DeactivatedBy,
 	)
+	if isUniqueViolation(err) {
+		return domain.ErrFingerprintConflict
+	}
 	if err != nil {
 		return err
 	}
@@ -148,16 +152,27 @@ type rowScanner interface {
 
 func scanIdentity(row rowScanner) (identity.Identity, error) {
 	var id identity.Identity
+	var fp *string
 	if err := row.Scan(
-		&id.ID, &id.Role, &id.Fingerprint, &id.Status, &id.DisplayName, &id.Description,
+		&id.ID, &id.Role, &fp, &id.Status, &id.DisplayName, &id.Description,
 		&id.CreatedAt, &id.UpdatedAt, &id.DeactivatedAt, &id.CreatedBy, &id.UpdatedBy, &id.DeactivatedBy,
 	); err != nil {
 		return identity.Identity{}, err
+	}
+	if fp != nil {
+		id.Fingerprint = *fp
 	}
 	id.CreatedAt = id.CreatedAt.UTC()
 	id.UpdatedAt = id.UpdatedAt.UTC()
 	id.DeactivatedAt = utcPtr(id.DeactivatedAt)
 	return id, nil
+}
+
+func nullableFingerprint(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func utcPtr(t *time.Time) *time.Time {

@@ -45,13 +45,14 @@ type Message struct {
 	Grants      []SnapshotGrant    `json:"grants"`
 }
 
-// BuildSnapshot keeps only active identities and grants whose endpoints are
-// active and correctly roled. Identities are sorted by id; grants by device then gcs.
+// BuildSnapshot keeps only active identities that have a fingerprint, and
+// grants whose endpoints are in that set and correctly roled. Identities are
+// sorted by id; grants by device then gcs.
 func BuildSnapshot(identities []identity.Identity, grants []grant.Grant) Snapshot {
 	active := make(map[uuid.UUID]identity.Identity)
 	outIDs := make([]SnapshotIdentity, 0)
 	for _, id := range identities {
-		if id.Status != identity.StatusActive {
+		if id.Status != identity.StatusActive || id.Fingerprint == "" {
 			continue
 		}
 		role, ok := snapshotRole(id.Role)

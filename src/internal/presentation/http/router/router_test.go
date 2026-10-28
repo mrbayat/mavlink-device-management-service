@@ -38,10 +38,19 @@ func TestIdentities_NoCookie(t *testing.T) {
 }
 
 func TestIdentities_AdminAllowed(t *testing.T) {
-	body := `{"role":"DEVICE","fingerprint":"` + validFP + `","display_name":"device-a"}`
+	body := `{"role":"DEVICE","display_name":"device-a"}`
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities", strings.NewReader(body), "ok")
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestIdentitiesFingerprint_NoCookie(t *testing.T) {
+	id := uuid.MustParse("0193b000-0000-7000-8000-000000000001")
+	body := strings.NewReader(`{"fingerprint":"` + validFP + `"}`)
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities/"+id.String()+"/fingerprint", body, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
 }
 

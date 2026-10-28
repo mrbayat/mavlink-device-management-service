@@ -62,6 +62,30 @@ func TestBuildSnapshot(t *testing.T) {
 	}
 }
 
+func TestBuildSnapshot_DropsEmptyFingerprint(t *testing.T) {
+	t.Parallel()
+	dev := ident(mustUUID("0193b000-0000-7000-8000-000000000021"), identity.RoleDevice, identity.StatusActive, "")
+	gcs := ident(mustUUID("0193b000-0000-7000-8000-000000000022"), identity.RoleGCS, identity.StatusActive, "cc")
+	got := policy.BuildSnapshot(
+		[]identity.Identity{dev, gcs},
+		[]grant.Grant{gnt(dev.ID, gcs.ID, grant.StatusActive)},
+	)
+	if len(got.Identities) != 1 || got.Identities[0].ID != gcs.ID.String() {
+		t.Fatalf("identities=%+v", got.Identities)
+	}
+	if len(got.Grants) != 0 {
+		t.Fatalf("orphan grant leaked: %+v", got.Grants)
+	}
+	dev.Fingerprint = "aa"
+	got = policy.BuildSnapshot(
+		[]identity.Identity{dev, gcs},
+		[]grant.Grant{gnt(dev.ID, gcs.ID, grant.StatusActive)},
+	)
+	if len(got.Identities) != 2 || len(got.Grants) != 1 {
+		t.Fatalf("after fingerprint: identities=%d grants=%d", len(got.Identities), len(got.Grants))
+	}
+}
+
 func TestBuildSnapshot_Empty(t *testing.T) {
 	t.Parallel()
 	got := policy.BuildSnapshot(nil, nil)

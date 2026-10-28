@@ -14,11 +14,12 @@ INSERT INTO identities (
 
 	sqlIdentityUpdate = `
 UPDATE identities
-SET status = $2,
-	updated_at = $3,
-	deactivated_at = $4,
-	updated_by = $5,
-	deactivated_by = $6
+SET fingerprint = $2,
+	status = $3,
+	updated_at = $4,
+	deactivated_at = $5,
+	updated_by = $6,
+	deactivated_by = $7
 WHERE id = $1`
 
 	sqlIdentityGet = `

@@ -35,9 +35,9 @@ func NewService(repo port.IdentityRepository, tx port.Tx, events port.OutboxRepo
 	return &Service{repo: repo, tx: tx, outbox: events, cfg: cfg}
 }
 
-// Create builds an active identity and stores it.
-func (s *Service) Create(ctx context.Context, actor uuid.UUID, role ident.Role, fingerprint, displayName, description string) (ident.Identity, error) {
-	id, err := ident.New(role, fingerprint, displayName, description, actor)
+// Create builds an active identity without a fingerprint and stores it.
+func (s *Service) Create(ctx context.Context, actor uuid.UUID, role ident.Role, displayName, description string) (ident.Identity, error) {
+	id, err := ident.New(role, displayName, description, actor)
 	if err != nil {
 		return ident.Identity{}, err
 	}
@@ -92,6 +92,13 @@ func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (ident.Id
 func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
 	return s.apply(ctx, actor, id, outbox.IdentityActivated, func(got *ident.Identity) error {
 		return got.Activate(actor)
+	})
+}
+
+// SetFingerprint stores or replaces the identity fingerprint.
+func (s *Service) SetFingerprint(ctx context.Context, actor, id uuid.UUID, fingerprint string) (ident.Identity, error) {
+	return s.apply(ctx, actor, id, outbox.IdentityFingerprintSet, func(got *ident.Identity) error {
+		return got.SetFingerprint(actor, fingerprint)
 	})
 }
 

@@ -63,16 +63,12 @@ type Identity struct {
 	DeactivatedBy *uuid.UUID
 }
 
-// New builds an active identity with a UUIDv7 id.
-func New(role Role, fingerprint, displayName, description string, actor uuid.UUID) (Identity, error) {
+// New builds an active identity with a UUIDv7 id and no fingerprint.
+func New(role Role, displayName, description string, actor uuid.UUID) (Identity, error) {
 	if err := requireActor(actor); err != nil {
 		return Identity{}, err
 	}
 	role, err := parseRole(role)
-	if err != nil {
-		return Identity{}, err
-	}
-	fp, err := normalizeFingerprint(fingerprint)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -92,7 +88,6 @@ func New(role Role, fingerprint, displayName, description string, actor uuid.UUI
 	return Identity{
 		ID:          id,
 		Role:        role,
-		Fingerprint: fp,
 		Status:      StatusActive,
 		DisplayName: name,
 		Description: desc,
@@ -101,6 +96,21 @@ func New(role Role, fingerprint, displayName, description string, actor uuid.UUI
 		CreatedBy:   actor,
 		UpdatedBy:   actor,
 	}, nil
+}
+
+// SetFingerprint stores a normalized fingerprint. A later call replaces it.
+func (i *Identity) SetFingerprint(actor uuid.UUID, fingerprint string) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	fp, err := normalizeFingerprint(fingerprint)
+	if err != nil {
+		return err
+	}
+	i.Fingerprint = fp
+	i.UpdatedBy = actor
+	i.UpdatedAt = time.Now().UTC()
+	return nil
 }
 
 // Deactivate marks an active identity inactive.

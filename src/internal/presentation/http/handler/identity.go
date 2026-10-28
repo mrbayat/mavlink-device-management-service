@@ -43,7 +43,7 @@ func (h *Identities) Create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	id, err := h.app.Create(c.Request.Context(), actor, ident.Role(req.Role), req.Fingerprint, req.DisplayName, req.Description)
+	id, err := h.app.Create(c.Request.Context(), actor, ident.Role(req.Role), req.DisplayName, req.Description)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -93,6 +93,18 @@ func (h *Identities) Deactivate(c *gin.Context) {
 // Activate handles POST /api/management/v1/identities/:id/activate.
 func (h *Identities) Activate(c *gin.Context) {
 	h.mutate(c, h.app.Activate)
+}
+
+// SetFingerprint handles POST /api/management/v1/identities/:id/fingerprint.
+func (h *Identities) SetFingerprint(c *gin.Context) {
+	var req dto.SetFingerprintRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.mutate(c, func(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
+		return h.app.SetFingerprint(ctx, actor, id, req.Fingerprint)
+	})
 }
 
 func (h *Identities) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (ident.Identity, error)) {

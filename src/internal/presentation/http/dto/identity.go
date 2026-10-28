@@ -11,16 +11,20 @@ import (
 // CreateIdentityRequest is the create body. Extra fields are rejected by binding.
 type CreateIdentityRequest struct {
 	Role        string `json:"role"`
-	Fingerprint string `json:"fingerprint"`
 	DisplayName string `json:"display_name"`
 	Description string `json:"description"`
+}
+
+// SetFingerprintRequest is the set-fingerprint body.
+type SetFingerprintRequest struct {
+	Fingerprint string `json:"fingerprint"`
 }
 
 // IdentityResponse is one identity on the wire.
 type IdentityResponse struct {
 	ID            string  `json:"id"`
 	Role          string  `json:"role"`
-	Fingerprint   string  `json:"fingerprint"`
+	Fingerprint   *string `json:"fingerprint"`
 	Status        string  `json:"status"`
 	DisplayName   string  `json:"display_name"`
 	Description   string  `json:"description"`
@@ -44,7 +48,7 @@ func FromIdentity(id identity.Identity) IdentityResponse {
 	return IdentityResponse{
 		ID:            id.ID.String(),
 		Role:          string(id.Role),
-		Fingerprint:   id.Fingerprint,
+		Fingerprint:   fingerprintPtr(id.Fingerprint),
 		Status:        string(id.Status),
 		DisplayName:   id.DisplayName,
 		Description:   id.Description,
@@ -75,6 +79,13 @@ func rfc3339UTCPtr(t *time.Time) *string {
 		return nil
 	}
 	s := rfc3339UTC(*t)
+	return &s
+}
+
+func fingerprintPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
 	return &s
 }
 

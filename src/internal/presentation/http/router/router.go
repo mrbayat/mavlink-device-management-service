@@ -68,6 +68,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.GET("/:id", h.Identities.Get)
 		g.POST("/:id/deactivate", h.Identities.Deactivate)
 		g.POST("/:id/activate", h.Identities.Activate)
+		g.POST("/:id/fingerprint", h.Identities.SetFingerprint)
 	}
 	if h.Grants != nil {
 		g := r.Group("/api/management/v1/grants", operator...)

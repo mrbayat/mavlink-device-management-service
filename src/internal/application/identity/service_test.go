@@ -8,6 +8,7 @@ import (
 
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/outbox"
 )
@@ -20,7 +21,7 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	events := &memOutbox{}
 	svc := appidentity.NewService(repo, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
-	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, validFP, "device-a", "")
+	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +31,62 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 	if got.CreatedBy == identity.SystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
+	if got.Fingerprint != "" {
+		t.Fatalf("fingerprint=%q", got.Fingerprint)
+	}
 	if events.last.Envelope.ActorID != actor.String() {
 		t.Fatalf("outbox actorId=%q", events.last.Envelope.ActorID)
+	}
+}
+
+func TestSetFingerprint_WritesActorAndEvent(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	events := &memOutbox{}
+	svc := appidentity.NewService(repo, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = svc.SetFingerprint(context.Background(), actor, got.ID, validFP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Fingerprint != validFP || got.UpdatedBy != actor {
+		t.Fatalf("got=%+v", got)
+	}
+	if events.last.EventType != outbox.IdentityFingerprintSet {
+		t.Fatalf("event=%q", events.last.EventType)
+	}
+}
+
+func TestSetFingerprint_ConflictOnOtherIdentity(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	otherFP := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	svc := appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{})
+	first, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetFingerprint(context.Background(), actor, first.ID, validFP); err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Create(context.Background(), actor, identity.RoleGCS, "gcs-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetFingerprint(context.Background(), actor, second.ID, validFP); err != domain.ErrFingerprintConflict {
+		t.Fatalf("got %v", err)
+	}
+	replaced, err := svc.SetFingerprint(context.Background(), actor, first.ID, otherFP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced.Fingerprint != otherFP {
+		t.Fatalf("replace=%q", replaced.Fingerprint)
 	}
 }
 
@@ -40,15 +95,36 @@ type memIdentities struct {
 }
 
 func (m *memIdentities) Create(_ context.Context, id identity.Identity) error {
+	if err := m.uniqueFingerprint(id); err != nil {
+		return err
+	}
 	m.byID[id.ID] = id
 	return nil
 }
 func (m *memIdentities) Update(_ context.Context, id identity.Identity) error {
+	if err := m.uniqueFingerprint(id); err != nil {
+		return err
+	}
 	m.byID[id.ID] = id
 	return nil
 }
 func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity, error) {
-	return m.byID[id], nil
+	got, ok := m.byID[id]
+	if !ok {
+		return identity.Identity{}, domain.ErrIdentityNotFound
+	}
+	return got, nil
+}
+func (m *memIdentities) uniqueFingerprint(id identity.Identity) error {
+	if id.Fingerprint == "" {
+		return nil
+	}
+	for otherID, row := range m.byID {
+		if otherID != id.ID && row.Fingerprint == id.Fingerprint {
+			return domain.ErrFingerprintConflict
+		}
+	}
+	return nil
 }
 func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
 	return nil, nil
@@ -64,9 +140,9 @@ func (m *memOutbox) ClaimPending(context.Context, int) ([]outbox.Event, error) {
 func (m *memOutbox) ClaimOldestPolicy(context.Context) (outbox.Event, bool, error) {
 	return outbox.Event{}, false, nil
 }
-func (m *memOutbox) MarkPublished(context.Context, []uuid.UUID) error              { return nil }
-func (m *memOutbox) MarkFailed(context.Context, uuid.UUID, string, int) error      { return nil }
-func (m *memOutbox) MarkRetry(context.Context, uuid.UUID, string) error            { return nil }
+func (m *memOutbox) MarkPublished(context.Context, []uuid.UUID) error         { return nil }
+func (m *memOutbox) MarkFailed(context.Context, uuid.UUID, string, int) error { return nil }
+func (m *memOutbox) MarkRetry(context.Context, uuid.UUID, string) error       { return nil }
 
 type memTx struct{}
 
