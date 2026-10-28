@@ -79,3 +79,11 @@ auth:
     secure: false
     http_only: true
     same_site: strict
+  refresh:
+    policy: family
+    grace: 168h
+    replay_cache_ttl: 168h
+    family_max_age: 4320h
+    abuse_threshold: 3
+    session_binding: log
+    successor_key_id: v1

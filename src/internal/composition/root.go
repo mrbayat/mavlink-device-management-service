@@ -11,8 +11,11 @@ import (
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
+	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
+	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	appjwt "mavlink-device-management-service/internal/infrastructure/jwt"
@@ -159,7 +162,33 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, error) {
 	if err != nil {
 		return nil, r.fail("auth login", err)
 	}
-	return handler.NewAuth(svc, resp, r.Cfg.Auth.Cookie), nil
+	successor, err := appcrypto.NewSuccessorCipher(r.Cfg.Secrets.JWTSuccessorKey, r.Cfg.Auth.Refresh.SuccessorKeyID)
+	if err != nil {
+		return nil, r.fail("auth successor", err)
+	}
+	refreshSvc, err := apprefresh.NewService(
+		signer, tokens, families, r.pg, redis.NewReplayCache(r.redis), successor,
+		apprefresh.Policy{
+			AccessTTL:   r.Cfg.Auth.JWT.AccessTTL.Duration(),
+			RefreshTTL:  r.Cfg.Auth.JWT.RefreshTTL.Duration(),
+			ReplayTTL:   r.Cfg.Auth.Refresh.ReplayCacheTTL.Duration(),
+			GraceWindow: r.Cfg.Auth.Refresh.Grace.Duration(),
+			Family: apprefresh.FamilyPolicy{
+				Enabled:        strings.EqualFold(strings.TrimSpace(r.Cfg.Auth.Refresh.Policy), "family"),
+				MaxAge:         r.Cfg.Auth.Refresh.FamilyMaxAge.Duration(),
+				AbuseThreshold: r.Cfg.Auth.Refresh.AbuseThreshold,
+			},
+			SessionBinding: refreshtoken.SessionBindingMode(r.Cfg.Auth.Refresh.SessionBinding),
+		},
+	)
+	if err != nil {
+		return nil, r.fail("auth refresh", err)
+	}
+	logoutSvc, err := applogout.NewService(families, r.pg)
+	if err != nil {
+		return nil, r.fail("auth logout", err)
+	}
+	return handler.NewAuth(svc, refreshSvc, logoutSvc, signer, resp, r.Cfg.Auth.Cookie), nil
 }
 
 func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {
@@ -210,6 +239,7 @@ func (r *Root) fail(kind string, err error) error {
 		r.Cfg.Secrets.RedisPassword,
 		r.Cfg.Secrets.KafkaPassword,
 		r.Cfg.Secrets.JWTSigningKeyPEM,
+		r.Cfg.Secrets.JWTSuccessorKey,
 		r.Cfg.Secrets.SuperadminPassword,
 	} {
 		if secret != "" {

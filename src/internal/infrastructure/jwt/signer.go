@@ -38,6 +38,7 @@ type Signer struct {
 }
 
 var _ auth.TokenSigner = (*Signer)(nil)
+var _ auth.TokenCodec = (*Signer)(nil)
 
 // NewSigner parses a PEM private key. Literal \n sequences are turned into newlines.
 func NewSigner(pemText, kid, issuer, audience string) (*Signer, error) {
@@ -159,6 +160,24 @@ func (s *Signer) Parse(compact string, now time.Time) (auth.TokenClaims, error) 
 		IssuedAt:  time.Unix(body.IssuedAt, 0).UTC(),
 		ExpiresAt: expiresAt,
 	}, nil
+}
+
+// ParseRefresh is Parse plus a required use=refresh.
+func (s *Signer) ParseRefresh(compact string, now time.Time) (auth.TokenClaims, error) {
+	return s.parseUse(compact, now, auth.TokenUseRefresh)
+}
+
+// ParseAccess is Parse plus a required use=access.
+func (s *Signer) ParseAccess(compact string, now time.Time) (auth.TokenClaims, error) {
+	return s.parseUse(compact, now, auth.TokenUseAccess)
+}
+
+func (s *Signer) parseUse(compact string, now time.Time, use string) (auth.TokenClaims, error) {
+	claims, err := s.Parse(compact, now)
+	if err != nil || claims.Use != use {
+		return auth.TokenClaims{}, errInvalidToken
+	}
+	return claims, nil
 }
 
 type tokenHeader struct {

@@ -46,6 +46,13 @@ func TestSignerRoundTrip(t *testing.T) {
 	if _, err := signer.Parse(compact, now.Add(15*time.Minute)); err == nil {
 		t.Fatal("token was accepted at expiry")
 	}
+	if _, err := signer.ParseRefresh(compact, now.Add(time.Minute)); err == nil {
+		t.Fatal("access token accepted as refresh")
+	}
+	gotAccess, err := signer.ParseAccess(compact, now.Add(time.Minute))
+	if err != nil || gotAccess.Use != auth.TokenUseAccess {
+		t.Fatalf("ParseAccess: %+v %v", gotAccess, err)
+	}
 }
 
 func TestSignerRejectsOtherAlgorithm(t *testing.T) {

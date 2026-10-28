@@ -23,12 +23,24 @@ type Config struct {
 	Secrets  Secrets        `yaml:"-"`
 }
 
-// AuthConfig is login password, lockout, JWT, and cookie policy.
+// AuthConfig is login password, lockout, JWT, cookie, and refresh policy.
 type AuthConfig struct {
 	Password AuthPasswordConfig `yaml:"password"`
 	Lockout  AuthLockoutConfig  `yaml:"lockout"`
 	JWT      AuthJWTConfig      `yaml:"jwt"`
 	Cookie   AuthCookieConfig   `yaml:"cookie"`
+	Refresh  AuthRefreshConfig  `yaml:"refresh"`
+}
+
+// AuthRefreshConfig is rotation grace, family theft detection, and successor key id.
+type AuthRefreshConfig struct {
+	Policy         string   `yaml:"policy"`
+	Grace          Duration `yaml:"grace"`
+	ReplayCacheTTL Duration `yaml:"replay_cache_ttl"`
+	FamilyMaxAge   Duration `yaml:"family_max_age"`
+	AbuseThreshold int      `yaml:"abuse_threshold"`
+	SessionBinding string   `yaml:"session_binding"`
+	SuccessorKeyID string   `yaml:"successor_key_id"`
 }
 
 // AuthPasswordConfig is password length and Argon2id cost.
@@ -145,19 +157,20 @@ type OutboxConfig struct {
 
 // Secrets are read from the environment and never written to YAML.
 type Secrets struct {
-	PostgresHost     string
-	PostgresPort     string
-	PostgresUser     string
-	PostgresPassword string
-	RedisHost        string
-	RedisPort        string
-	RedisDB          string
-	RedisPassword    string
-	KafkaBrokers      string
-	KafkaUsername     string
-	KafkaPassword     string
-	JWTSigningKeyPEM  string
-	JWTKeyID          string
+	PostgresHost       string
+	PostgresPort       string
+	PostgresUser       string
+	PostgresPassword   string
+	RedisHost          string
+	RedisPort          string
+	RedisDB            string
+	RedisPassword      string
+	KafkaBrokers       string
+	KafkaUsername      string
+	KafkaPassword      string
+	JWTSigningKeyPEM   string
+	JWTKeyID           string
+	JWTSuccessorKey    string
 	SuperadminPassword string
 }
 
@@ -167,19 +180,20 @@ func loadSecrets() Secrets {
 		db = "0"
 	}
 	return Secrets{
-		PostgresHost:     strings.TrimSpace(os.Getenv("POSTGRES_HOST")),
-		PostgresPort:     strings.TrimSpace(os.Getenv("POSTGRES_PORT")),
-		PostgresUser:     strings.TrimSpace(os.Getenv("POSTGRES_USER")),
-		PostgresPassword: os.Getenv("POSTGRES_PASSWORD"),
-		RedisHost:        strings.TrimSpace(os.Getenv("REDIS_HOST")),
-		RedisPort:        strings.TrimSpace(os.Getenv("REDIS_PORT")),
-		RedisDB:          db,
-		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
+		PostgresHost:       strings.TrimSpace(os.Getenv("POSTGRES_HOST")),
+		PostgresPort:       strings.TrimSpace(os.Getenv("POSTGRES_PORT")),
+		PostgresUser:       strings.TrimSpace(os.Getenv("POSTGRES_USER")),
+		PostgresPassword:   os.Getenv("POSTGRES_PASSWORD"),
+		RedisHost:          strings.TrimSpace(os.Getenv("REDIS_HOST")),
+		RedisPort:          strings.TrimSpace(os.Getenv("REDIS_PORT")),
+		RedisDB:            db,
+		RedisPassword:      os.Getenv("REDIS_PASSWORD"),
 		KafkaBrokers:       strings.TrimSpace(os.Getenv("KAFKA_BROKERS")),
 		KafkaUsername:      strings.TrimSpace(os.Getenv("KAFKA_USERNAME")),
 		KafkaPassword:      os.Getenv("KAFKA_PASSWORD"),
 		JWTSigningKeyPEM:   os.Getenv("JWT_SIGNING_KEY_PEM"),
 		JWTKeyID:           strings.TrimSpace(os.Getenv("JWT_KEY_ID")),
+		JWTSuccessorKey:    strings.TrimSpace(os.Getenv("JWT_SUCCESSOR_KEY")),
 		SuperadminPassword: os.Getenv("SUPERADMIN_PASSWORD"),
 	}
 }
@@ -317,8 +331,31 @@ func (c *Config) Validate(env string) error {
 	if env != "local" && !c.Auth.Cookie.Secure {
 		v.add("auth.cookie.secure must be true when APP_ENV is not local")
 	}
+	policy := strings.ToLower(strings.TrimSpace(c.Auth.Refresh.Policy))
+	if policy != "family" && policy != "off" {
+		v.add("auth.refresh.policy must be family or off")
+	}
+	v.requireDuration("auth.refresh.grace", c.Auth.Refresh.Grace)
+	v.requireDuration("auth.refresh.replay_cache_ttl", c.Auth.Refresh.ReplayCacheTTL)
+	if c.Auth.Refresh.Grace.Duration() > 0 && c.Auth.Refresh.ReplayCacheTTL.Duration() > 0 &&
+		c.Auth.Refresh.Grace.Duration() > c.Auth.Refresh.ReplayCacheTTL.Duration() {
+		v.add("auth.refresh.grace must be <= replay_cache_ttl")
+	}
+	if policy == "family" {
+		v.requireDuration("auth.refresh.family_max_age", c.Auth.Refresh.FamilyMaxAge)
+		if c.Auth.Refresh.AbuseThreshold < 2 {
+			v.add("auth.refresh.abuse_threshold must be >= 2 when policy is family, got %d", c.Auth.Refresh.AbuseThreshold)
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Auth.Refresh.SessionBinding)) {
+	case "off", "log", "enforce":
+	default:
+		v.add("auth.refresh.session_binding must be off, log, or enforce")
+	}
+	v.requireString("auth.refresh.successor_key_id", c.Auth.Refresh.SuccessorKeyID)
 	v.requireString("JWT_SIGNING_KEY_PEM", c.Secrets.JWTSigningKeyPEM)
 	v.requireString("JWT_KEY_ID", c.Secrets.JWTKeyID)
+	v.requireString("JWT_SUCCESSOR_KEY", c.Secrets.JWTSuccessorKey)
 
 	v.requireString("POSTGRES_HOST", c.Secrets.PostgresHost)
 	v.requireSecretPort("POSTGRES_PORT", c.Secrets.PostgresPort)

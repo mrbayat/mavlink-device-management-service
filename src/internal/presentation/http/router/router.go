@@ -31,7 +31,10 @@ func New(h Handlers, runMode string) *gin.Engine {
 	)
 	r.GET("/health", h.Health.Handle)
 	if h.Auth != nil {
-		r.POST("/api/management/v1/auth/login", h.Auth.Login)
+		g := r.Group("/api/management/v1/auth")
+		g.POST("/login", h.Auth.Login)
+		g.POST("/refresh", h.Auth.Refresh)
+		g.POST("/logout", h.Auth.Logout)
 	}
 	if h.Identities != nil {
 		g := r.Group("/api/management/v1/identities")

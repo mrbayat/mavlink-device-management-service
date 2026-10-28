@@ -1,14 +1,19 @@
 # mavlink-device-management-service
 
-Login is `POST /api/management/v1/auth/login`. A successful response writes two HttpOnly cookies (`management_access` on `/`, `management_refresh` on `/api/management/v1/auth/refresh`) and a JSON body with `session_id`, `role`, and expiry timestamps. Raw JWTs are never in the body.
+Auth routes:
+
+- `POST /api/management/v1/auth/login` — writes HttpOnly cookies `management_access` (`Path=/`) and `management_refresh` (`Path=/api/management/v1/auth/refresh`). JSON has `session_id`, `role`, and expiry timestamps. Raw JWTs are never in the body.
+- `POST /api/management/v1/auth/refresh` — reads the refresh cookie, rotates (or serves grace), and rewrites both cookies. JSON has `session_id` and expiries, no tokens.
+- `POST /api/management/v1/auth/logout` — reads the access cookie (`use=access`), revokes that session, and clears both cookies (`Max-Age=-1`). Success is `204`.
 
 Required environment variables (see `.env.example`; do not commit real values):
 
 - `JWT_SIGNING_KEY_PEM` — ES256 private key PEM (`\n` sequences are accepted)
 - `JWT_KEY_ID` — JWT `kid`
+- `JWT_SUCCESSOR_KEY` — standard base64 of exactly 32 bytes (AES-256-GCM for the durable successor)
 - `SUPERADMIN_PASSWORD` — required only for `migrate up` when the superadmin seed (migration `000009`) is applied; the committed SQL keeps the `{{SUPERADMIN_PASSWORD_HASH}}` placeholder
 
-Refresh, logout, and access middleware on identity/grant/cert/publish routes are not in this phase.
+Access middleware on identity/grant/cert/publish routes is not in this phase.
 
 
 

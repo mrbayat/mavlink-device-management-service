@@ -8,6 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	applogout "mavlink-device-management-service/internal/application/logout"
+	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
@@ -16,16 +18,35 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-// Auth serves the public login route.
+// Auth serves login, refresh, and logout.
 type Auth struct {
-	app    *appauth.Service
-	resp   response.Responder
-	cookie config.AuthCookieConfig
+	login   *appauth.Service
+	refresh *apprefresh.Service
+	logout  *applogout.Service
+	codec   appauth.TokenCodec
+	resp    response.Responder
+	cookie  config.AuthCookieConfig
+	now     func() time.Time
 }
 
-// NewAuth wires the use case supplied by composition.
-func NewAuth(app *appauth.Service, resp response.Responder, cookie config.AuthCookieConfig) *Auth {
-	return &Auth{app: app, resp: resp, cookie: cookie}
+// NewAuth wires the use cases supplied by composition.
+func NewAuth(
+	login *appauth.Service,
+	refresh *apprefresh.Service,
+	logout *applogout.Service,
+	codec appauth.TokenCodec,
+	resp response.Responder,
+	cookie config.AuthCookieConfig,
+) *Auth {
+	return &Auth{
+		login:   login,
+		refresh: refresh,
+		logout:  logout,
+		codec:   codec,
+		resp:    resp,
+		cookie:  cookie,
+		now:     func() time.Time { return time.Now().UTC() },
+	}
 }
 
 // Login handles POST /api/management/v1/auth/login.
@@ -35,22 +56,63 @@ func (h *Auth) Login(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	got, err := h.app.Login(c.Request.Context(), req.Username, req.Password)
+	got, err := h.login.Login(c.Request.Context(), req.Username, req.Password)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.setCookie(c, h.cookie.AccessName, got.AccessToken, h.cookie.AccessPath, got.AccessExpiresAt)
-	h.setCookie(c, h.cookie.RefreshName, got.RefreshToken, h.cookie.RefreshPath, got.RefreshExpiresAt)
-	slog.Info("http",
-		"method", c.Request.Method,
-		"path", c.FullPath(),
-		"status", http.StatusOK,
-		"request_id", logging.RequestID(c.Request.Context()),
-		"session_id", got.SessionID.String(),
-		"role", string(got.Role),
-	)
+	h.setSessionCookies(c, got.AccessToken, got.RefreshToken, got.AccessExpiresAt, got.RefreshExpiresAt)
+	h.logOK(c, http.StatusOK, "session_id", got.SessionID.String(), "role", string(got.Role))
 	h.resp.JSON(c, http.StatusOK, dto.FromLogin(got))
+}
+
+// Refresh handles POST /api/management/v1/auth/refresh.
+func (h *Auth) Refresh(c *gin.Context) {
+	var empty struct{}
+	if err := binding.StrictDecodeEmptyOrObject(c.Request.Body, &empty, 8<<10); err != nil {
+		h.fail(c, err)
+		return
+	}
+	presented, _ := c.Cookie(h.cookie.RefreshName)
+	got, err := h.refresh.Refresh(c.Request.Context(), presented)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.setSessionCookies(c, got.AccessToken, got.RefreshToken, got.AccessExpiresAt, got.RefreshExpiresAt)
+	h.logOK(c, http.StatusOK, "session_id", got.SessionID.String())
+	h.resp.JSON(c, http.StatusOK, dto.FromRefresh(got))
+}
+
+// Logout handles POST /api/management/v1/auth/logout.
+func (h *Auth) Logout(c *gin.Context) {
+	compact, _ := c.Cookie(h.cookie.AccessName)
+	if compact == "" {
+		h.fail(c, applogout.ErrAccessTokenInvalid)
+		return
+	}
+	claims, err := h.codec.ParseAccess(compact, h.now())
+	if err != nil {
+		h.fail(c, applogout.ErrAccessTokenInvalid)
+		return
+	}
+	if err := h.logout.Logout(c.Request.Context(), claims.Subject, claims.SessionID); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.clearSessionCookies(c)
+	h.logOK(c, http.StatusNoContent, "session_id", claims.SessionID.String())
+	h.resp.Empty(c, http.StatusNoContent)
+}
+
+func (h *Auth) setSessionCookies(c *gin.Context, access, refresh string, accessExp, refreshExp time.Time) {
+	h.setCookie(c, h.cookie.AccessName, access, h.cookie.AccessPath, accessExp)
+	h.setCookie(c, h.cookie.RefreshName, refresh, h.cookie.RefreshPath, refreshExp)
+}
+
+func (h *Auth) clearSessionCookies(c *gin.Context) {
+	h.clearCookie(c, h.cookie.AccessName, h.cookie.AccessPath)
+	h.clearCookie(c, h.cookie.RefreshName, h.cookie.RefreshPath)
 }
 
 func (h *Auth) setCookie(c *gin.Context, name, value, path string, expires time.Time) {
@@ -58,7 +120,15 @@ func (h *Auth) setCookie(c *gin.Context, name, value, path string, expires time.
 	if maxAge < 0 {
 		maxAge = 0
 	}
-	http.SetCookie(c.Writer, &http.Cookie{
+	http.SetCookie(c.Writer, h.cookieSpec(name, value, path, expires, maxAge))
+}
+
+func (h *Auth) clearCookie(c *gin.Context, name, path string) {
+	http.SetCookie(c.Writer, h.cookieSpec(name, "", path, time.Unix(0, 0).UTC(), -1))
+}
+
+func (h *Auth) cookieSpec(name, value, path string, expires time.Time, maxAge int) *http.Cookie {
+	return &http.Cookie{
 		Name:     name,
 		Value:    value,
 		Path:     path,
@@ -68,7 +138,17 @@ func (h *Auth) setCookie(c *gin.Context, name, value, path string, expires time.
 		Secure:   h.cookie.Secure,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-	})
+	}
+}
+
+func (h *Auth) logOK(c *gin.Context, status int, extra ...any) {
+	args := []any{
+		"method", c.Request.Method,
+		"path", c.FullPath(),
+		"status", status,
+		"request_id", logging.RequestID(c.Request.Context()),
+	}
+	slog.Info("http", append(args, extra...)...)
 }
 
 func (h *Auth) fail(c *gin.Context, err error) {

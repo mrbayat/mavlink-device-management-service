@@ -30,6 +30,14 @@ type TokenSigner interface {
 	Sign(claims TokenClaims) (string, error)
 }
 
+// TokenCodec signs and parses management tokens. ParseRefresh requires
+// use=refresh; ParseAccess requires use=access.
+type TokenCodec interface {
+	TokenSigner
+	ParseRefresh(compact string, now time.Time) (TokenClaims, error)
+	ParseAccess(compact string, now time.Time) (TokenClaims, error)
+}
+
 // PasswordHasher hashes and compares passwords. The domain does not hash.
 type PasswordHasher interface {
 	Hash(password string) (string, error)

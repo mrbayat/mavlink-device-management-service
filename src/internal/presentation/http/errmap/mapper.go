@@ -5,7 +5,9 @@ import (
 	"net/http"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	applogout "mavlink-device-management-service/internal/application/logout"
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 )
 
@@ -14,9 +16,18 @@ func Status(err error) int {
 	if err == nil {
 		return http.StatusOK
 	}
-	switch {
-	case errors.Is(err, appauth.ErrInvalidCredentials):
+	if errors.Is(err, refreshtoken.ErrRefreshTemporarilyUnavailable) {
+		return http.StatusServiceUnavailable
+	}
+	if _, _, ok := refreshtoken.ErrorCode(err); ok {
 		return http.StatusUnauthorized
+	}
+	switch {
+	case errors.Is(err, appauth.ErrInvalidCredentials),
+		errors.Is(err, applogout.ErrAccessTokenInvalid):
+		return http.StatusUnauthorized
+	case errors.Is(err, applogout.ErrSessionNotFound):
+		return http.StatusNotFound
 	case errors.Is(err, domain.ErrIdentityNotFound),
 		errors.Is(err, domain.ErrGrantNotFound),
 		errors.Is(err, domain.ErrPublicationNotFound):

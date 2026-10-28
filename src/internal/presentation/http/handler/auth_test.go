@@ -2,7 +2,10 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +16,8 @@ import (
 	"github.com/google/uuid"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	applogout "mavlink-device-management-service/internal/application/logout"
+	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
@@ -20,8 +25,11 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
+func init() {
 	gin.SetMode(gin.TestMode)
+}
+
+func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 	account := user.User{
 		ID:           user.SuperadminID,
 		Username:     "superadmin",
@@ -31,14 +39,7 @@ func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 	}
 	users := &authUsers{row: account}
 	svc := mustLoginService(t, users, &authHasher{password: "secret", stored: "stored"}, &authSigner{})
-	h := NewAuth(svc, response.New(), config.AuthCookieConfig{
-		AccessName:  "management_access",
-		RefreshName: "management_refresh",
-		AccessPath:  "/",
-		RefreshPath: "/api/management/v1/auth/refresh",
-		HTTPOnly:    true,
-		SameSite:    "strict",
-	})
+	h := newAuthHandler(t, svc, nil, nil, &authSigner{}, testCookies())
 	r := gin.New()
 	r.POST("/api/management/v1/auth/login", h.Login)
 
@@ -71,16 +72,8 @@ func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 	if access.Value == "" || refresh.Value == "" {
 		t.Fatal("cookie values are empty")
 	}
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := body["access_token"]; ok {
-		t.Fatal("body contains access_token")
-	}
-	if _, ok := body["refresh_token"]; ok {
-		t.Fatal("body contains refresh_token")
-	}
+	body := decodeBody(t, w.Body.Bytes())
+	assertNoRawTokens(t, body)
 	if body["role"] != "SUPERADMIN" {
 		t.Fatalf("body = %v", body)
 	}
@@ -90,10 +83,9 @@ func TestLogin_SetsCookiesWithoutRawTokens(t *testing.T) {
 }
 
 func TestLogin_UnauthorizedOnBadCredentials(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	users := &authUsers{}
 	svc := mustLoginService(t, users, &authHasher{password: "secret", stored: "stored"}, &authSigner{})
-	h := NewAuth(svc, response.New(), config.AuthCookieConfig{
+	h := newAuthHandler(t, svc, nil, nil, &authSigner{}, config.AuthCookieConfig{
 		AccessName: "management_access", RefreshName: "management_refresh",
 		AccessPath: "/", RefreshPath: "/refresh", HTTPOnly: true, SameSite: "strict",
 	})
@@ -108,6 +100,92 @@ func TestLogin_UnauthorizedOnBadCredentials(t *testing.T) {
 	if w.Body.Len() != 0 {
 		t.Fatalf("body = %q", w.Body.String())
 	}
+}
+
+func TestRefresh_SetsCookiesWithoutRawTokens(t *testing.T) {
+	row := refreshtoken.RefreshToken{
+		TokenHash: sha256Hex("presented-refresh"),
+		JTI:       uuid.MustParse("01900000-0000-7000-8000-0000000000cc"),
+		UserID:    user.SuperadminID,
+		SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+		Role:      user.RoleSuperadmin,
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+		IsActive:  true,
+		FamilyID:  ptrUUID(uuid.MustParse("01900000-0000-7000-8000-0000000000aa")),
+	}
+	tokens := &refreshTokens{row: row}
+	families := &authFamiliesWith{family: refreshtoken.TokenFamily{
+		FamilyID:  *row.FamilyID,
+		CreatedAt: time.Now().UTC().Add(-time.Hour),
+	}}
+	refreshSvc := mustRefreshService(t, tokens, families, &authReplay{}, &authCipher{}, &refreshCodec{})
+	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), refreshSvc, nil, &refreshCodec{}, testCookies())
+	r := gin.New()
+	r.POST("/api/management/v1/auth/refresh", h.Refresh)
+	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/auth/refresh", nil)
+	req.AddCookie(&http.Cookie{Name: "management_refresh", Value: "presented-refresh"})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	if len(w.Result().Cookies()) != 2 {
+		t.Fatalf("cookies = %+v", w.Result().Cookies())
+	}
+	assertNoRawTokens(t, decodeBody(t, w.Body.Bytes()))
+}
+
+func TestLogout_ClearsCookies(t *testing.T) {
+	sessions := &authFamiliesWith{exists: true}
+	logoutSvc := mustLogoutService(t, sessions)
+	codec := &refreshCodec{access: appauth.TokenClaims{
+		Use:       appauth.TokenUseAccess,
+		Subject:   user.SuperadminID,
+		Role:      user.RoleSuperadmin,
+		SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+		JTI:       uuid.MustParse("01900000-0000-7000-8000-0000000000ee"),
+	}}
+	h := newAuthHandler(t, mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}), nil, logoutSvc, codec, testCookies())
+	r := gin.New()
+	r.POST("/api/management/v1/auth/logout", h.Logout)
+	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/auth/logout", nil)
+	req.AddCookie(&http.Cookie{Name: "management_access", Value: "access-token"})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d", w.Code)
+	}
+	cleared := 0
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge < 0 {
+			cleared++
+		}
+	}
+	if cleared != 2 {
+		t.Fatalf("cleared = %d cookies=%+v", cleared, w.Result().Cookies())
+	}
+}
+
+func testCookies() config.AuthCookieConfig {
+	return config.AuthCookieConfig{
+		AccessName:  "management_access",
+		RefreshName: "management_refresh",
+		AccessPath:  "/",
+		RefreshPath: "/api/management/v1/auth/refresh",
+		HTTPOnly:    true,
+		SameSite:    "strict",
+	}
+}
+
+func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Service, logout *applogout.Service, codec appauth.TokenCodec, cookie config.AuthCookieConfig) *Auth {
+	t.Helper()
+	if refresh == nil {
+		refresh = mustRefreshService(t, &authTokens{}, &authFamilies{}, &authReplay{}, &authCipher{}, &authSigner{})
+	}
+	if logout == nil {
+		logout = mustLogoutService(t, &authFamilies{})
+	}
+	return NewAuth(login, refresh, logout, codec, response.New(), cookie)
 }
 
 func mustLoginService(t *testing.T, users *authUsers, hasher *authHasher, signer *authSigner) *appauth.Service {
@@ -197,4 +275,138 @@ type authSigner struct{}
 
 func (authSigner) Sign(claims appauth.TokenClaims) (string, error) {
 	return claims.Use + "." + claims.JTI.String(), nil
+}
+func (authSigner) ParseRefresh(string, time.Time) (appauth.TokenClaims, error) {
+	return appauth.TokenClaims{}, errors.New("invalid token")
+}
+func (authSigner) ParseAccess(string, time.Time) (appauth.TokenClaims, error) {
+	return appauth.TokenClaims{}, errors.New("invalid token")
+}
+
+type refreshCodec struct {
+	access appauth.TokenClaims
+}
+
+func (c *refreshCodec) Sign(claims appauth.TokenClaims) (string, error) {
+	return claims.Use + "." + claims.JTI.String(), nil
+}
+func (c *refreshCodec) ParseRefresh(compact string, _ time.Time) (appauth.TokenClaims, error) {
+	if compact != "presented-refresh" && compact != "successor-refresh" {
+		return appauth.TokenClaims{}, errors.New("invalid token")
+	}
+	return appauth.TokenClaims{
+		Use:       appauth.TokenUseRefresh,
+		Subject:   user.SuperadminID,
+		Role:      user.RoleSuperadmin,
+		SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+		JTI:       uuid.MustParse("01900000-0000-7000-8000-0000000000cc"),
+		IssuedAt:  time.Now().UTC().Add(-time.Minute),
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}, nil
+}
+func (c *refreshCodec) ParseAccess(compact string, _ time.Time) (appauth.TokenClaims, error) {
+	if compact == "" || c.access.Subject == uuid.Nil {
+		return appauth.TokenClaims{}, errors.New("invalid token")
+	}
+	return c.access, nil
+}
+
+type refreshTokens struct {
+	row      refreshtoken.RefreshToken
+	inserted *refreshtoken.RefreshToken
+}
+
+func (f *refreshTokens) GetByJTIForUpdate(context.Context, uuid.UUID) (refreshtoken.RefreshToken, error) {
+	return f.row, nil
+}
+func (f *refreshTokens) HeadGeneration(context.Context, uuid.UUID) (int, error) { return 0, nil }
+func (f *refreshTokens) Insert(_ context.Context, token refreshtoken.RefreshToken) error {
+	f.inserted = &token
+	return nil
+}
+func (f *refreshTokens) Supersede(context.Context, string, time.Time, uuid.UUID, []byte, string) error {
+	return nil
+}
+func (f *refreshTokens) RevokeActiveByFamily(context.Context, uuid.UUID, time.Time) error { return nil }
+
+type authFamiliesWith struct {
+	authFamilies
+	family refreshtoken.TokenFamily
+	exists bool
+}
+
+func (f *authFamiliesWith) Get(context.Context, uuid.UUID) (refreshtoken.TokenFamily, error) {
+	return f.family, nil
+}
+func (f *authFamiliesWith) ExistsByUserAndSession(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return f.exists, nil
+}
+func (f *authFamiliesWith) ResetAbuse(context.Context, uuid.UUID) error { return nil }
+
+type authReplay struct{}
+
+func (authReplay) Get(context.Context, uuid.UUID) (string, bool, error) { return "", false, nil }
+func (authReplay) Save(context.Context, uuid.UUID, string, time.Duration) error {
+	return nil
+}
+
+type authCipher struct{}
+
+func (authCipher) KeyID() string { return "v1" }
+func (authCipher) Encrypt(string, []byte) ([]byte, error) {
+	return []byte("sealed"), nil
+}
+func (authCipher) Decrypt([]byte, string, []byte) (string, error) {
+	return "", errors.New("sealed")
+}
+
+func mustRefreshService(t *testing.T, tokens refreshtoken.RefreshTokenRepository, families refreshtoken.FamilyRepository, replay apprefresh.ReplayCache, cipher apprefresh.SuccessorCipher, codec appauth.TokenCodec) *apprefresh.Service {
+	t.Helper()
+	svc, err := apprefresh.NewService(codec, tokens, families, authTx{}, replay, cipher, apprefresh.Policy{
+		AccessTTL:      time.Minute,
+		RefreshTTL:     time.Hour,
+		ReplayTTL:      time.Hour,
+		GraceWindow:    time.Hour,
+		Family:         apprefresh.FamilyPolicy{Enabled: true, MaxAge: 24 * time.Hour, AbuseThreshold: 3},
+		SessionBinding: refreshtoken.SessionBindingLog,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+func mustLogoutService(t *testing.T, sessions refreshtoken.FamilyRepository) *applogout.Service {
+	t.Helper()
+	svc, err := applogout.NewService(sessions, authTx{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func ptrUUID(id uuid.UUID) *uuid.UUID { return &id }
+
+func decodeBody(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func assertNoRawTokens(t *testing.T, body map[string]any) {
+	t.Helper()
+	if _, ok := body["access_token"]; ok {
+		t.Fatal("body contains access_token")
+	}
+	if _, ok := body["refresh_token"]; ok {
+		t.Fatal("body contains refresh_token")
+	}
 }

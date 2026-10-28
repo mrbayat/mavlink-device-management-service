@@ -14,9 +14,9 @@ var (
 	ErrIdentityNotFound    = errors.New("identity not found")
 	ErrFingerprintConflict = errors.New("identity fingerprint already exists")
 
-	ErrGrantNotFound          = errors.New("grant not found")
-	ErrGrantConflict          = errors.New("grant already exists")
-	ErrInvalidGrantEndpoints  = errors.New("grant endpoints are invalid")
+	ErrGrantNotFound         = errors.New("grant not found")
+	ErrGrantConflict         = errors.New("grant already exists")
+	ErrInvalidGrantEndpoints = errors.New("grant endpoints are invalid")
 
 	ErrPublicationNotFound = errors.New("router publication not found")
 
@@ -31,6 +31,8 @@ var (
 	ErrInvalidUserRole     = errors.New("user role is invalid")
 	ErrInvalidCreatedBy    = errors.New("user created_by is invalid")
 	ErrInvalidPassword     = errors.New("user password is invalid")
+	ErrInvalidUserID       = errors.New("user id is invalid")
+	ErrInvalidSessionID    = errors.New("session id is invalid")
 	ErrUserNotFound        = errors.New("user not found")
 	ErrUsernameConflict    = errors.New("user username already exists")
 	ErrUserAlreadyInactive = errors.New("user is already inactive")
@@ -55,7 +57,9 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidPasswordHash),
 		errors.Is(err, ErrInvalidUserRole),
 		errors.Is(err, ErrInvalidCreatedBy),
-		errors.Is(err, ErrInvalidPassword):
+		errors.Is(err, ErrInvalidPassword),
+		errors.Is(err, ErrInvalidUserID),
+		errors.Is(err, ErrInvalidSessionID):
 		return true
 	}
 	return false
