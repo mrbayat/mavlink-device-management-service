@@ -16,6 +16,7 @@ import (
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
+	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
@@ -208,7 +209,13 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users
 	if err != nil {
 		return nil, nil, nil, r.fail("auth set password", err)
 	}
-	return handler.NewAuth(svc, refreshSvc, logoutSvc, changeSvc, resp, r.Cfg.Auth.Cookie), handler.NewUsers(setSvc, resp), signer, nil
+	statusSvc, err := appuserstatus.NewService(users, families, r.pg)
+	if err != nil {
+		return nil, nil, nil, r.fail("auth user status", err)
+	}
+	authHandler := handler.NewAuth(svc, refreshSvc, logoutSvc, changeSvc, resp, r.Cfg.Auth.Cookie)
+	usersHandler := handler.NewUsers(setSvc, statusSvc, resp)
+	return authHandler, usersHandler, signer, nil
 }
 
 func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {

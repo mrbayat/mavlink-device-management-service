@@ -44,25 +44,30 @@ func TestLoginWrongPasswordRecordsFailure(t *testing.T) {
 	}
 }
 
-func TestLoginInactiveAndLocked(t *testing.T) {
-	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
-	until := now.Add(time.Minute)
+func TestLogin_InactiveWithCorrectPassword(t *testing.T) {
 	account := activeUser()
 	account.Status = user.StatusInactive
 	users := &fakeUsers{rows: map[string]user.User{account.Username: account}}
 	signer := &fakeSigner{}
 	svc := newService(t, users, &fakeTokens{}, &fakeFamilies{}, &fakeHasher{stored: "stored", password: "secret"}, signer)
-	_, err := svc.Login(context.Background(), account.Username, "secret")
-	if !errors.Is(err, ErrInvalidCredentials) || len(signer.signed) != 0 {
-		t.Fatalf("inactive: %v signed=%d", err, len(signer.signed))
+	got, err := svc.Login(context.Background(), account.Username, "secret")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v", err)
 	}
+	if got.AccessToken != "" || got.RefreshToken != "" || len(signer.signed) != 0 {
+		t.Fatalf("tokens issued for inactive user: %+v signed=%d", got, len(signer.signed))
+	}
+}
 
-	account = activeUser()
+func TestLogin_LockedDoesNotExtendCounter(t *testing.T) {
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	until := now.Add(time.Minute)
+	account := activeUser()
 	account.FailedAttempts = 5
 	account.LockedUntil = &until
-	users = &fakeUsers{rows: map[string]user.User{account.Username: account}}
-	svc = newServiceAt(t, users, &fakeTokens{}, &fakeFamilies{}, &fakeHasher{stored: "stored", password: "secret"}, &fakeSigner{}, now)
-	_, err = svc.Login(context.Background(), account.Username, "secret")
+	users := &fakeUsers{rows: map[string]user.User{account.Username: account}}
+	svc := newServiceAt(t, users, &fakeTokens{}, &fakeFamilies{}, &fakeHasher{stored: "stored", password: "secret"}, &fakeSigner{}, now)
+	_, err := svc.Login(context.Background(), account.Username, "secret")
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("locked: %v", err)
 	}
@@ -269,6 +274,9 @@ func (f *fakeFamilies) ExistsByUserAndSession(context.Context, uuid.UUID, uuid.U
 }
 func (f *fakeFamilies) Revoke(context.Context, uuid.UUID, time.Time, string) error { return nil }
 func (f *fakeFamilies) RevokeAllByUserID(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
+func (f *fakeFamilies) RevokeAllForDisabledAccount(context.Context, uuid.UUID, time.Time) error {
 	return nil
 }
 func (f *fakeFamilies) RevokeByUserAndSession(context.Context, uuid.UUID, uuid.UUID, time.Time) error {

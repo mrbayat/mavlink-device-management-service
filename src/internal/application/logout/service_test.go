@@ -95,6 +95,9 @@ func (f *fakeSessions) Revoke(context.Context, uuid.UUID, time.Time, string) err
 func (f *fakeSessions) RevokeAllByUserID(context.Context, uuid.UUID, time.Time) error {
 	return nil
 }
+func (f *fakeSessions) RevokeAllForDisabledAccount(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
 func (f *fakeSessions) RevokeByUserAndSession(_ context.Context, userID, sessionID uuid.UUID, at time.Time) error {
 	f.revokedUser = userID
 	f.revokedSession = sessionID

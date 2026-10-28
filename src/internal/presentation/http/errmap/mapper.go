@@ -8,6 +8,7 @@ import (
 	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
+	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/presentation/http/binding"
@@ -34,7 +35,9 @@ func Status(err error) int {
 	case errors.Is(err, middleware.ErrForbidden),
 		errors.Is(err, appchangepassword.ErrAccountNotActive),
 		errors.Is(err, appsetpassword.ErrCannotSetOwnPassword),
-		errors.Is(err, appsetpassword.ErrCannotSetSuperadminPassword):
+		errors.Is(err, appsetpassword.ErrCannotSetSuperadminPassword),
+		errors.Is(err, appuserstatus.ErrCannotChangeOwnStatus),
+		errors.Is(err, appuserstatus.ErrCannotChangeSuperadminStatus):
 		return http.StatusForbidden
 	case errors.Is(err, middleware.ErrPrincipalMissing):
 		return http.StatusInternalServerError
@@ -48,7 +51,9 @@ func Status(err error) int {
 	case errors.Is(err, domain.ErrFingerprintConflict),
 		errors.Is(err, domain.ErrGrantConflict),
 		errors.Is(err, domain.ErrAlreadyInactive),
-		errors.Is(err, domain.ErrAlreadyActive):
+		errors.Is(err, domain.ErrAlreadyActive),
+		errors.Is(err, domain.ErrUserAlreadyInactive),
+		errors.Is(err, domain.ErrUserAlreadyActive):
 		return http.StatusConflict
 	case errors.Is(err, binding.ErrInvalidJSON),
 		errors.Is(err, binding.ErrUnknownField),

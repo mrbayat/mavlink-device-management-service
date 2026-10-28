@@ -346,6 +346,9 @@ func (authFamilies) Revoke(context.Context, uuid.UUID, time.Time, string) error 
 func (authFamilies) RevokeAllByUserID(context.Context, uuid.UUID, time.Time) error {
 	return nil
 }
+func (authFamilies) RevokeAllForDisabledAccount(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
 func (authFamilies) RevokeByUserAndSession(context.Context, uuid.UUID, uuid.UUID, time.Time) error {
 	return nil
 }

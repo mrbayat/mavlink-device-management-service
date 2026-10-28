@@ -83,6 +83,11 @@ func (r *FamilyRepository) RevokeAllByUserID(ctx context.Context, userID uuid.UU
 	return r.revokeListed(ctx, sqlFamilyIDsByUser, at, refreshtoken.RevokeReasonLogoutAll, userID)
 }
 
+// RevokeAllForDisabledAccount retires every family with reason account_disabled.
+func (r *FamilyRepository) RevokeAllForDisabledAccount(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	return r.revokeListed(ctx, sqlFamilyIDsByUser, at, refreshtoken.RevokeReasonAccountDisabled, userID)
+}
+
 // RevokeByUserAndSession retires the login with reason logout_session.
 func (r *FamilyRepository) RevokeByUserAndSession(ctx context.Context, userID, sessionID uuid.UUID, at time.Time) error {
 	return r.revokeListed(ctx, sqlFamilyIDsByUserSession, at, refreshtoken.RevokeReasonLogoutSession, userID, sessionID)

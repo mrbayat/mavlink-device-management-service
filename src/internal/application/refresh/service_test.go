@@ -286,6 +286,9 @@ func (f *fakeFamilies) Revoke(_ context.Context, _ uuid.UUID, _ time.Time, reaso
 	return nil
 }
 func (f *fakeFamilies) RevokeAllByUserID(context.Context, uuid.UUID, time.Time) error { return nil }
+func (f *fakeFamilies) RevokeAllForDisabledAccount(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
 func (f *fakeFamilies) RevokeByUserAndSession(context.Context, uuid.UUID, uuid.UUID, time.Time) error {
 	return nil
 }

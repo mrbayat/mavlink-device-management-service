@@ -174,6 +174,9 @@ func (f *fakeSessions) RevokeAllByUserID(_ context.Context, userID uuid.UUID, _ 
 	f.revoked = append(f.revoked, userID)
 	return nil
 }
+func (f *fakeSessions) RevokeAllForDisabledAccount(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
 func (f *fakeSessions) RevokeByUserAndSession(context.Context, uuid.UUID, uuid.UUID, time.Time) error {
 	return nil
 }

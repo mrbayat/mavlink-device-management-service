@@ -98,6 +98,11 @@ type FamilyRepository interface {
 	// Lock order: for each family, its live token rows first, then the family.
 	RevokeAllByUserID(ctx context.Context, userID uuid.UUID, at time.Time) error
 
+	// RevokeAllForDisabledAccount retires every family of the user with reason
+	// account_disabled. Change and set password keep RevokeAllByUserID.
+	// Lock order: for each family, its live token rows first, then the family.
+	RevokeAllForDisabledAccount(ctx context.Context, userID uuid.UUID, at time.Time) error
+
 	// RevokeByUserAndSession retires the login identified by user and session
 	// with reason logout_session.
 	// Lock order: that family's live token rows first, then the family row.
