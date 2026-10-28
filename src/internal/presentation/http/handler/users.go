@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	appcreateuser "mavlink-device-management-service/internal/application/createuser"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/domain"
@@ -22,14 +23,43 @@ import (
 
 // Users serves operator-on-operator routes.
 type Users struct {
+	create *appcreateuser.Service
 	set    *appsetpassword.Service
 	status *appuserstatus.Service
 	resp   response.Responder
 }
 
 // NewUsers wires the use cases supplied by composition.
-func NewUsers(set *appsetpassword.Service, status *appuserstatus.Service, resp response.Responder) *Users {
-	return &Users{set: set, status: status, resp: resp}
+func NewUsers(create *appcreateuser.Service, set *appsetpassword.Service, status *appuserstatus.Service, resp response.Responder) *Users {
+	return &Users{create: create, set: set, status: status, resp: resp}
+}
+
+// Create handles POST /api/management/v1/users.
+func (h *Users) Create(c *gin.Context) {
+	p, ok := principalFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	var req dto.CreateUserRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	got, err := h.create.Create(
+		c.Request.Context(),
+		p.UserID,
+		p.Role,
+		req.Username,
+		req.Password,
+		req.Fullname,
+		user.Role(req.Role),
+	)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.logOK(c, http.StatusCreated, got.ID)
+	h.resp.JSON(c, http.StatusCreated, dto.FromUser(got))
 }
 
 // SetPassword handles POST /api/management/v1/users/:userId/password.
@@ -47,7 +77,7 @@ func (h *Users) SetPassword(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	h.logOK(c, targetID)
+	h.logOK(c, http.StatusNoContent, targetID)
 	h.resp.Empty(c, http.StatusNoContent)
 }
 
@@ -78,7 +108,7 @@ func (h *Users) changeStatus(
 		h.fail(c, err)
 		return
 	}
-	h.logOK(c, targetID)
+	h.logOK(c, http.StatusNoContent, targetID)
 	h.resp.Empty(c, http.StatusNoContent)
 }
 
@@ -95,13 +125,13 @@ func (h *Users) callerAndTarget(c *gin.Context) (middleware.Principal, uuid.UUID
 	return p, targetID, true
 }
 
-func (h *Users) logOK(c *gin.Context, targetID uuid.UUID) {
+func (h *Users) logOK(c *gin.Context, status int, userID uuid.UUID) {
 	slog.Info("http",
 		"method", c.Request.Method,
 		"path", c.FullPath(),
-		"status", http.StatusNoContent,
+		"status", status,
 		"request_id", logging.RequestID(c.Request.Context()),
-		"target_user_id", targetID.String(),
+		"user_id", userID.String(),
 	)
 }
 

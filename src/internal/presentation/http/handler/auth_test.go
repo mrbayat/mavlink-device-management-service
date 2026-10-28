@@ -299,9 +299,20 @@ func (authTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) e
 	return fn(ctx)
 }
 
-type authUsers struct{ row user.User }
+type authUsers struct {
+	row       user.User
+	inserted  *user.User
+	insertErr error
+}
 
-func (f *authUsers) Insert(context.Context, user.User) error { return nil }
+func (f *authUsers) Insert(_ context.Context, u user.User) error {
+	if f.insertErr != nil {
+		return f.insertErr
+	}
+	copied := u
+	f.inserted = &copied
+	return nil
+}
 func (f *authUsers) GetByID(context.Context, uuid.UUID) (user.User, error) {
 	if f.row.ID == uuid.Nil {
 		return user.User{}, domain.ErrUserNotFound

@@ -82,6 +82,14 @@ func TestActivateUser_NoCookie(t *testing.T) {
 	}
 }
 
+func TestCreateUser_NoCookie(t *testing.T) {
+	body := strings.NewReader(`{"username":"ada","password":"secret-pass","fullname":"Ada Lovelace","role":"ADMIN"}`)
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/users", body, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -92,7 +100,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Health:     handler.NewHealth(nil, response.New()),
 		Identities: identities,
 		Auth:       handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
-		Users:      handler.NewUsers(nil, nil, response.New()),
+		Users:      handler.NewUsers(nil, nil, nil, response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	appcreateuser "mavlink-device-management-service/internal/application/createuser"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -177,6 +180,91 @@ func TestUsersActivate_AlreadyActiveConflict(t *testing.T) {
 	}
 }
 
+func TestUsersCreate_AdminCreatesAdmin(t *testing.T) {
+	users := &authUsers{}
+	w := postCreateUser(t, newUsersHandler(t, users), `{"username":"Ada","password":"secret-pass","fullname":"Ada Lovelace","role":"ADMIN"}`, middleware.Principal{
+		UserID: user.SuperadminID,
+		Role:   user.RoleAdmin,
+	})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Fatalf("caller cookies were modified: %+v", w.Result().Cookies())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["username"] != "ada" || body["fullname"] != "Ada Lovelace" || body["role"] != "ADMIN" || body["status"] != "ACTIVE" {
+		t.Fatalf("body=%v", body)
+	}
+	if body["id"] == nil || body["created_at"] == nil || len(body) != 6 {
+		t.Fatalf("body=%v", body)
+	}
+	if users.inserted == nil {
+		t.Fatal("insert was not called")
+	}
+	if users.inserted.PasswordHash == "secret-pass" || users.inserted.PasswordHash == "" {
+		t.Fatalf("hash = %q", users.inserted.PasswordHash)
+	}
+}
+
+func TestUsersCreate_AdminCannotCreateSuperadmin(t *testing.T) {
+	users := &authUsers{}
+	w := postCreateUser(t, newUsersHandler(t, users), `{"username":"root","password":"secret-pass","fullname":"Root","role":"SUPERADMIN"}`, middleware.Principal{
+		UserID: user.SuperadminID,
+		Role:   user.RoleAdmin,
+	})
+	if w.Code != http.StatusForbidden || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+	if users.inserted != nil {
+		t.Fatal("insert was called")
+	}
+}
+
+func TestUsersCreate_SuperadminCreatesSuperadmin(t *testing.T) {
+	users := &authUsers{}
+	w := postCreateUser(t, newUsersHandler(t, users), `{"username":"root","password":"secret-pass","fullname":"Root Operator","role":"SUPERADMIN"}`, superadminPrincipal())
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if users.inserted == nil || users.inserted.Role != user.RoleSuperadmin {
+		t.Fatalf("inserted = %+v", users.inserted)
+	}
+}
+
+func TestUsersCreate_UsernameConflict(t *testing.T) {
+	users := &authUsers{insertErr: domain.ErrUsernameConflict}
+	w := postCreateUser(t, newUsersHandler(t, users), `{"username":"ada","password":"secret-pass","fullname":"Ada Lovelace","role":"ADMIN"}`, superadminPrincipal())
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestUsersCreate_InvalidFields(t *testing.T) {
+	cases := []string{
+		`{"username":"---","password":"secret-pass","fullname":"Ada","role":"ADMIN"}`,
+		`{"username":"ada","password":"","fullname":"Ada","role":"ADMIN"}`,
+		`{"username":"ada","password":"secret-pass","fullname":"","role":"ADMIN"}`,
+		`{"username":"ada","password":"secret-pass","fullname":"Ada","role":"OPERATOR"}`,
+	}
+	for _, body := range cases {
+		w := postCreateUser(t, newUsersHandler(t, &authUsers{}), body, superadminPrincipal())
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status=%d body=%s for %s", w.Code, w.Body.String(), body)
+		}
+	}
+}
+
+func TestUsersCreate_ExtraFieldBadRequest(t *testing.T) {
+	w := postCreateUser(t, newUsersHandler(t, &authUsers{}), `{"username":"ada","password":"secret-pass","fullname":"Ada","role":"ADMIN","extra":true}`, superadminPrincipal())
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d", w.Code)
+	}
+}
+
 func TestUsersDeactivate_ExtraFieldBadRequest(t *testing.T) {
 	targetID := uuid.MustParse("01900000-0000-7000-8000-00000000000b")
 	w := postUserStatus(t, newUsersHandler(t, &authUsers{
@@ -189,7 +277,24 @@ func TestUsersDeactivate_ExtraFieldBadRequest(t *testing.T) {
 
 func newUsersHandler(t *testing.T, users *authUsers) *Users {
 	t.Helper()
-	return NewUsers(mustSetService(t, users), mustStatusService(t, users), response.New())
+	return NewUsers(
+		mustCreateService(t, users),
+		mustSetService(t, users),
+		mustStatusService(t, users),
+		response.New(),
+	)
+}
+
+func postCreateUser(t *testing.T, h *Users, body string, principal middleware.Principal) *httptest.ResponseRecorder {
+	t.Helper()
+	r := gin.New()
+	r.POST("/users", h.Create)
+	req := httptest.NewRequest(http.MethodPost, "/users", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(middleware.WithPrincipal(req.Context(), principal))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
 }
 
 func postUserStatus(t *testing.T, h *Users, targetID uuid.UUID, action, body string, principal middleware.Principal) *httptest.ResponseRecorder {
@@ -225,6 +330,15 @@ func mustSetService(t *testing.T, users *authUsers) *appsetpassword.Service {
 func mustStatusService(t *testing.T, users *authUsers) *appuserstatus.Service {
 	t.Helper()
 	svc, err := appuserstatus.NewService(users, &authFamilies{}, authTx{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+func mustCreateService(t *testing.T, users *authUsers) *appcreateuser.Service {
+	t.Helper()
+	svc, err := appcreateuser.NewService(users, &authHasher{password: "secret", stored: "stored"}, appcreateuser.Policy{MaxPasswordLength: 128})
 	if err != nil {
 		t.Fatal(err)
 	}

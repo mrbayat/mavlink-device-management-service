@@ -55,6 +55,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 	}
 	if h.Users != nil {
 		g := r.Group("/api/management/v1/users", operator...)
+		g.POST("", h.Users.Create)
 		g.POST("/:userId/password", h.Users.SetPassword)
 		g.POST("/:userId/deactivate", h.Users.Deactivate)
 		g.POST("/:userId/activate", h.Users.Activate)
