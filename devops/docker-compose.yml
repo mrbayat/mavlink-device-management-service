@@ -1,0 +1,25 @@
+services:
+  mavlink-device-management-service:
+    image: APPLICATION_IMAGE
+    container_name: mavlink-device-management-service
+    restart: always
+    networks:
+      - shared_network
+    volumes:
+      - ./.env:/app/.env
+    ports:
+      - "8087:80"
+
+  mavlink-device-management-service-migrate:
+    image: APPLICATION_IMAGE
+    container_name: mavlink-device-management-service-migrate
+    restart: "no"
+    networks:
+      - shared_network
+    volumes:
+      - ./.env:/app/.env
+    command: ["./migrate", "-cmd", "up", "-path", "file://migrations"]
+
+networks:
+  shared_network:
+    external: true
