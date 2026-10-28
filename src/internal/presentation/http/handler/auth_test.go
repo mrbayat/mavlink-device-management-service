@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	"mavlink-device-management-service/internal/config"
@@ -171,6 +172,76 @@ func TestLogout_ClearsCookies(t *testing.T) {
 	}
 }
 
+func TestChangePassword_ClearsCookies(t *testing.T) {
+	users := &authUsers{row: changePasswordAccount()}
+	h := mustChangeAuth(t, users, &authFamiliesWith{exists: true})
+	w := postChangePassword(t, h, `{"old_password":"secret","new_password":"newer-pass"}`, middleware.Principal{
+		UserID:    user.SuperadminID,
+		Role:      user.RoleSuperadmin,
+		SessionID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+	})
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	}
+	cleared := 0
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge < 0 {
+			cleared++
+		}
+	}
+	if cleared != 2 {
+		t.Fatalf("cleared = %d cookies=%+v", cleared, w.Result().Cookies())
+	}
+	if users.row.PasswordHash == "stored" {
+		t.Fatal("password hash was not updated")
+	}
+}
+
+func TestChangePassword_WrongPasswordUnauthorized(t *testing.T) {
+	h := mustChangeAuth(t, &authUsers{row: changePasswordAccount()}, &authFamilies{})
+	w := postChangePassword(t, h, `{"old_password":"nope","new_password":"newer-pass"}`, middleware.Principal{
+		UserID: user.SuperadminID,
+		Role:   user.RoleSuperadmin,
+	})
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func changePasswordAccount() user.User {
+	return user.User{
+		ID:           user.SuperadminID,
+		Username:     "superadmin",
+		PasswordHash: "stored",
+		Role:         user.RoleSuperadmin,
+		Status:       user.StatusActive,
+	}
+}
+
+func mustChangeAuth(t *testing.T, users *authUsers, sessions refreshtoken.FamilyRepository) *Auth {
+	t.Helper()
+	return NewAuth(
+		mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}),
+		nil,
+		mustLogoutService(t, sessions),
+		mustChangeService(t, users, sessions),
+		response.New(),
+		testCookies(),
+	)
+}
+
+func postChangePassword(t *testing.T, h *Auth, body string, principal middleware.Principal) *httptest.ResponseRecorder {
+	t.Helper()
+	r := gin.New()
+	r.POST("/change-password", h.ChangePassword)
+	req := httptest.NewRequest(http.MethodPost, "/change-password", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(middleware.WithPrincipal(req.Context(), principal))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
 func testCookies() config.AuthCookieConfig {
 	return config.AuthCookieConfig{
 		AccessName:  "management_access",
@@ -190,7 +261,20 @@ func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Se
 	if logout == nil {
 		logout = mustLogoutService(t, &authFamilies{})
 	}
-	return NewAuth(login, refresh, logout, response.New(), cookie)
+	return NewAuth(login, refresh, logout, mustChangeService(t, &authUsers{}, &authFamilies{}), response.New(), cookie)
+}
+
+func mustChangeService(t *testing.T, users *authUsers, sessions refreshtoken.FamilyRepository) *appchangepassword.Service {
+	t.Helper()
+	svc, err := appchangepassword.NewService(users, sessions, authTx{}, &authHasher{password: "secret", stored: "stored"}, appchangepassword.Policy{
+		MaxPasswordLength: 128,
+		FailureThreshold:  5,
+		LockDuration:      time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
 }
 
 func mustLoginService(t *testing.T, users *authUsers, hasher *authHasher, signer *authSigner) *appauth.Service {

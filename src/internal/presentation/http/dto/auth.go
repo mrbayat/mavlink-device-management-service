@@ -19,6 +19,17 @@ type LoginResponse struct {
 	RefreshExpiresAt string `json:"refresh_expires_at"`
 }
 
+// ChangePasswordRequest is the change-password body.
+type ChangePasswordRequest struct {
+	OldPassword string `json:"old_password"`
+	NewPassword string `json:"new_password"`
+}
+
+// SetPasswordRequest is the set-password body.
+type SetPasswordRequest struct {
+	NewPassword string `json:"new_password"`
+}
+
 // RefreshResponse is the 200 body for rotation. It never includes raw JWTs.
 type RefreshResponse struct {
 	SessionID        string `json:"session_id"`

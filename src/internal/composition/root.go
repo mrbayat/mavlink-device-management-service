@@ -9,11 +9,13 @@ import (
 
 	appauth "mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
+	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
+	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
@@ -62,7 +64,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
-	authHandler, codec, err := r.buildAuth(resp)
+	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
 		return nil, err
@@ -80,6 +82,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Certs:      certs,
 			Policy:     policy,
 			Auth:       authHandler,
+			Users:      usersHandler,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,
@@ -131,7 +134,7 @@ func (r *Root) initKafka() error {
 	return nil
 }
 
-func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, appauth.TokenCodec, error) {
+func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users, appauth.TokenCodec, error) {
 	hasher, err := appcrypto.NewArgon2id(appcrypto.Params{
 		MemoryKiB:   uint32(r.Cfg.Auth.Password.Argon2.MemoryKiB),
 		Iterations:  uint32(r.Cfg.Auth.Password.Argon2.Iterations),
@@ -141,7 +144,7 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, appauth.TokenC
 		MaxPassword: r.Cfg.Auth.Password.MaxLength,
 	})
 	if err != nil {
-		return nil, nil, r.fail("auth hasher", err)
+		return nil, nil, nil, r.fail("auth hasher", err)
 	}
 	signer, err := appjwt.NewSigner(
 		r.Cfg.Secrets.JWTSigningKeyPEM,
@@ -150,7 +153,7 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, appauth.TokenC
 		r.Cfg.Auth.JWT.Audience,
 	)
 	if err != nil {
-		return nil, nil, r.fail("auth jwt", err)
+		return nil, nil, nil, r.fail("auth jwt", err)
 	}
 	users := postgres.NewUserRepository(r.pg)
 	tokens := postgres.NewRefreshTokenRepository(r.pg)
@@ -163,11 +166,11 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, appauth.TokenC
 		RefreshTTL:        r.Cfg.Auth.JWT.RefreshTTL.Duration(),
 	})
 	if err != nil {
-		return nil, nil, r.fail("auth login", err)
+		return nil, nil, nil, r.fail("auth login", err)
 	}
 	successor, err := appcrypto.NewSuccessorCipher(r.Cfg.Secrets.JWTSuccessorKey, r.Cfg.Auth.Refresh.SuccessorKeyID)
 	if err != nil {
-		return nil, nil, r.fail("auth successor", err)
+		return nil, nil, nil, r.fail("auth successor", err)
 	}
 	refreshSvc, err := apprefresh.NewService(
 		signer, tokens, families, r.pg, redis.NewReplayCache(r.redis), successor,
@@ -185,13 +188,27 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, appauth.TokenC
 		},
 	)
 	if err != nil {
-		return nil, nil, r.fail("auth refresh", err)
+		return nil, nil, nil, r.fail("auth refresh", err)
 	}
 	logoutSvc, err := applogout.NewService(families, r.pg)
 	if err != nil {
-		return nil, nil, r.fail("auth logout", err)
+		return nil, nil, nil, r.fail("auth logout", err)
 	}
-	return handler.NewAuth(svc, refreshSvc, logoutSvc, resp, r.Cfg.Auth.Cookie), signer, nil
+	changeSvc, err := appchangepassword.NewService(users, families, r.pg, hasher, appchangepassword.Policy{
+		MaxPasswordLength: r.Cfg.Auth.Password.MaxLength,
+		FailureThreshold:  r.Cfg.Auth.Lockout.FailureThreshold,
+		LockDuration:      r.Cfg.Auth.Lockout.Duration.Duration(),
+	})
+	if err != nil {
+		return nil, nil, nil, r.fail("auth change password", err)
+	}
+	setSvc, err := appsetpassword.NewService(users, families, r.pg, hasher, appsetpassword.Policy{
+		MaxPasswordLength: r.Cfg.Auth.Password.MaxLength,
+	})
+	if err != nil {
+		return nil, nil, nil, r.fail("auth set password", err)
+	}
+	return handler.NewAuth(svc, refreshSvc, logoutSvc, changeSvc, resp, r.Cfg.Auth.Cookie), handler.NewUsers(setSvc, resp), signer, nil
 }
 
 func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {

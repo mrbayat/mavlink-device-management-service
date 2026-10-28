@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	"mavlink-device-management-service/internal/config"
@@ -18,11 +19,12 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-// Auth serves login, refresh, and logout.
+// Auth serves login, refresh, logout, and change-password.
 type Auth struct {
 	login   *appauth.Service
 	refresh *apprefresh.Service
 	logout  *applogout.Service
+	change  *appchangepassword.Service
 	resp    response.Responder
 	cookie  config.AuthCookieConfig
 }
@@ -32,6 +34,7 @@ func NewAuth(
 	login *appauth.Service,
 	refresh *apprefresh.Service,
 	logout *applogout.Service,
+	change *appchangepassword.Service,
 	resp response.Responder,
 	cookie config.AuthCookieConfig,
 ) *Auth {
@@ -39,6 +42,7 @@ func NewAuth(
 		login:   login,
 		refresh: refresh,
 		logout:  logout,
+		change:  change,
 		resp:    resp,
 		cookie:  cookie,
 	}
@@ -91,6 +95,26 @@ func (h *Auth) Logout(c *gin.Context) {
 	}
 	h.clearSessionCookies(c)
 	h.logOK(c, http.StatusNoContent, "session_id", p.SessionID.String())
+	h.resp.Empty(c, http.StatusNoContent)
+}
+
+// ChangePassword handles POST /api/management/v1/auth/change-password.
+func (h *Auth) ChangePassword(c *gin.Context) {
+	p, ok := principalFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	var req dto.ChangePasswordRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	if err := h.change.ChangePassword(c.Request.Context(), p.UserID, req.OldPassword, req.NewPassword); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.clearSessionCookies(c)
+	h.logOK(c, http.StatusNoContent, "user_id", p.UserID.String())
 	h.resp.Empty(c, http.StatusNoContent)
 }
 

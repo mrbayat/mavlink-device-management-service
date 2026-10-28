@@ -151,6 +151,31 @@ func TestLoginLock(t *testing.T) {
 	}
 }
 
+func TestSetPasswordHash(t *testing.T) {
+	t.Parallel()
+	u, err := user.New("ada", "old-hash", "Ada", user.RoleAdmin, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	until := now.Add(time.Minute)
+	u.FailedAttempts = 4
+	u.LockedUntil = &until
+	other := uuid.MustParse("01900000-0000-7000-8000-000000000002")
+	if err := u.SetPasswordHash("  new-hash  ", other, now); err != nil {
+		t.Fatal(err)
+	}
+	if u.PasswordHash != "new-hash" || u.UpdatedBy != other || !u.UpdatedAt.Equal(now) {
+		t.Fatalf("after set: %+v", u)
+	}
+	if u.FailedAttempts != 0 || u.LockedUntil != nil {
+		t.Fatalf("lockout: %+v", u)
+	}
+	if err := u.SetPasswordHash("  ", other, now); err != domain.ErrInvalidPasswordHash {
+		t.Fatalf("empty hash: %v", err)
+	}
+}
+
 func TestIsValidation_ExcludesLifecycle(t *testing.T) {
 	t.Parallel()
 	if domain.IsValidation(domain.ErrUserNotFound) || domain.IsValidation(domain.ErrUsernameConflict) ||

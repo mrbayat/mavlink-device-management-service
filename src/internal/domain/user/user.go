@@ -43,14 +43,14 @@ const (
 
 // User is a management operator. PasswordHash is a stored hash, not a password.
 type User struct {
-	ID           uuid.UUID
-	Username     string
-	PasswordHash string
-	Fullname     string
-	Role         Role
-	Status       Status
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID             uuid.UUID
+	Username       string
+	PasswordHash   string
+	Fullname       string
+	Role           Role
+	Status         Status
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 	CreatedBy      uuid.UUID
 	UpdatedBy      uuid.UUID
 	FailedAttempts int
@@ -145,6 +145,19 @@ func (u *User) RegisterLoginFailure(now time.Time, threshold int, lockDuration t
 func (u *User) RegisterLoginSuccess() {
 	u.FailedAttempts = 0
 	u.LockedUntil = nil
+}
+
+// SetPasswordHash stores a new hash, records the actor, and clears lockout.
+func (u *User) SetPasswordHash(newHash string, actor uuid.UUID, now time.Time) error {
+	hash, err := parsePasswordHash(newHash)
+	if err != nil {
+		return err
+	}
+	u.PasswordHash = hash
+	u.UpdatedBy = actor
+	u.UpdatedAt = now.UTC()
+	u.RegisterLoginSuccess()
+	return nil
 }
 
 // IsLocked reports whether locked_until is set and still in the future.

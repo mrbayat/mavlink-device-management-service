@@ -17,6 +17,7 @@ type Handlers struct {
 	Certs      *handler.Certs
 	Policy     *handler.Policy
 	Auth       *handler.Auth
+	Users      *handler.Users
 }
 
 // Access is the access-cookie authenticator for protected management routes.
@@ -50,6 +51,11 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		public.POST("/refresh", h.Auth.Refresh)
 		protected := r.Group("/api/management/v1/auth", operator...)
 		protected.POST("/logout", h.Auth.Logout)
+		protected.POST("/change-password", h.Auth.ChangePassword)
+	}
+	if h.Users != nil {
+		g := r.Group("/api/management/v1/users", operator...)
+		g.POST("/:userId/password", h.Users.SetPassword)
 	}
 	if h.Identities != nil {
 		g := r.Group("/api/management/v1/identities", operator...)

@@ -5,7 +5,9 @@ import (
 	"net/http"
 
 	appauth "mavlink-device-management-service/internal/application/auth"
+	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	applogout "mavlink-device-management-service/internal/application/logout"
+	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/presentation/http/binding"
@@ -26,9 +28,13 @@ func Status(err error) int {
 	switch {
 	case errors.Is(err, appauth.ErrInvalidCredentials),
 		errors.Is(err, applogout.ErrAccessTokenInvalid),
-		errors.Is(err, middleware.ErrAccessRequired):
+		errors.Is(err, middleware.ErrAccessRequired),
+		errors.Is(err, appchangepassword.ErrCurrentPasswordInvalid):
 		return http.StatusUnauthorized
-	case errors.Is(err, middleware.ErrForbidden):
+	case errors.Is(err, middleware.ErrForbidden),
+		errors.Is(err, appchangepassword.ErrAccountNotActive),
+		errors.Is(err, appsetpassword.ErrCannotSetOwnPassword),
+		errors.Is(err, appsetpassword.ErrCannotSetSuperadminPassword):
 		return http.StatusForbidden
 	case errors.Is(err, middleware.ErrPrincipalMissing):
 		return http.StatusInternalServerError
@@ -36,7 +42,8 @@ func Status(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrIdentityNotFound),
 		errors.Is(err, domain.ErrGrantNotFound),
-		errors.Is(err, domain.ErrPublicationNotFound):
+		errors.Is(err, domain.ErrPublicationNotFound),
+		errors.Is(err, domain.ErrUserNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrFingerprintConflict),
 		errors.Is(err, domain.ErrGrantConflict),
