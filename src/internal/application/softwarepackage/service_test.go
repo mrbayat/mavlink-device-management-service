@@ -162,6 +162,32 @@ func TestList_RejectsInvalidFilter(t *testing.T) {
 	}
 }
 
+func TestDelete_RemovesRow(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(context.Background(), actor, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.byKey) != 0 {
+		t.Fatalf("repo still has rows: %+v", repo.byKey)
+	}
+	if err := svc.Delete(context.Background(), actor, got.ID); err != domain.ErrSoftwarePackageNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 type memPackages struct {
 	byKey map[string]pkg.Package
 }
@@ -193,4 +219,14 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {
+	for key, p := range m.byKey {
+		if p.ID == id {
+			delete(m.byKey, key)
+			return nil
+		}
+	}
+	return domain.ErrSoftwarePackageNotFound
 }

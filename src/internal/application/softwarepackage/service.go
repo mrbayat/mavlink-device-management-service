@@ -110,6 +110,24 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]pkg.Package, error)
 	return s.repo.List(ctx, filter)
 }
 
+// Delete permanently removes a package from the database.
+func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
+	if actor == uuid.Nil {
+		return domain.ErrInvalidCreatedBy
+	}
+	if id == uuid.Nil {
+		return domain.ErrSoftwarePackageNotFound
+	}
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+	slog.Info("software package deleted",
+		"package_id", id.String(),
+		"actor_id", actor.String(),
+	)
+	return nil
+}
+
 // MaxUploadBytes exposes the configured upload ceiling for the HTTP layer.
 func (s *Service) MaxUploadBytes() int64 {
 	return s.policy.MaxUploadBytes

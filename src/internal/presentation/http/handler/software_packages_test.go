@@ -205,3 +205,72 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 	}
 	return out, nil
 }
+
+func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {
+	for key, p := range m.byKey {
+		if p.ID == id {
+			delete(m.byKey, key)
+			return nil
+		}
+	}
+	return domain.ErrSoftwarePackageNotFound
+}
+
+func TestSoftwarePackagesDelete_NoContent(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.DELETE("/api/management/v1/software-packages/:id", h.Delete)
+	req := httptest.NewRequest(http.MethodDelete, "/api/management/v1/software-packages/"+got.ID.String(), nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if len(repo.byKey) != 0 {
+		t.Fatalf("row not deleted: %+v", repo.byKey)
+	}
+}
+
+func TestSoftwarePackagesDelete_NotFound(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	missing := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.DELETE("/api/management/v1/software-packages/:id", h.Delete)
+	req := httptest.NewRequest(http.MethodDelete, "/api/management/v1/software-packages/"+missing.String(), nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}

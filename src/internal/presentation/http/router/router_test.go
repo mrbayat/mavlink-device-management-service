@@ -116,6 +116,14 @@ func TestSoftwarePackagesList_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesDelete_NoCookie(t *testing.T) {
+	id := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodDelete, "/api/management/v1/software-packages/"+id.String(), nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestListUsers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/users", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -217,4 +225,8 @@ func (memPackages) Create(context.Context, pkg.Package) error {
 
 func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) {
 	return nil, nil
+}
+
+func (memPackages) Delete(context.Context, uuid.UUID) error {
+	return domain.ErrSoftwarePackageNotFound
 }

@@ -3,6 +3,8 @@ package port
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"mavlink-device-management-service/internal/domain/softwarepackage"
 )
 
@@ -10,4 +12,5 @@ import (
 type SoftwarePackageRepository interface {
 	Create(ctx context.Context, pkg softwarepackage.Package) error
 	List(ctx context.Context, filter softwarepackage.ListFilter) ([]softwarepackage.Package, error)
+	Delete(ctx context.Context, id uuid.UUID) error
 }

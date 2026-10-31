@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
@@ -47,6 +48,18 @@ func (r *SoftwarePackageRepository) Create(ctx context.Context, pkg softwarepack
 		return domain.ErrSoftwarePackageConflict
 	}
 	return err
+}
+
+// Delete permanently removes one package row.
+func (r *SoftwarePackageRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	tag, err := r.pool.exec(ctx, sqlSoftwarePackageDelete, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrSoftwarePackageNotFound
+	}
+	return nil
 }
 
 // List returns a page ordered by created_at descending, then id descending.

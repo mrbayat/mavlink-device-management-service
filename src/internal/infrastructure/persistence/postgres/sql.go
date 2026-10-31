@@ -308,4 +308,8 @@ INSERT INTO software_packages (
 	sqlSoftwarePackageList = `
 SELECT ` + softwarePackageListColumns + `
 FROM software_packages`
+
+	sqlSoftwarePackageDelete = `
+DELETE FROM software_packages
+WHERE id = $1`
 )

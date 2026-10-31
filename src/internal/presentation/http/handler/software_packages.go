@@ -86,6 +86,25 @@ func (h *SoftwarePackages) Create(c *gin.Context) {
 	h.resp.JSON(c, http.StatusCreated, dto.FromSoftwarePackage(got))
 }
 
+// Delete handles DELETE /api/management/v1/software-packages/:id.
+func (h *SoftwarePackages) Delete(c *gin.Context) {
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	if err := h.app.Delete(c.Request.Context(), actor, id); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.logOK(c, http.StatusNoContent, id.String())
+	h.resp.Empty(c, http.StatusNoContent)
+}
+
 // List handles GET /api/management/v1/software-packages.
 func (h *SoftwarePackages) List(c *gin.Context) {
 	q, ok := h.parseListQuery(c)
