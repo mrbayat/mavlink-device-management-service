@@ -48,7 +48,8 @@ func Status(err error) int {
 	case errors.Is(err, domain.ErrIdentityNotFound),
 		errors.Is(err, domain.ErrGrantNotFound),
 		errors.Is(err, domain.ErrPublicationNotFound),
-		errors.Is(err, domain.ErrUserNotFound):
+		errors.Is(err, domain.ErrUserNotFound),
+		errors.Is(err, domain.ErrSoftwarePackageNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrFingerprintConflict),
 		errors.Is(err, domain.ErrGrantConflict),
@@ -56,7 +57,8 @@ func Status(err error) int {
 		errors.Is(err, domain.ErrAlreadyActive),
 		errors.Is(err, domain.ErrUserAlreadyInactive),
 		errors.Is(err, domain.ErrUserAlreadyActive),
-		errors.Is(err, domain.ErrUsernameConflict):
+		errors.Is(err, domain.ErrUsernameConflict),
+		errors.Is(err, domain.ErrSoftwarePackageConflict):
 		return http.StatusConflict
 	case errors.Is(err, binding.ErrInvalidJSON),
 		errors.Is(err, binding.ErrUnknownField),

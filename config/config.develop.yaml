@@ -34,6 +34,9 @@ postgres:
   enable_query_logging: false
   enable_pool_stats: false
 
+software_packages:
+  max_upload_bytes: 10485760
+
 list:
   default_limit: 50
   max_limit: 100

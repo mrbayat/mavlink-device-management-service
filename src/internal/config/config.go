@@ -8,19 +8,28 @@ import (
 	"strings"
 )
 
+// maxSoftwarePackageUploadBytes is the hard ceiling for package uploads (10 MiB).
+const maxSoftwarePackageUploadBytes = 10 * 1024 * 1024
+
 // Config is non-secret YAML plus secrets from the environment.
 type Config struct {
-	YAMLPath string         `yaml:"-"`
-	Server   ServerConfig   `yaml:"server"`
-	Identity IdentityConfig `yaml:"identity"`
-	Redis    RedisConfig    `yaml:"redis"`
-	Kafka    KafkaConfig    `yaml:"kafka"`
-	Postgres PostgresConfig `yaml:"postgres"`
-	List     ListConfig     `yaml:"list"`
-	Log      LogConfig      `yaml:"log"`
-	Outbox   OutboxConfig   `yaml:"outbox"`
-	Auth     AuthConfig     `yaml:"auth"`
-	Secrets  Secrets        `yaml:"-"`
+	YAMLPath         string                 `yaml:"-"`
+	Server           ServerConfig           `yaml:"server"`
+	Identity         IdentityConfig         `yaml:"identity"`
+	Redis            RedisConfig            `yaml:"redis"`
+	Kafka            KafkaConfig            `yaml:"kafka"`
+	Postgres         PostgresConfig         `yaml:"postgres"`
+	List             ListConfig             `yaml:"list"`
+	Log              LogConfig              `yaml:"log"`
+	Outbox           OutboxConfig           `yaml:"outbox"`
+	Auth             AuthConfig             `yaml:"auth"`
+	SoftwarePackages SoftwarePackagesConfig `yaml:"software_packages"`
+	Secrets          Secrets                `yaml:"-"`
+}
+
+// SoftwarePackagesConfig is upload limits for installable Agent/GCS packages.
+type SoftwarePackagesConfig struct {
+	MaxUploadBytes int64 `yaml:"max_upload_bytes"`
 }
 
 // AuthConfig is login password, lockout, JWT, cookie, and refresh policy.
@@ -248,6 +257,14 @@ func (c *Config) Validate(env string) error {
 	v.requireDuration("postgres.default_query_timeout", c.Postgres.DefaultQueryTimeout)
 	v.requireDuration("postgres.default_transaction_timeout", c.Postgres.DefaultTransactionTimeout)
 	v.requireDuration("postgres.log_slow_query_duration", c.Postgres.LogSlowQueryDuration)
+
+	if c.SoftwarePackages.MaxUploadBytes < 1 {
+		v.add("software_packages.max_upload_bytes must be >= 1, got %d", c.SoftwarePackages.MaxUploadBytes)
+	}
+	if c.SoftwarePackages.MaxUploadBytes > maxSoftwarePackageUploadBytes {
+		v.add("software_packages.max_upload_bytes must be <= %d, got %d",
+			maxSoftwarePackageUploadBytes, c.SoftwarePackages.MaxUploadBytes)
+	}
 
 	if c.List.DefaultPage < 1 {
 		v.add("list.default_page must be >= 1, got %d", c.List.DefaultPage)

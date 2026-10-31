@@ -14,8 +14,11 @@ import (
 
 	"mavlink-device-management-service/internal/application/auth"
 	appidentity "mavlink-device-management-service/internal/application/identity"
+	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/identity"
+	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -99,6 +102,13 @@ func TestCreateUser_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackages_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/software-packages", strings.NewReader(""), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestListUsers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/users", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -112,11 +122,16 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	identities := handler.NewIdentities(appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return New(Handlers{
-		Health:     handler.NewHealth(nil, response.New()),
-		Identities: identities,
-		Auth:       handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
-		Users:      handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		Health:           handler.NewHealth(nil, response.New()),
+		Identities:       identities,
+		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
+		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -185,4 +200,10 @@ type memTx struct{}
 func (memTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 func (memTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
 	return fn(ctx)
+}
+
+type memPackages struct{}
+
+func (memPackages) Create(context.Context, pkg.Package) error {
+	return domain.ErrSoftwarePackageConflict
 }

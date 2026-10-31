@@ -37,6 +37,19 @@ var (
 	ErrUsernameConflict    = errors.New("user username already exists")
 	ErrUserAlreadyInactive = errors.New("user is already inactive")
 	ErrUserAlreadyActive   = errors.New("user is already active")
+
+	ErrInvalidSoftwarePackageName        = errors.New("software package name is invalid")
+	ErrInvalidSoftwarePackageDescription = errors.New("software package description is invalid")
+	ErrInvalidSoftwareType               = errors.New("software package type is invalid")
+	ErrInvalidOSType                     = errors.New("software package os type is invalid")
+	ErrInvalidSoftwarePackageVersion     = errors.New("software package version is invalid")
+	ErrInvalidSoftwarePackageChecksum    = errors.New("software package checksum is invalid")
+	ErrInvalidSoftwarePackageBinary      = errors.New("software package binary is invalid")
+	ErrInvalidSoftwarePackageFilename    = errors.New("software package filename is invalid")
+	ErrInvalidSoftwarePackageContentType = errors.New("software package content type is invalid")
+	ErrSoftwarePackageTooLarge           = errors.New("software package binary is too large")
+	ErrSoftwarePackageConflict           = errors.New("software package version already exists")
+	ErrSoftwarePackageNotFound           = errors.New("software package not found")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -59,7 +72,17 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidCreatedBy),
 		errors.Is(err, ErrInvalidPassword),
 		errors.Is(err, ErrInvalidUserID),
-		errors.Is(err, ErrInvalidSessionID):
+		errors.Is(err, ErrInvalidSessionID),
+		errors.Is(err, ErrInvalidSoftwarePackageName),
+		errors.Is(err, ErrInvalidSoftwarePackageDescription),
+		errors.Is(err, ErrInvalidSoftwareType),
+		errors.Is(err, ErrInvalidOSType),
+		errors.Is(err, ErrInvalidSoftwarePackageVersion),
+		errors.Is(err, ErrInvalidSoftwarePackageChecksum),
+		errors.Is(err, ErrInvalidSoftwarePackageBinary),
+		errors.Is(err, ErrInvalidSoftwarePackageFilename),
+		errors.Is(err, ErrInvalidSoftwarePackageContentType),
+		errors.Is(err, ErrSoftwarePackageTooLarge):
 		return true
 	}
 	return false

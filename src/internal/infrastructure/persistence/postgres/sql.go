@@ -285,3 +285,18 @@ SELECT family_id
 FROM refresh_token_families
 WHERE user_id = $1::uuid AND session_id = $2::uuid`
 )
+
+const softwarePackageColumns = `id, name, description, software_type, os_type, version, status,
+	checksum, binary_data, original_filename, content_type, file_size,
+	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+
+const (
+	sqlSoftwarePackageInsert = `
+INSERT INTO software_packages (
+	` + softwarePackageColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5, $6, $7,
+	$8, $9, $10, $11, $12,
+	$13, $14, $15, $16, $17, $18
+)`
+)

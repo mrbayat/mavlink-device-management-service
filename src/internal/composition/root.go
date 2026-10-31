@@ -18,6 +18,7 @@ import (
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
+	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
@@ -67,6 +68,15 @@ func Build(cfg *config.Config) (*Root, error) {
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
+	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
+	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, appsoftwarepackage.Policy{
+		MaxUploadBytes: cfg.SoftwarePackages.MaxUploadBytes,
+	})
+	if err != nil {
+		r.CloseInfra()
+		return nil, r.fail("software packages", err)
+	}
+	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
@@ -79,13 +89,14 @@ func Build(cfg *config.Config) (*Root, error) {
 	r.Server = &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
 		Handler: router.New(router.Handlers{
-			Health:     handler.NewHealth(r.pg.Ping, resp),
-			Identities: identities,
-			Grants:     grants,
-			Certs:      certs,
-			Policy:     policy,
-			Auth:       authHandler,
-			Users:      usersHandler,
+			Health:           handler.NewHealth(r.pg.Ping, resp),
+			Identities:       identities,
+			Grants:           grants,
+			Certs:            certs,
+			Policy:           policy,
+			Auth:             authHandler,
+			Users:            usersHandler,
+			SoftwarePackages: softwarePackages,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,

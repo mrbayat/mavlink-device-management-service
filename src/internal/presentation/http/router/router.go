@@ -11,13 +11,14 @@ import (
 
 // Handlers are the HTTP endpoints registered in this phase.
 type Handlers struct {
-	Health     *handler.Health
-	Identities *handler.Identities
-	Grants     *handler.Grants
-	Certs      *handler.Certs
-	Policy     *handler.Policy
-	Auth       *handler.Auth
-	Users      *handler.Users
+	Health           *handler.Health
+	Identities       *handler.Identities
+	Grants           *handler.Grants
+	Certs            *handler.Certs
+	Policy           *handler.Policy
+	Auth             *handler.Auth
+	Users            *handler.Users
+	SoftwarePackages *handler.SoftwarePackages
 }
 
 // Access is the access-cookie authenticator for protected management routes.
@@ -90,6 +91,10 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		pubs := g.Group("/publications")
 		pubs.GET("", h.Policy.List)
 		pubs.GET("/:id", h.Policy.Get)
+	}
+	if h.SoftwarePackages != nil {
+		g := r.Group("/api/management/v1/software-packages", operator...)
+		g.POST("", h.SoftwarePackages.Create)
 	}
 	return r
 }
