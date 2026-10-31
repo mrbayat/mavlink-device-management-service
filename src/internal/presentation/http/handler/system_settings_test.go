@@ -73,6 +73,36 @@ func TestSystemSettingsGet_NotFound(t *testing.T) {
 	}
 }
 
+func TestSystemSettingsGetMaterial_ReturnsPEM(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
+	cipher := mustHandlerSettingsCipher(t)
+	h := NewSystemSettings(
+		appsystemsettings.NewService(&memSystemSettings{rec: mustSealedRecord(t, cipher, now)}, cipher),
+		response.New(),
+	)
+	r := gin.New()
+	r.GET("/system-settings/material", h.GetMaterial)
+	req := httptest.NewRequest(http.MethodGet, "/system-settings/material", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	ca, _ := body["ca_config"].(map[string]any)
+	server, _ := body["server_config"].(map[string]any)
+	if ca["certificate"] == nil || ca["private_key"] == nil {
+		t.Fatalf("ca=%v", ca)
+	}
+	if server["certificate"] == nil || server["private_key"] == nil || server["dns"] != "mavlink.router.local" {
+		t.Fatalf("server=%v", server)
+	}
+}
+
 func mustHandlerSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
 	t.Helper()
 	cipher, err := appcrypto.NewSettingsCipher(handlerSettingsKey, "v1")

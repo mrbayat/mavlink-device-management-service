@@ -62,6 +62,23 @@ func TestGet_CorruptCiphertext(t *testing.T) {
 	}
 }
 
+func TestGetMaterial_ReturnsPEM(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	cipher := mustSettingsCipher(t)
+	svc := appsystemsettings.NewService(&memSettings{rec: mustSealedRecord(t, cipher, now)}, cipher)
+	got, err := svc.GetMaterial(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CA.Certificate == "" || got.CA.PrivateKey == "" {
+		t.Fatalf("ca=%+v", got.CA)
+	}
+	if got.Server.Certificate == "" || got.Server.PrivateKey == "" || got.Server.DNS != "mavlink.router.local" {
+		t.Fatalf("server=%+v", got.Server)
+	}
+}
+
 func mustSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
 	t.Helper()
 	cipher, err := appcrypto.NewSettingsCipher(testSettingsKey, "v1")

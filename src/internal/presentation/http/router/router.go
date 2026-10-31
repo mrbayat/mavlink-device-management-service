@@ -107,6 +107,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 	if h.SystemSettings != nil {
 		g := r.Group("/api/management/v1/system-settings", operator...)
 		g.GET("", h.SystemSettings.Get)
+		g.GET("/material", h.SystemSettings.GetMaterial)
 	}
 	return r
 }

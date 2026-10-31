@@ -26,6 +26,31 @@ type SystemSettingsResponse struct {
 	ServerConfig  SystemSettingsServerResponse `json:"server_config"`
 }
 
+// SystemSettingsCAMaterialResponse is the fully decrypted CA config.
+type SystemSettingsCAMaterialResponse struct {
+	Certificate string `json:"certificate"`
+	PrivateKey  string `json:"private_key"`
+	Fingerprint string `json:"fingerprint"`
+	NotBefore   string `json:"not_before"`
+	NotAfter    string `json:"not_after"`
+}
+
+// SystemSettingsServerMaterialResponse is the fully decrypted server config.
+type SystemSettingsServerMaterialResponse struct {
+	Certificate string `json:"certificate"`
+	PrivateKey  string `json:"private_key"`
+	Fingerprint string `json:"fingerprint"`
+	NotBefore   string `json:"not_before"`
+	NotAfter    string `json:"not_after"`
+	DNS         string `json:"dns"`
+}
+
+// SystemSettingsMaterialResponse is the decrypted CA and server material body.
+type SystemSettingsMaterialResponse struct {
+	CAConfig     SystemSettingsCAMaterialResponse     `json:"ca_config"`
+	ServerConfig SystemSettingsServerMaterialResponse `json:"server_config"`
+}
+
 // FromSystemSettings maps a public settings view to the HTTP body.
 func FromSystemSettings(view systemsettings.PublicView) SystemSettingsResponse {
 	return SystemSettingsResponse{
@@ -34,6 +59,27 @@ func FromSystemSettings(view systemsettings.PublicView) SystemSettingsResponse {
 		UpdatedAt:     rfc3339UTC(view.UpdatedAt),
 		CAConfig:      fromSystemSettingsCA(view.CA),
 		ServerConfig:  fromSystemSettingsServer(view.Server),
+	}
+}
+
+// FromSystemSettingsMaterial maps decrypted settings to the HTTP body.
+func FromSystemSettingsMaterial(got systemsettings.Settings) SystemSettingsMaterialResponse {
+	return SystemSettingsMaterialResponse{
+		CAConfig: SystemSettingsCAMaterialResponse{
+			Certificate: got.CA.Certificate,
+			PrivateKey:  got.CA.PrivateKey,
+			Fingerprint: got.CA.Fingerprint,
+			NotBefore:   rfc3339UTC(got.CA.NotBefore),
+			NotAfter:    rfc3339UTC(got.CA.NotAfter),
+		},
+		ServerConfig: SystemSettingsServerMaterialResponse{
+			Certificate: got.Server.Certificate,
+			PrivateKey:  got.Server.PrivateKey,
+			Fingerprint: got.Server.Fingerprint,
+			NotBefore:   rfc3339UTC(got.Server.NotBefore),
+			NotAfter:    rfc3339UTC(got.Server.NotAfter),
+			DNS:         got.Server.DNS,
+		},
 	}
 }
 

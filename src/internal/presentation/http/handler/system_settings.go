@@ -34,6 +34,16 @@ func (h *SystemSettings) Get(c *gin.Context) {
 	h.resp.JSON(c, http.StatusOK, dto.FromSystemSettings(got))
 }
 
+// GetMaterial handles GET /api/management/v1/system-settings/material.
+func (h *SystemSettings) GetMaterial(c *gin.Context) {
+	got, err := h.app.GetMaterial(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromSystemSettingsMaterial(got))
+}
+
 func (h *SystemSettings) fail(c *gin.Context, err error) {
 	status := errmap.Status(err)
 	if status >= http.StatusInternalServerError {
