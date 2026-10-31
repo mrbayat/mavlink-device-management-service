@@ -46,11 +46,68 @@ type Settings struct {
 	UpdatedAt     time.Time
 }
 
-// PublicView is the non-secret slice of the singleton settings row.
+// Record is the persisted singleton row, including sealed blobs.
+type Record struct {
+	CAConfigEnc     []byte
+	ServerConfigEnc []byte
+	EncKeyID        string
+	RouterAddress   string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// PublicCAView is the non-secret slice of the sealed CA config.
+type PublicCAView struct {
+	Fingerprint string
+	NotBefore   time.Time
+	NotAfter    time.Time
+}
+
+// PublicServerView is the non-secret slice of the sealed server config.
+type PublicServerView struct {
+	Fingerprint string
+	NotBefore   time.Time
+	NotAfter    time.Time
+	DNS         string
+}
+
+// PublicView is the non-secret API view of the singleton settings row.
 type PublicView struct {
 	RouterAddress string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	CA            PublicCAView
+	Server        PublicServerView
+}
+
+// Public returns the non-secret CA metadata.
+func (c CAConfig) Public() PublicCAView {
+	return PublicCAView{
+		Fingerprint: c.Fingerprint,
+		NotBefore:   c.NotBefore,
+		NotAfter:    c.NotAfter,
+	}
+}
+
+// Public returns the non-secret server cert metadata.
+func (c ServerConfig) Public() PublicServerView {
+	return PublicServerView{
+		Fingerprint: c.Fingerprint,
+		NotBefore:   c.NotBefore,
+		NotAfter:    c.NotAfter,
+		DNS:         c.DNS,
+	}
+}
+
+// NewPublicView builds the API view from a persisted row and opened configs.
+func NewPublicView(rec Record, ca CAConfig, server ServerConfig) PublicView {
+	return PublicView{
+		RouterAddress: rec.RouterAddress,
+		CreatedAt:     rec.CreatedAt,
+		UpdatedAt:     rec.UpdatedAt,
+		CA:            ca.Public(),
+		Server:        server.Public(),
+	}
 }
 
 // New builds the singleton settings row at seed time.

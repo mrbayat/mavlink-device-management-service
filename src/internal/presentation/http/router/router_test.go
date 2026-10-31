@@ -197,7 +197,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
 		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
-		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}), response.New()),
+		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -280,8 +280,14 @@ func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { re
 
 type memSystemSettings struct{}
 
-func (memSystemSettings) Get(context.Context) (domsettings.PublicView, error) {
-	return domsettings.PublicView{RouterAddress: "127.0.0.1:5760"}, nil
+func (memSystemSettings) Get(context.Context) (domsettings.Record, error) {
+	return domsettings.Record{RouterAddress: "mavlink.router.local", EncKeyID: "v1"}, nil
+}
+
+type stubSettingsCipher struct{}
+
+func (stubSettingsCipher) Decrypt([]byte, string, []byte) ([]byte, error) {
+	return nil, domain.ErrSystemSettingsUnavailable
 }
 
 type memTx struct{}

@@ -79,7 +79,12 @@ func Build(cfg *config.Config) (*Root, error) {
 	}
 	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp, cfg.List)
 	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
-	systemSettings := handler.NewSystemSettings(appsystemsettings.NewService(settingsRepo), resp)
+	settingsCipher, err := appcrypto.NewSettingsCipher(cfg.Secrets.SystemSettingsEncKey, cfg.Secrets.SystemSettingsEncKeyID)
+	if err != nil {
+		r.CloseInfra()
+		return nil, r.fail("system settings cipher", err)
+	}
+	systemSettings := handler.NewSystemSettings(appsystemsettings.NewService(settingsRepo, settingsCipher), resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

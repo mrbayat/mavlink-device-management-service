@@ -52,6 +52,8 @@ func Status(err error) int {
 		errors.Is(err, domain.ErrSoftwarePackageNotFound),
 		errors.Is(err, domain.ErrSystemSettingsNotFound):
 		return http.StatusNotFound
+	case errors.Is(err, domain.ErrSystemSettingsUnavailable):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, domain.ErrFingerprintConflict),
 		errors.Is(err, domain.ErrIdentityHasGrants),
 		errors.Is(err, domain.ErrGrantConflict),

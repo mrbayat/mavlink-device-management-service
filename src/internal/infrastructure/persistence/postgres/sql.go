@@ -358,7 +358,7 @@ WHERE id = $1`
 
 const (
 	sqlSystemSettingsGet = `
-SELECT router_address, created_at, updated_at
+SELECT ca_config_enc, server_config_enc, ca_enc_key_id, router_address, created_at, updated_at
 FROM system_settings
 WHERE id = true`
 )

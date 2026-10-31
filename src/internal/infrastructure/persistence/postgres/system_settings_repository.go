@@ -20,21 +20,28 @@ func NewSystemSettingsRepository(pool *Pool) *SystemSettingsRepository {
 	return &SystemSettingsRepository{pool: pool}
 }
 
-// Get returns the non-secret singleton fields or ErrSystemSettingsNotFound.
-func (r *SystemSettingsRepository) Get(ctx context.Context) (systemsettings.PublicView, error) {
+// Get returns the singleton row or ErrSystemSettingsNotFound.
+func (r *SystemSettingsRepository) Get(ctx context.Context) (systemsettings.Record, error) {
 	got, err := scanSystemSettings(r.pool.queryRow(ctx, sqlSystemSettingsGet))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return systemsettings.PublicView{}, domain.ErrSystemSettingsNotFound
+		return systemsettings.Record{}, domain.ErrSystemSettingsNotFound
 	}
 	return got, err
 }
 
-func scanSystemSettings(row rowScanner) (systemsettings.PublicView, error) {
-	var view systemsettings.PublicView
-	if err := row.Scan(&view.RouterAddress, &view.CreatedAt, &view.UpdatedAt); err != nil {
-		return systemsettings.PublicView{}, err
+func scanSystemSettings(row rowScanner) (systemsettings.Record, error) {
+	var rec systemsettings.Record
+	if err := row.Scan(
+		&rec.CAConfigEnc,
+		&rec.ServerConfigEnc,
+		&rec.EncKeyID,
+		&rec.RouterAddress,
+		&rec.CreatedAt,
+		&rec.UpdatedAt,
+	); err != nil {
+		return systemsettings.Record{}, err
 	}
-	view.CreatedAt = view.CreatedAt.UTC()
-	view.UpdatedAt = view.UpdatedAt.UTC()
-	return view, nil
+	rec.CreatedAt = rec.CreatedAt.UTC()
+	rec.UpdatedAt = rec.UpdatedAt.UTC()
+	return rec, nil
 }

@@ -30,6 +30,7 @@ var (
 	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
 	ErrInvalidSystemSettingsRouterAddress = errors.New("system settings router address is invalid")
 	ErrSystemSettingsNotFound             = errors.New("system settings not found")
+	ErrSystemSettingsUnavailable          = errors.New("system settings unavailable")
 
 	ErrInvalidUsername     = errors.New("user username is invalid")
 	ErrInvalidFullname     = errors.New("user fullname is invalid")

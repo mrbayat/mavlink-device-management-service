@@ -13,19 +13,20 @@ import (
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/domain"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
+
+const handlerSettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
 
 func TestSystemSettingsGet_ReturnsPublicFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
-	h := NewSystemSettings(appsystemsettings.NewService(&memSystemSettings{
-		view: domsettings.PublicView{
-			RouterAddress: "127.0.0.1:5760",
-			CreatedAt:     now,
-			UpdatedAt:     now,
-		},
-	}), response.New())
+	cipher := mustHandlerSettingsCipher(t)
+	h := NewSystemSettings(
+		appsystemsettings.NewService(&memSystemSettings{rec: mustSealedRecord(t, cipher, now)}, cipher),
+		response.New(),
+	)
 	r := gin.New()
 	r.GET("/system-settings", h.Get)
 	req := httptest.NewRequest(http.MethodGet, "/system-settings", nil)
@@ -38,17 +39,22 @@ func TestSystemSettingsGet_ReturnsPublicFields(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["router_address"] != "127.0.0.1:5760" {
+	if body["router_address"] != "mavlink.router.local" {
 		t.Fatalf("body=%v", body)
 	}
-	if body["created_at"] != "2026-10-31T12:00:00Z" || body["updated_at"] != "2026-10-31T12:00:00Z" {
-		t.Fatalf("body=%v", body)
+	ca, _ := body["ca_config"].(map[string]any)
+	server, _ := body["server_config"].(map[string]any)
+	if ca["fingerprint"] == nil || ca["not_before"] == nil || ca["not_after"] == nil {
+		t.Fatalf("ca=%v", ca)
 	}
-	if _, ok := body["ca_config"]; ok {
-		t.Fatalf("ca leaked: %v", body)
+	if server["dns"] != "mavlink.router.local" || server["fingerprint"] == nil {
+		t.Fatalf("server=%v", server)
 	}
-	if _, ok := body["certificate"]; ok {
+	if _, ok := ca["certificate"]; ok {
 		t.Fatalf("certificate leaked: %v", body)
+	}
+	if _, ok := server["private_key"]; ok {
+		t.Fatalf("private_key leaked: %v", body)
 	}
 }
 
@@ -56,7 +62,7 @@ func TestSystemSettingsGet_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewSystemSettings(appsystemsettings.NewService(&memSystemSettings{
 		err: domain.ErrSystemSettingsNotFound,
-	}), response.New())
+	}, mustHandlerSettingsCipher(t)), response.New())
 	r := gin.New()
 	r.GET("/system-settings", h.Get)
 	req := httptest.NewRequest(http.MethodGet, "/system-settings", nil)
@@ -67,14 +73,66 @@ func TestSystemSettingsGet_NotFound(t *testing.T) {
 	}
 }
 
-type memSystemSettings struct {
-	view domsettings.PublicView
-	err  error
+func mustHandlerSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(handlerSettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
 }
 
-func (m *memSystemSettings) Get(context.Context) (domsettings.PublicView, error) {
-	if m.err != nil {
-		return domsettings.PublicView{}, m.err
+func mustSealedRecord(t *testing.T, cipher *appcrypto.SettingsCipher, now time.Time) domsettings.Record {
+	t.Helper()
+	ca := domsettings.CAConfig{
+		Certificate: "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----",
+		PrivateKey:  "-----BEGIN PRIVATE KEY-----\nCA\n-----END PRIVATE KEY-----",
+		Fingerprint: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		NotBefore:   now.Add(-time.Minute),
+		NotAfter:    now.AddDate(1, 0, 0),
 	}
-	return m.view, nil
+	server := domsettings.ServerConfig{
+		Certificate: "-----BEGIN CERTIFICATE-----\nSRV\n-----END CERTIFICATE-----",
+		PrivateKey:  "-----BEGIN PRIVATE KEY-----\nSRV\n-----END PRIVATE KEY-----",
+		Fingerprint: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		NotBefore:   now.Add(-time.Minute),
+		NotAfter:    now.AddDate(1, 0, 0),
+		DNS:         "mavlink.router.local",
+	}
+	caPlain, err := ca.SealJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverPlain, err := server.SealJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	caEnc, err := cipher.Encrypt(caPlain, appcrypto.SettingsCAAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverEnc, err := cipher.Encrypt(serverPlain, appcrypto.SettingsServerAAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return domsettings.Record{
+		CAConfigEnc:     caEnc,
+		ServerConfigEnc: serverEnc,
+		EncKeyID:        cipher.KeyID(),
+		RouterAddress:   "mavlink.router.local",
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+}
+
+type memSystemSettings struct {
+	rec domsettings.Record
+	err error
+}
+
+func (m *memSystemSettings) Get(context.Context) (domsettings.Record, error) {
+	if m.err != nil {
+		return domsettings.Record{}, m.err
+	}
+	return m.rec, nil
 }
