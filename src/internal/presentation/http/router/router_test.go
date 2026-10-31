@@ -15,11 +15,13 @@ import (
 	"mavlink-device-management-service/internal/application/auth"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
+	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	"mavlink-device-management-service/internal/domain/user"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -172,6 +174,13 @@ func TestListUsers_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSystemSettings_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/system-settings", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -188,6 +197,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
 		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -265,8 +275,14 @@ func (memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
 func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
 	return nil, nil
 }
-func (memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (memGrants) ListAll(context.Context) ([]grant.Grant, error)            { return nil, nil }
 func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
+
+type memSystemSettings struct{}
+
+func (memSystemSettings) Get(context.Context) (domsettings.PublicView, error) {
+	return domsettings.PublicView{RouterAddress: "127.0.0.1:5760"}, nil
+}
 
 type memTx struct{}
 

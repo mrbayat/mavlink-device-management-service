@@ -355,3 +355,10 @@ FROM software_packages`
 DELETE FROM software_packages
 WHERE id = $1`
 )
+
+const (
+	sqlSystemSettingsGet = `
+SELECT router_address, created_at, updated_at
+FROM system_settings
+WHERE id = true`
+)

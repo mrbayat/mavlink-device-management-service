@@ -19,6 +19,7 @@ import (
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
+	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
@@ -77,6 +78,8 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, r.fail("software packages", err)
 	}
 	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp, cfg.List)
+	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
+	systemSettings := handler.NewSystemSettings(appsystemsettings.NewService(settingsRepo), resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
@@ -97,6 +100,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Auth:             authHandler,
 			Users:            usersHandler,
 			SoftwarePackages: softwarePackages,
+			SystemSettings:   systemSettings,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,

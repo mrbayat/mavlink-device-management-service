@@ -34,6 +34,13 @@ type Settings struct {
 	UpdatedAt     time.Time
 }
 
+// PublicView is the non-secret slice of the singleton settings row.
+type PublicView struct {
+	RouterAddress string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 // New builds the singleton settings row at seed time.
 func New(ca CAConfig, routerAddress string) (Settings, error) {
 	norm, err := ca.Normalize()
