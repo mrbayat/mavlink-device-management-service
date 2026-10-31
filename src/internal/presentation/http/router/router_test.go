@@ -140,6 +140,14 @@ func TestSoftwarePackagesActivate_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesDownload_NoCookie(t *testing.T) {
+	id := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/software-packages/"+id.String()+"/download", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestListUsers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/users", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -240,6 +248,10 @@ func (memPackages) Create(context.Context, pkg.Package) error {
 }
 
 func (memPackages) Get(context.Context, uuid.UUID) (pkg.Package, error) {
+	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+}
+
+func (memPackages) GetWithBinary(context.Context, uuid.UUID) (pkg.Package, error) {
 	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
 }
 

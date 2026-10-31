@@ -60,6 +60,15 @@ func (r *SoftwarePackageRepository) Get(ctx context.Context, id uuid.UUID) (soft
 	return got, err
 }
 
+// GetWithBinary returns one package including binary_data, or ErrSoftwarePackageNotFound.
+func (r *SoftwarePackageRepository) GetWithBinary(ctx context.Context, id uuid.UUID) (softwarepackage.Package, error) {
+	got, err := scanSoftwarePackageWithBinary(r.pool.queryRow(ctx, sqlSoftwarePackageGetWithBinary, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return softwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	return got, err
+}
+
 // Update stores activate or deactivate fields. It does not insert a new row.
 func (r *SoftwarePackageRepository) Update(ctx context.Context, pkg softwarepackage.Package) error {
 	tag, err := r.pool.exec(ctx, sqlSoftwarePackageUpdate,
@@ -148,6 +157,34 @@ func scanSoftwarePackageGet(row rowScanner) (softwarepackage.Package, error) {
 		&pkg.Version,
 		&status,
 		&pkg.Checksum,
+		&pkg.OriginalFilename,
+		&pkg.ContentType,
+		&pkg.FileSize,
+		&pkg.CreatedAt,
+		&pkg.UpdatedAt,
+		&pkg.DeactivatedAt,
+		&pkg.CreatedBy,
+		&pkg.UpdatedBy,
+		&pkg.DeactivatedBy,
+	); err != nil {
+		return softwarepackage.Package{}, err
+	}
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+}
+
+func scanSoftwarePackageWithBinary(row rowScanner) (softwarepackage.Package, error) {
+	var pkg softwarepackage.Package
+	var softwareType, osType, status string
+	if err := row.Scan(
+		&pkg.ID,
+		&pkg.Name,
+		&pkg.Description,
+		&softwareType,
+		&osType,
+		&pkg.Version,
+		&status,
+		&pkg.Checksum,
+		&pkg.BinaryData,
 		&pkg.OriginalFilename,
 		&pkg.ContentType,
 		&pkg.FileSize,

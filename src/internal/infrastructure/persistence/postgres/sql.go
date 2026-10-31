@@ -315,6 +315,11 @@ SELECT ` + softwarePackageGetColumns + `
 FROM software_packages
 WHERE id = $1`
 
+	sqlSoftwarePackageGetWithBinary = `
+SELECT ` + softwarePackageColumns + `
+FROM software_packages
+WHERE id = $1`
+
 	sqlSoftwarePackageUpdate = `
 UPDATE software_packages
 SET status = $2,

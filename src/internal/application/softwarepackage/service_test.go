@@ -199,6 +199,36 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 	}
 }
 
+func TestDownload_RequiresActive(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Download(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got.BinaryData) != "payload" || got.OriginalFilename != "agent.bin" {
+		t.Fatalf("download=%+v", got)
+	}
+	if _, err := svc.Deactivate(context.Background(), actor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Download(context.Background(), created.ID); err != domain.ErrSoftwarePackageInactive {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDelete_RemovesRow(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
@@ -251,6 +281,17 @@ func (m *memPackages) Create(_ context.Context, p pkg.Package) error {
 }
 
 func (m *memPackages) Get(_ context.Context, id uuid.UUID) (pkg.Package, error) {
+	m.ensure()
+	p, ok := m.byID[id]
+	if !ok {
+		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	out := p
+	out.BinaryData = nil
+	return out, nil
+}
+
+func (m *memPackages) GetWithBinary(_ context.Context, id uuid.UUID) (pkg.Package, error) {
 	m.ensure()
 	p, ok := m.byID[id]
 	if !ok {

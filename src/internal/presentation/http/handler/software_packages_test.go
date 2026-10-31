@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -204,6 +205,17 @@ func (m *memPackages) Get(_ context.Context, id uuid.UUID) (pkg.Package, error) 
 	if !ok {
 		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
 	}
+	out := p
+	out.BinaryData = nil
+	return out, nil
+}
+
+func (m *memPackages) GetWithBinary(_ context.Context, id uuid.UUID) (pkg.Package, error) {
+	m.ensure()
+	p, ok := m.byID[id]
+	if !ok {
+		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+	}
 	return p, nil
 }
 
@@ -286,6 +298,80 @@ func TestSoftwarePackagesDeactivate_OK(t *testing.T) {
 	}
 	if got.Status != "INACTIVE" || got.DeactivatedAt == nil || got.DeactivatedBy == nil {
 		t.Fatalf("response=%+v", got)
+	}
+}
+
+func TestSoftwarePackagesDownload_OK(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.GET("/api/management/v1/software-packages/:id/download", h.Download)
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages/"+created.ID.String()+"/download", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != "payload" {
+		t.Fatalf("body=%q", rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/octet-stream") {
+		t.Fatalf("content-type=%q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="agent.bin"` {
+		t.Fatalf("content-disposition=%q", cd)
+	}
+}
+
+func TestSoftwarePackagesDownload_InactiveConflict(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Deactivate(context.Background(), actor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.GET("/api/management/v1/software-packages/:id/download", h.Download)
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages/"+created.ID.String()+"/download", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
 	}
 }
 

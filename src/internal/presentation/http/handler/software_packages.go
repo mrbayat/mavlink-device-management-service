@@ -3,12 +3,14 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -119,6 +121,37 @@ func (h *SoftwarePackages) mutateStatus(
 	}
 	h.logOK(c, http.StatusOK, got.ID.String())
 	h.resp.JSON(c, http.StatusOK, dto.FromSoftwarePackage(got))
+}
+
+// Download handles GET /api/management/v1/software-packages/:id/download.
+func (h *SoftwarePackages) Download(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.Download(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.logOK(c, http.StatusOK, got.ID.String())
+	c.Header("Content-Disposition", contentDispositionAttachment(got.OriginalFilename))
+	c.Header("Content-Length", strconv.FormatInt(got.FileSize, 10))
+	c.Data(http.StatusOK, got.ContentType, got.BinaryData)
+}
+
+func contentDispositionAttachment(filename string) string {
+	safe := strings.Map(func(r rune) rune {
+		if r == '"' || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(filename))
+	if safe == "" {
+		safe = "download"
+	}
+	return fmt.Sprintf(`attachment; filename="%s"`, safe)
 }
 
 // Delete handles DELETE /api/management/v1/software-packages/:id.

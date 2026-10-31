@@ -50,6 +50,7 @@ var (
 	ErrSoftwarePackageTooLarge           = errors.New("software package binary is too large")
 	ErrSoftwarePackageConflict           = errors.New("software package version already exists")
 	ErrSoftwarePackageNotFound           = errors.New("software package not found")
+	ErrSoftwarePackageInactive           = errors.New("software package is inactive")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.

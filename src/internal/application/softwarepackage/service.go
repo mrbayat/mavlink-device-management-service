@@ -146,6 +146,21 @@ func (s *Service) applyStatus(
 	return got, nil
 }
 
+// Download returns an ACTIVE package including its binary payload.
+func (s *Service) Download(ctx context.Context, id uuid.UUID) (pkg.Package, error) {
+	if id == uuid.Nil {
+		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	got, err := s.repo.GetWithBinary(ctx, id)
+	if err != nil {
+		return pkg.Package{}, err
+	}
+	if got.Status != pkg.StatusActive {
+		return pkg.Package{}, domain.ErrSoftwarePackageInactive
+	}
+	return got, nil
+}
+
 // Delete permanently removes a package from the database.
 func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
 	if actor == uuid.Nil {
