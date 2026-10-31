@@ -11,10 +11,11 @@ import (
 
 const settingsKeyBytes = 32
 
-// AEAD additional data binds each sealed blob to its system_settings column.
+// AEAD additional data binds each sealed blob to its column/purpose.
 var (
-	SettingsCAAD      = []byte("system_settings.ca_config")
-	SettingsServerAAD = []byte("system_settings.server_config")
+	SettingsCAAD           = []byte("system_settings.ca_config")
+	SettingsServerAAD      = []byte("system_settings.server_config")
+	IdentityCertificateAAD = []byte("identity_certificates.material")
 )
 
 // ErrSettingsUnavailable means a sealed settings blob cannot be opened.

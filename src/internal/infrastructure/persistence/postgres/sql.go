@@ -36,6 +36,17 @@ SELECT ` + identityColumns + `
 FROM identities`
 )
 
+const (
+	sqlIdentityCertificateInsert = `
+INSERT INTO identity_certificates (
+	id, identity_id, material_enc, enc_key_id, fingerprint,
+	not_before, not_after, created_at, updated_at
+) VALUES (
+	$1, $2, $3, $4, $5,
+	$6, $7, $8, $9
+)`
+)
+
 const grantColumns = `id, device_id, gcs_id, mode, status,
 	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
 

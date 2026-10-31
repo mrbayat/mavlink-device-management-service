@@ -3,25 +3,34 @@ package identity_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	appcert "mavlink-device-management-service/internal/application/cert"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/identitycertificate"
 	"mavlink-device-management-service/internal/domain/outbox"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
 
-const validFP = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
+const (
+	validFP         = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
+	testSettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
+)
 
-func TestCreate_WritesActorNotSystem(t *testing.T) {
+func TestCreate_WritesActorAndClientCert(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	certs := &memIdentityCerts{}
 	events := &memOutbox{}
-	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := newIdentityService(t, repo, certs, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -29,14 +38,21 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 	if got.CreatedBy != actor || got.UpdatedBy != actor {
 		t.Fatalf("identity actors: %+v", got)
 	}
-	if got.CreatedBy == identity.SystemActorID {
-		t.Fatal("created_by must not be SystemActorID")
-	}
-	if got.Fingerprint != "" {
+	if got.Fingerprint == "" || len(got.Fingerprint) != 64 {
 		t.Fatalf("fingerprint=%q", got.Fingerprint)
 	}
 	if events.last.Envelope.ActorID != actor.String() {
 		t.Fatalf("outbox actorId=%q", events.last.Envelope.ActorID)
+	}
+	if len(certs.rows) != 1 {
+		t.Fatalf("certs=%d", len(certs.rows))
+	}
+	row := certs.rows[0]
+	if row.cert.IdentityID != got.ID || row.cert.Fingerprint != got.Fingerprint {
+		t.Fatalf("cert=%+v", row.cert)
+	}
+	if len(row.materialEnc) == 0 || row.encKeyID == "" {
+		t.Fatalf("sealed=%+v", row)
 	}
 }
 
@@ -45,7 +61,7 @@ func TestSetFingerprint_WritesActorAndEvent(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	events := &memOutbox{}
-	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := newIdentityService(t, repo, &memIdentityCerts{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +83,7 @@ func TestSetFingerprint_ConflictOnOtherIdentity(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	otherFP := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
-	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, nil, config.OutboxConfig{})
+	svc := newIdentityService(t, repo, &memIdentityCerts{}, nil, config.OutboxConfig{})
 	first, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +112,7 @@ func TestDelete_RemovesRow(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	events := &memOutbox{}
-	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := newIdentityService(t, repo, &memIdentityCerts{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +136,9 @@ func TestDelete_RejectsWhenGrantsExist(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	grants := &memGrants{byIdentity: map[uuid.UUID]bool{}}
-	svc := appidentity.NewService(repo, grants, memTx{}, nil, config.OutboxConfig{})
+	svc := appidentity.NewService(
+		repo, grants, &memIdentityCerts{}, mustCASource(t), appcert.NewIssuer(), mustCipher(t), memTx{}, nil, config.OutboxConfig{},
+	)
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +150,71 @@ func TestDelete_RejectsWhenGrantsExist(t *testing.T) {
 	if _, err := repo.Get(context.Background(), got.ID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func newIdentityService(
+	t *testing.T,
+	repo *memIdentities,
+	certs *memIdentityCerts,
+	events *memOutbox,
+	cfg config.OutboxConfig,
+) *appidentity.Service {
+	t.Helper()
+	return appidentity.NewService(
+		repo, &memGrants{}, certs, mustCASource(t), appcert.NewIssuer(), mustCipher(t), memTx{}, events, cfg,
+	)
+}
+
+func mustCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(testSettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
+func mustCASource(t *testing.T) *memCASource {
+	t.Helper()
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	return &memCASource{settings: domsettings.Settings{
+		CA: domsettings.CAConfig{
+			Certificate: issued.Certificate,
+			PrivateKey:  issued.PrivateKey,
+			Fingerprint: issued.Fingerprint,
+			NotBefore:   issued.NotBefore,
+			NotAfter:    issued.NotAfter,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}}
+}
+
+type memCASource struct {
+	settings domsettings.Settings
+}
+
+func (m *memCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+	return m.settings, nil
+}
+
+type memIdentityCerts struct {
+	rows []storedCert
+}
+
+type storedCert struct {
+	cert        identitycertificate.Certificate
+	materialEnc []byte
+	encKeyID    string
+}
+
+func (m *memIdentityCerts) Create(_ context.Context, cert identitycertificate.Certificate, materialEnc []byte, encKeyID string) error {
+	m.rows = append(m.rows, storedCert{cert: cert, materialEnc: append([]byte(nil), materialEnc...), encKeyID: encKeyID})
+	return nil
 }
 
 type memIdentities struct {
@@ -186,8 +269,8 @@ type memGrants struct {
 	byIdentity map[uuid.UUID]bool
 }
 
-func (m *memGrants) Create(context.Context, grant.Grant) error  { return nil }
-func (m *memGrants) Update(context.Context, grant.Grant) error  { return nil }
+func (m *memGrants) Create(context.Context, grant.Grant) error { return nil }
+func (m *memGrants) Update(context.Context, grant.Grant) error { return nil }
 func (m *memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
 	return grant.Grant{}, domain.ErrGrantNotFound
 }

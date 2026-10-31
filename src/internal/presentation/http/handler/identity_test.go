@@ -7,15 +7,20 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	appcert "mavlink-device-management-service/internal/application/cert"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/identitycertificate"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
@@ -26,7 +31,7 @@ var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
 func TestIdentitiesCreate_UsesPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newIdentitiesHandler()
+	h, _ := newIdentitiesHandler(t)
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	w := postJSON(r, "/identities", `{"role":"DEVICE","display_name":"device-a"}`, testActor)
@@ -43,14 +48,14 @@ func TestIdentitiesCreate_UsesPrincipal(t *testing.T) {
 	if body["created_by"] == identity.SystemActorID.String() {
 		t.Fatal("created_by must not be SystemActorID")
 	}
-	if body["fingerprint"] != nil {
+	if fp, _ := body["fingerprint"].(string); fp == "" {
 		t.Fatalf("fingerprint=%v", body["fingerprint"])
 	}
 }
 
 func TestIdentitiesCreate_RejectsFingerprintField(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newIdentitiesHandler()
+	h, _ := newIdentitiesHandler(t)
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	w := postJSON(r, "/identities", `{"role":"DEVICE","fingerprint":"`+validFP+`","display_name":"device-a"}`, testActor)
@@ -61,7 +66,7 @@ func TestIdentitiesCreate_RejectsFingerprintField(t *testing.T) {
 
 func TestIdentitiesSetFingerprint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newIdentitiesHandler()
+	h, _ := newIdentitiesHandler(t)
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	r.POST("/identities/:id/fingerprint", h.SetFingerprint)
@@ -88,7 +93,7 @@ func TestIdentitiesSetFingerprint(t *testing.T) {
 
 func TestIdentitiesDelete_NoContent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newIdentitiesHandler()
+	h, _ := newIdentitiesHandler(t)
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	r.DELETE("/identities/:id", h.Delete)
@@ -108,7 +113,7 @@ func TestIdentitiesDelete_NoContent(t *testing.T) {
 
 func TestIdentitiesDelete_ConflictWhenGrantsExist(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, grants := newIdentitiesHandler()
+	h, grants := newIdentitiesHandler(t)
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	r.DELETE("/identities/:id", h.Delete)
@@ -128,13 +133,69 @@ func TestIdentitiesDelete_ConflictWhenGrantsExist(t *testing.T) {
 	}
 }
 
-func newIdentitiesHandler() (*Identities, *memIdentityGrants) {
+const handlerIdentitySettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
+
+func newIdentitiesHandler(t *testing.T) (*Identities, *memIdentityGrants) {
+	t.Helper()
 	grants := &memIdentityGrants{byIdentity: map[uuid.UUID]bool{}}
 	return NewIdentities(
-		appidentity.NewService(&memIdentities{byID: map[uuid.UUID]identity.Identity{}}, grants, memTx{}, nil, config.OutboxConfig{}),
+		appidentity.NewService(
+			&memIdentities{byID: map[uuid.UUID]identity.Identity{}},
+			grants,
+			memHandlerIdentityCerts{},
+			mustHandlerCASource(t),
+			appcert.NewIssuer(),
+			mustHandlerCipher(t),
+			memTx{},
+			nil,
+			config.OutboxConfig{},
+		),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	), grants
+}
+
+func mustHandlerCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(handlerIdentitySettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
+func mustHandlerCASource(t *testing.T) *memHandlerCASource {
+	t.Helper()
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	return &memHandlerCASource{settings: domsettings.Settings{
+		CA: domsettings.CAConfig{
+			Certificate: issued.Certificate,
+			PrivateKey:  issued.PrivateKey,
+			Fingerprint: issued.Fingerprint,
+			NotBefore:   issued.NotBefore,
+			NotAfter:    issued.NotAfter,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}}
+}
+
+type memHandlerCASource struct {
+	settings domsettings.Settings
+}
+
+func (m *memHandlerCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+	return m.settings, nil
+}
+
+type memHandlerIdentityCerts struct{}
+
+func (memHandlerIdentityCerts) Create(context.Context, identitycertificate.Certificate, []byte, string) error {
+	return nil
 }
 
 func postJSON(r http.Handler, path, body string, actor uuid.UUID) *httptest.ResponseRecorder {

@@ -65,7 +65,25 @@ func Build(cfg *config.Config) (*Root, error) {
 	grantRepo := postgres.NewGrantRepository(r.pg)
 	outboxRepo := postgres.NewOutboxRepository(r.pg)
 	policyRepo := postgres.NewPolicyRepository(r.pg)
-	identities := handler.NewIdentities(appidentity.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
+	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
+	settingsCipher, err := appcrypto.NewSettingsCipher(cfg.Secrets.SystemSettingsEncKey, cfg.Secrets.SystemSettingsEncKeyID)
+	if err != nil {
+		r.CloseInfra()
+		return nil, r.fail("system settings cipher", err)
+	}
+	settingsSvc := appsystemsettings.NewService(settingsRepo, settingsCipher)
+	identitySvc := appidentity.NewService(
+		idRepo,
+		grantRepo,
+		postgres.NewIdentityCertificateRepository(r.pg),
+		settingsSvc,
+		appcert.NewIssuer(),
+		settingsCipher,
+		r.pg,
+		outboxRepo,
+		cfg.Outbox,
+	)
+	identities := handler.NewIdentities(identitySvc, resp, cfg.List)
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
@@ -78,13 +96,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, r.fail("software packages", err)
 	}
 	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp, cfg.List)
-	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
-	settingsCipher, err := appcrypto.NewSettingsCipher(cfg.Secrets.SystemSettingsEncKey, cfg.Secrets.SystemSettingsEncKeyID)
-	if err != nil {
-		r.CloseInfra()
-		return nil, r.fail("system settings cipher", err)
-	}
-	systemSettings := handler.NewSystemSettings(appsystemsettings.NewService(settingsRepo, settingsCipher), resp)
+	systemSettings := handler.NewSystemSettings(settingsSvc, resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

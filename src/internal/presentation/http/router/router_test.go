@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/application/auth"
+	appcert "mavlink-device-management-service/internal/application/cert"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
@@ -20,14 +21,19 @@ import (
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/identitycertificate"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	"mavlink-device-management-service/internal/domain/user"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-const validFP = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
+const (
+	validFP                   = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
+	routerIdentitySettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
+)
 
 func TestHealth_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/health", nil, "")
@@ -193,7 +199,17 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
-	identities := handler.NewIdentities(appidentity.NewService(repo, memGrants{}, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	identities := handler.NewIdentities(appidentity.NewService(
+		repo,
+		memGrants{},
+		memRouterIdentityCerts{},
+		mustRouterCASource(t),
+		appcert.NewIssuer(),
+		mustRouterCipher(t),
+		memTx{},
+		nil,
+		config.OutboxConfig{},
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
@@ -332,4 +348,47 @@ func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) 
 
 func (memPackages) Delete(context.Context, uuid.UUID) error {
 	return domain.ErrSoftwarePackageNotFound
+}
+
+func mustRouterCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(routerIdentitySettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
+func mustRouterCASource(t *testing.T) *memRouterCASource {
+	t.Helper()
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	return &memRouterCASource{settings: domsettings.Settings{
+		CA: domsettings.CAConfig{
+			Certificate: issued.Certificate,
+			PrivateKey:  issued.PrivateKey,
+			Fingerprint: issued.Fingerprint,
+			NotBefore:   issued.NotBefore,
+			NotAfter:    issued.NotAfter,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}}
+}
+
+type memRouterCASource struct {
+	settings domsettings.Settings
+}
+
+func (m *memRouterCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+	return m.settings, nil
+}
+
+type memRouterIdentityCerts struct{}
+
+func (memRouterIdentityCerts) Create(context.Context, identitycertificate.Certificate, []byte, string) error {
+	return nil
 }
