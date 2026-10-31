@@ -169,7 +169,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	identities := handler.NewIdentities(appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
-	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,6 +265,10 @@ func (memPackages) GetWithBinary(context.Context, uuid.UUID) (pkg.Package, error
 
 func (memPackages) Update(context.Context, pkg.Package) error {
 	return domain.ErrSoftwarePackageNotFound
+}
+
+func (memPackages) ClearLatest(context.Context, pkg.SoftwareType, pkg.OSType) error {
+	return nil
 }
 
 func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) {

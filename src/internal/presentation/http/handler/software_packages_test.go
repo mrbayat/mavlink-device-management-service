@@ -29,7 +29,7 @@ func TestSoftwarePackagesCreate_Created(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +42,7 @@ func TestSoftwarePackagesCreate_Created(t *testing.T) {
 	_ = w.WriteField("software_type", "AGENT")
 	_ = w.WriteField("os_type", "LINUX")
 	_ = w.WriteField("version", "1.0.0")
+	_ = w.WriteField("is_latest", "false")
 	part, err := w.CreateFormFile("file", "agent.bin")
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +91,7 @@ func TestSoftwarePackagesCreate_Conflict(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +104,7 @@ func TestSoftwarePackagesCreate_Conflict(t *testing.T) {
 		_ = w.WriteField("software_type", "AGENT")
 		_ = w.WriteField("os_type", "LINUX")
 		_ = w.WriteField("version", "1.0.0")
+		_ = w.WriteField("is_latest", "false")
 		part, err := w.CreateFormFile("file", "agent.bin")
 		if err != nil {
 			t.Fatal(err)
@@ -136,12 +138,13 @@ func TestSoftwarePackagesList_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	}); err != nil {
 		t.Fatal(err)
@@ -230,6 +233,18 @@ func (m *memPackages) Update(_ context.Context, p pkg.Package) error {
 	return nil
 }
 
+func (m *memPackages) ClearLatest(_ context.Context, softwareType pkg.SoftwareType, osType pkg.OSType) error {
+	m.ensure()
+	for key, p := range m.byKey {
+		if p.SoftwareType == softwareType && p.OSType == osType && p.IsLatest {
+			p.IsLatest = false
+			m.byKey[key] = p
+			m.byID[p.ID] = p
+		}
+	}
+	return nil
+}
+
 func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
 	m.ensure()
 	out := make([]pkg.Package, 0)
@@ -244,6 +259,9 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 			continue
 		}
 		if filter.Status != "" && p.Status != filter.Status {
+			continue
+		}
+		if filter.IsLatest != nil && p.IsLatest != *filter.IsLatest {
 			continue
 		}
 		out = append(out, p)
@@ -263,17 +281,25 @@ func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+type memTx struct{}
+
+func (memTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (memTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
 func TestSoftwarePackagesDeactivate_OK(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -306,12 +332,13 @@ func TestSoftwarePackagesGet_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -348,7 +375,7 @@ func TestSoftwarePackagesGet_NotFound(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	missing := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,12 +399,13 @@ func TestSoftwarePackagesDownload_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -412,12 +440,13 @@ func TestSoftwarePackagesDownload_InactiveConflict(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -446,12 +475,13 @@ func TestSoftwarePackagesActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -487,12 +517,13 @@ func TestSoftwarePackagesDelete_NoContent(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -522,7 +553,7 @@ func TestSoftwarePackagesDelete_NotFound(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	missing := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}

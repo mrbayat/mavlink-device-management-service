@@ -18,7 +18,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,6 +29,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 		SoftwareType:     "AGENT",
 		OSType:           "LINUX",
 		Version:          "1.2.3",
+		IsLatest:         false,
 		BinaryData:       binary,
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
@@ -57,7 +58,7 @@ func TestCreate_RejectsTooLarge(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 4})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +67,7 @@ func TestCreate_RejectsTooLarge(t *testing.T) {
 		SoftwareType:     "AGENT",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
+		IsLatest:         false,
 		BinaryData:       []byte("12345"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
@@ -75,11 +77,58 @@ func TestCreate_RejectsTooLarge(t *testing.T) {
 	}
 }
 
+func TestCreate_IsLatestClearsFamily(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", IsLatest: true,
+		BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.IsLatest {
+		t.Fatal("first should be latest")
+	}
+	second, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "2.0.0", IsLatest: true,
+		BinaryData: []byte("2"), OriginalFilename: "b.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.IsLatest {
+		t.Fatal("second should be latest")
+	}
+	prev, err := svc.Get(context.Background(), first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prev.IsLatest {
+		t.Fatal("previous family member must not stay latest")
+	}
+	trueVal := true
+	latest, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
+		Limit: 10, Page: 1, SoftwareType: "AGENT", OSType: "LINUX", IsLatest: &trueVal,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(latest) != 1 || latest[0].ID != second.ID {
+		t.Fatalf("latest list=%+v", latest)
+	}
+}
+
 func TestCreate_Conflict(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +137,7 @@ func TestCreate_Conflict(t *testing.T) {
 		SoftwareType:     "AGENT",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
+		IsLatest:         false,
 		BinaryData:       []byte("bin"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
@@ -103,7 +153,7 @@ func TestCreate_Conflict(t *testing.T) {
 func TestCreate_RejectsNilActor(t *testing.T) {
 	t.Parallel()
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +162,7 @@ func TestCreate_RejectsNilActor(t *testing.T) {
 		SoftwareType:     "AGENT",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
+		IsLatest:         false,
 		BinaryData:       []byte("bin"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
@@ -125,7 +176,7 @@ func TestList_FiltersAndPagination(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +203,7 @@ func TestList_FiltersAndPagination(t *testing.T) {
 func TestList_RejectsInvalidFilter(t *testing.T) {
 	t.Parallel()
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,12 +217,13 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}, byID: map[uuid.UUID]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -203,12 +255,13 @@ func TestGet_ReturnsMetadataWithoutBinary(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -233,12 +286,13 @@ func TestDownload_RequiresActive(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -263,12 +317,13 @@ func TestDelete_RemovesRow(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memPackages{byKey: map[string]pkg.Package{}}
-	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	svc, err := appsoftwarepackage.NewService(repo, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		IsLatest:   false,
 		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -341,6 +396,18 @@ func (m *memPackages) Update(_ context.Context, p pkg.Package) error {
 	return nil
 }
 
+func (m *memPackages) ClearLatest(_ context.Context, softwareType pkg.SoftwareType, osType pkg.OSType) error {
+	m.ensure()
+	for key, p := range m.byKey {
+		if p.SoftwareType == softwareType && p.OSType == osType && p.IsLatest {
+			p.IsLatest = false
+			m.byKey[key] = p
+			m.byID[p.ID] = p
+		}
+	}
+	return nil
+}
+
 func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
 	m.ensure()
 	out := make([]pkg.Package, 0)
@@ -355,6 +422,9 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 			continue
 		}
 		if filter.Status != "" && p.Status != filter.Status {
+			continue
+		}
+		if filter.IsLatest != nil && p.IsLatest != *filter.IsLatest {
 			continue
 		}
 		out = append(out, p)
@@ -372,4 +442,11 @@ func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {
 	delete(m.byKey, key)
 	delete(m.byID, id)
 	return nil
+}
+
+type memTx struct{}
+
+func (memTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+func (memTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
+	return fn(ctx)
 }

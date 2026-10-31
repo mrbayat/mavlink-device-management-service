@@ -33,6 +33,7 @@ func (r *SoftwarePackageRepository) Create(ctx context.Context, pkg softwarepack
 		string(pkg.OSType),
 		pkg.Version,
 		string(pkg.Status),
+		pkg.IsLatest,
 		pkg.Checksum,
 		pkg.BinaryData,
 		pkg.OriginalFilename,
@@ -88,6 +89,12 @@ func (r *SoftwarePackageRepository) Update(ctx context.Context, pkg softwarepack
 	return nil
 }
 
+// ClearLatest marks every latest package in a (software_type, os_type) family as not latest.
+func (r *SoftwarePackageRepository) ClearLatest(ctx context.Context, softwareType softwarepackage.SoftwareType, osType softwarepackage.OSType) error {
+	_, err := r.pool.exec(ctx, sqlSoftwarePackageClearLatest, string(softwareType), string(osType))
+	return err
+}
+
 // Delete permanently removes one package row.
 func (r *SoftwarePackageRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	tag, err := r.pool.exec(ctx, sqlSoftwarePackageDelete, id)
@@ -140,6 +147,9 @@ func softwarePackageListQuery(filter softwarepackage.ListFilter) (string, []any)
 	if filter.Status != "" {
 		and("status = $%d", string(filter.Status))
 	}
+	if filter.IsLatest != nil {
+		and("is_latest = $%d", *filter.IsLatest)
+	}
 	fmt.Fprintf(&b, " ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n, n+1)
 	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
@@ -156,6 +166,7 @@ func scanSoftwarePackageGet(row rowScanner) (softwarepackage.Package, error) {
 		&osType,
 		&pkg.Version,
 		&status,
+		&pkg.IsLatest,
 		&pkg.Checksum,
 		&pkg.OriginalFilename,
 		&pkg.ContentType,
@@ -183,6 +194,7 @@ func scanSoftwarePackageWithBinary(row rowScanner) (softwarepackage.Package, err
 		&osType,
 		&pkg.Version,
 		&status,
+		&pkg.IsLatest,
 		&pkg.Checksum,
 		&pkg.BinaryData,
 		&pkg.OriginalFilename,
@@ -210,6 +222,7 @@ func scanSoftwarePackageList(row rowScanner) (softwarepackage.Package, error) {
 		&osType,
 		&pkg.Version,
 		&status,
+		&pkg.IsLatest,
 		&pkg.ContentType,
 		&pkg.FileSize,
 		&pkg.CreatedAt,

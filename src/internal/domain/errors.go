@@ -47,6 +47,7 @@ var (
 	ErrInvalidSoftwarePackageBinary      = errors.New("software package binary is invalid")
 	ErrInvalidSoftwarePackageFilename    = errors.New("software package filename is invalid")
 	ErrInvalidSoftwarePackageContentType = errors.New("software package content type is invalid")
+	ErrInvalidSoftwarePackageIsLatest    = errors.New("software package is_latest is invalid")
 	ErrSoftwarePackageTooLarge           = errors.New("software package binary is too large")
 	ErrSoftwarePackageConflict           = errors.New("software package version already exists")
 	ErrSoftwarePackageNotFound           = errors.New("software package not found")
@@ -83,6 +84,7 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSoftwarePackageBinary),
 		errors.Is(err, ErrInvalidSoftwarePackageFilename),
 		errors.Is(err, ErrInvalidSoftwarePackageContentType),
+		errors.Is(err, ErrInvalidSoftwarePackageIsLatest),
 		errors.Is(err, ErrSoftwarePackageTooLarge):
 		return true
 	}

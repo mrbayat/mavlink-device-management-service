@@ -51,6 +51,7 @@ type ListFilter struct {
 	OSType       OSType
 	Version      string
 	Status       Status
+	IsLatest     *bool
 	Limit        int
 	Offset       int
 }
@@ -64,6 +65,7 @@ type Package struct {
 	OSType           OSType
 	Version          string
 	Status           Status
+	IsLatest         bool
 	Checksum         string
 	BinaryData       []byte
 	OriginalFilename string
@@ -87,6 +89,7 @@ func New(
 	binaryData []byte,
 	originalFilename, contentType string,
 	fileSize int64,
+	isLatest bool,
 	actor uuid.UUID,
 ) (Package, error) {
 	if err := requireActor(actor); err != nil {
@@ -140,6 +143,7 @@ func New(
 		OSType:           osType,
 		Version:          version,
 		Status:           StatusActive,
+		IsLatest:         isLatest,
 		Checksum:         checksum,
 		BinaryData:       binaryData,
 		OriginalFilename: originalFilename,

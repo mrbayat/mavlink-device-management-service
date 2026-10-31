@@ -73,12 +73,18 @@ func (h *SoftwarePackages) Create(c *gin.Context) {
 		contentType = defaultBinaryContentType
 	}
 
+	isLatest, err := parseRequiredBool(c.Request.FormValue("is_latest"))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
 	got, err := h.app.Create(c.Request.Context(), actor, appsoftwarepackage.CreateInput{
 		Name:             c.Request.FormValue("name"),
 		Description:      c.Request.FormValue("description"),
 		SoftwareType:     c.Request.FormValue("software_type"),
 		OSType:           c.Request.FormValue("os_type"),
 		Version:          c.Request.FormValue("version"),
+		IsLatest:         isLatest,
 		BinaryData:       binary,
 		OriginalFilename: header.Filename,
 		ContentType:      contentType,
@@ -216,6 +222,13 @@ func (h *SoftwarePackages) parseListQuery(c *gin.Context) (appsoftwarepackage.Li
 		Version:      strings.TrimSpace(c.Query("version")),
 		Status:       strings.TrimSpace(c.Query("status")),
 	}
+	if raw := strings.TrimSpace(c.Query("is_latest")); raw != "" {
+		v, err := parseRequiredBool(raw)
+		if err != nil {
+			return appsoftwarepackage.ListInput{}, false
+		}
+		in.IsLatest = &v
+	}
 	if raw := c.Query("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 || n > h.list.MaxLimit {
@@ -231,6 +244,17 @@ func (h *SoftwarePackages) parseListQuery(c *gin.Context) (appsoftwarepackage.Li
 		in.Page = n
 	}
 	return in, true
+}
+
+func parseRequiredBool(raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "true", "1":
+		return true, nil
+	case "false", "0":
+		return false, nil
+	default:
+		return false, domain.ErrInvalidSoftwarePackageIsLatest
+	}
 }
 
 func readUpload(file multipart.File, maxBytes int64) ([]byte, error) {

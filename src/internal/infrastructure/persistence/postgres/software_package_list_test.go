@@ -40,3 +40,18 @@ func TestSoftwarePackageListQuery_NewestFirstAndFilters(t *testing.T) {
 		t.Fatalf("limit/offset=%v", args[4:])
 	}
 }
+
+func TestSoftwarePackageListQuery_IsLatestFilter(t *testing.T) {
+	latest := true
+	q, args := softwarePackageListQuery(softwarepackage.ListFilter{
+		IsLatest: &latest,
+		Limit:    10,
+		Offset:   0,
+	})
+	if !strings.Contains(q, "is_latest = $") {
+		t.Fatalf("is_latest filter missing: %s", q)
+	}
+	if args[0] != true || args[1] != 10 || args[2] != 0 {
+		t.Fatalf("args=%v", args)
+	}
+}

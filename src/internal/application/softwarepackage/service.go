@@ -31,6 +31,7 @@ type CreateInput struct {
 	SoftwareType     string
 	OSType           string
 	Version          string
+	IsLatest         bool
 	BinaryData       []byte
 	OriginalFilename string
 	ContentType      string
@@ -44,26 +45,31 @@ type ListInput struct {
 	OSType       string
 	Version      string
 	Status       string
+	IsLatest     *bool
 }
 
 // Service registers installable Agent and GCS Connector packages.
 type Service struct {
 	repo   port.SoftwarePackageRepository
+	tx     port.Tx
 	policy Policy
 }
 
 // NewService wires create-package dependencies.
-func NewService(repo port.SoftwarePackageRepository, policy Policy) (*Service, error) {
+func NewService(repo port.SoftwarePackageRepository, tx port.Tx, policy Policy) (*Service, error) {
 	switch {
 	case repo == nil:
 		return nil, errors.New("software package repository is missing")
+	case tx == nil:
+		return nil, errors.New("software package tx is missing")
 	case policy.MaxUploadBytes < 1:
 		return nil, errors.New("max upload bytes must be positive")
 	}
-	return &Service{repo: repo, policy: policy}, nil
+	return &Service{repo: repo, tx: tx, policy: policy}, nil
 }
 
 // Create hashes the binary, builds an ACTIVE package, and inserts it.
+// When IsLatest is true, other packages in the same (software_type, os_type) family are cleared first.
 func (s *Service) Create(ctx context.Context, actor uuid.UUID, in CreateInput) (pkg.Package, error) {
 	if actor == uuid.Nil {
 		return pkg.Package{}, domain.ErrInvalidCreatedBy
@@ -83,12 +89,26 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, in CreateInput) (
 		in.OriginalFilename,
 		in.ContentType,
 		int64(len(in.BinaryData)),
+		in.IsLatest,
 		actor,
 	)
 	if err != nil {
 		return pkg.Package{}, err
 	}
-	if err := s.repo.Create(ctx, got); err != nil {
+	persist := func(ctx context.Context) error {
+		if got.IsLatest {
+			if err := s.repo.ClearLatest(ctx, got.SoftwareType, got.OSType); err != nil {
+				return err
+			}
+		}
+		return s.repo.Create(ctx, got)
+	}
+	if got.IsLatest {
+		err = s.tx.WithTx(ctx, persist)
+	} else {
+		err = persist(ctx)
+	}
+	if err != nil {
 		return pkg.Package{}, err
 	}
 	slog.Info("software package created",
@@ -96,6 +116,7 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, in CreateInput) (
 		"software_type", string(got.SoftwareType),
 		"os_type", string(got.OSType),
 		"version", got.Version,
+		"is_latest", got.IsLatest,
 		"actor_id", actor.String(),
 	)
 	return got, nil
@@ -214,6 +235,7 @@ func listFilter(in ListInput) (pkg.ListFilter, error) {
 		OSType:       osType,
 		Version:      version,
 		Status:       status,
+		IsLatest:     in.IsLatest,
 		Limit:        in.Limit,
 		Offset:       (in.Page - 1) * in.Limit,
 	}, nil

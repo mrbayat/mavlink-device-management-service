@@ -69,7 +69,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
 	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
-	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, appsoftwarepackage.Policy{
+	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, r.pg, appsoftwarepackage.Policy{
 		MaxUploadBytes: cfg.SoftwarePackages.MaxUploadBytes,
 	})
 	if err != nil {

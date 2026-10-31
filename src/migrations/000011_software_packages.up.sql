@@ -1,6 +1,7 @@
 -- Installable Agent and GCS Connector packages for operations download.
 -- Version uniqueness is per (software_type, os_type). Binary is stored in-row.
 -- checksum is a hex digest written by the application layer (SHA-256).
+-- is_latest marks the current installer for a (software_type, os_type) family.
 CREATE TABLE IF NOT EXISTS software_packages (
     id                  UUID PRIMARY KEY,
     name                TEXT NOT NULL,
@@ -9,6 +10,7 @@ CREATE TABLE IF NOT EXISTS software_packages (
     os_type             TEXT NOT NULL,
     version             TEXT NOT NULL,
     status              TEXT NOT NULL,
+    is_latest           BOOLEAN NOT NULL,
     checksum            TEXT NOT NULL,
     binary_data         BYTEA NOT NULL,
     original_filename   TEXT NOT NULL,
@@ -38,8 +40,13 @@ CREATE TABLE IF NOT EXISTS software_packages (
     )
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS software_packages_latest_type_os_uk
+    ON software_packages (software_type, os_type)
+    WHERE is_latest;
+
 CREATE INDEX IF NOT EXISTS software_packages_status_idx ON software_packages (status);
 CREATE INDEX IF NOT EXISTS software_packages_type_os_idx ON software_packages (software_type, os_type);
+CREATE INDEX IF NOT EXISTS software_packages_is_latest_idx ON software_packages (is_latest);
 
 DROP TRIGGER IF EXISTS trigger_software_packages_updated_at ON software_packages;
 
