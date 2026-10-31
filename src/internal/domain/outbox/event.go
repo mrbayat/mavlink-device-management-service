@@ -24,6 +24,7 @@ const (
 	IdentityDeactivated    = "identity.deactivated"
 	IdentityActivated      = "identity.activated"
 	IdentityFingerprintSet = "identity.fingerprint_set"
+	IdentityDeleted        = "identity.deleted"
 	GrantCreated           = "grant.created"
 	GrantDeactivated       = "grant.deactivated"
 	GrantActivated         = "grant.activated"

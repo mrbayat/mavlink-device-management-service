@@ -64,7 +64,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	grantRepo := postgres.NewGrantRepository(r.pg)
 	outboxRepo := postgres.NewOutboxRepository(r.pg)
 	policyRepo := postgres.NewPolicyRepository(r.pg)
-	identities := handler.NewIdentities(appidentity.NewService(idRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
+	identities := handler.NewIdentities(appidentity.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)

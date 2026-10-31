@@ -25,14 +25,15 @@ type ListInput struct {
 // Service runs identity use cases against the phase-11 repository port.
 type Service struct {
 	repo   port.IdentityRepository
+	grants port.GrantRepository
 	tx     port.Tx
 	outbox port.OutboxRepository
 	cfg    config.OutboxConfig
 }
 
-// NewService wires the repository and optional outbox supplied by composition.
-func NewService(repo port.IdentityRepository, tx port.Tx, events port.OutboxRepository, cfg config.OutboxConfig) *Service {
-	return &Service{repo: repo, tx: tx, outbox: events, cfg: cfg}
+// NewService wires the repositories and optional outbox supplied by composition.
+func NewService(repo port.IdentityRepository, grants port.GrantRepository, tx port.Tx, events port.OutboxRepository, cfg config.OutboxConfig) *Service {
+	return &Service{repo: repo, grants: grants, tx: tx, outbox: events, cfg: cfg}
 }
 
 // Create builds an active identity without a fingerprint and stores it.
@@ -100,6 +101,24 @@ func (s *Service) SetFingerprint(ctx context.Context, actor, id uuid.UUID, finge
 	return s.apply(ctx, actor, id, outbox.IdentityFingerprintSet, func(got *ident.Identity) error {
 		return got.SetFingerprint(actor, fingerprint)
 	})
+}
+
+// Delete permanently removes an identity when no grant references it.
+func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(ctx context.Context) error {
+		exists, err := s.grants.ExistsByIdentity(ctx, id)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return domain.ErrIdentityHasGrants
+		}
+		return s.repo.Delete(ctx, id)
+	}, outbox.IdentityDeleted, actor, got)
 }
 
 func (s *Service) apply(ctx context.Context, actor, id uuid.UUID, eventType string, fn func(*ident.Identity) error) (ident.Identity, error) {

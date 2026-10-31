@@ -107,6 +107,24 @@ func (h *Identities) SetFingerprint(c *gin.Context) {
 	})
 }
 
+// Delete handles DELETE /api/management/v1/identities/:id.
+func (h *Identities) Delete(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	if err := h.app.Delete(c.Request.Context(), actor, id); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.Empty(c, http.StatusNoContent)
+}
+
 func (h *Identities) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (ident.Identity, error)) {
 	id, ok := parsePathID(c)
 	if !ok {

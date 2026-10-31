@@ -42,6 +42,7 @@ func (memIdentities) Update(context.Context, identity.Identity) error { return n
 func (memIdentities) Get(context.Context, uuid.UUID) (identity.Identity, error) {
 	return identity.Identity{}, nil
 }
+func (memIdentities) Delete(context.Context, uuid.UUID) error { return nil }
 func (memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
 	return nil, nil
 }
@@ -58,6 +59,7 @@ func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) 
 	return nil, nil
 }
 func (memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
 
 type memPolicy struct {
 	last policy.Publication

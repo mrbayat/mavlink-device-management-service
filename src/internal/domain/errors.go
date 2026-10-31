@@ -12,6 +12,7 @@ var (
 	ErrAlreadyInactive     = errors.New("identity is already inactive")
 	ErrAlreadyActive       = errors.New("identity is already active")
 	ErrIdentityNotFound    = errors.New("identity not found")
+	ErrIdentityHasGrants   = errors.New("identity still has grants")
 	ErrFingerprintConflict = errors.New("identity fingerprint already exists")
 
 	ErrGrantNotFound         = errors.New("grant not found")

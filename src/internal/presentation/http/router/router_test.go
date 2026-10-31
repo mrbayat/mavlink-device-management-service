@@ -17,6 +17,7 @@ import (
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	"mavlink-device-management-service/internal/domain/user"
@@ -52,6 +53,14 @@ func TestIdentitiesFingerprint_NoCookie(t *testing.T) {
 	id := uuid.MustParse("0193b000-0000-7000-8000-000000000001")
 	body := strings.NewReader(`{"fingerprint":"` + validFP + `"}`)
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities/"+id.String()+"/fingerprint", body, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestIdentitiesDelete_NoCookie(t *testing.T) {
+	id := uuid.MustParse("0193b000-0000-7000-8000-000000000001")
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodDelete, "/api/management/v1/identities/"+id.String(), nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -168,7 +177,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
-	identities := handler.NewIdentities(appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	identities := handler.NewIdentities(appidentity.NewService(repo, memGrants{}, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
@@ -237,10 +246,27 @@ func (m *memIdentities) Update(_ context.Context, id identity.Identity) error {
 func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity, error) {
 	return m.byID[id], nil
 }
+func (m *memIdentities) Delete(_ context.Context, id uuid.UUID) error {
+	delete(m.byID, id)
+	return nil
+}
 func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
 	return nil, nil
 }
 func (m *memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
+
+type memGrants struct{}
+
+func (memGrants) Create(context.Context, grant.Grant) error { return nil }
+func (memGrants) Update(context.Context, grant.Grant) error { return nil }
+func (memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
+	return grant.Grant{}, domain.ErrGrantNotFound
+}
+func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
+	return nil, nil
+}
+func (memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
 
 type memTx struct{}
 

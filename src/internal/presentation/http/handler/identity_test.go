@@ -14,6 +14,7 @@ import (
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -25,8 +26,9 @@ var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
 func TestIdentitiesCreate_UsesPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	h, _ := newIdentitiesHandler()
 	r := gin.New()
-	r.POST("/identities", newIdentitiesHandler().Create)
+	r.POST("/identities", h.Create)
 	w := postJSON(r, "/identities", `{"role":"DEVICE","display_name":"device-a"}`, testActor)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
@@ -48,8 +50,9 @@ func TestIdentitiesCreate_UsesPrincipal(t *testing.T) {
 
 func TestIdentitiesCreate_RejectsFingerprintField(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	h, _ := newIdentitiesHandler()
 	r := gin.New()
-	r.POST("/identities", newIdentitiesHandler().Create)
+	r.POST("/identities", h.Create)
 	w := postJSON(r, "/identities", `{"role":"DEVICE","fingerprint":"`+validFP+`","display_name":"device-a"}`, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
@@ -58,7 +61,7 @@ func TestIdentitiesCreate_RejectsFingerprintField(t *testing.T) {
 
 func TestIdentitiesSetFingerprint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newIdentitiesHandler()
+	h, _ := newIdentitiesHandler()
 	r := gin.New()
 	r.POST("/identities", h.Create)
 	r.POST("/identities/:id/fingerprint", h.SetFingerprint)
@@ -83,17 +86,68 @@ func TestIdentitiesSetFingerprint(t *testing.T) {
 	}
 }
 
-func newIdentitiesHandler() *Identities {
+func TestIdentitiesDelete_NoContent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newIdentitiesHandler()
+	r := gin.New()
+	r.POST("/identities", h.Create)
+	r.DELETE("/identities/:id", h.Delete)
+	w := postJSON(r, "/identities", `{"role":"DEVICE","display_name":"device-a"}`, testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var created map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	w = deleteJSON(r, "/identities/"+created["id"].(string), testActor)
+	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestIdentitiesDelete_ConflictWhenGrantsExist(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, grants := newIdentitiesHandler()
+	r := gin.New()
+	r.POST("/identities", h.Create)
+	r.DELETE("/identities/:id", h.Delete)
+	w := postJSON(r, "/identities", `{"role":"DEVICE","display_name":"device-a"}`, testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var created map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.MustParse(created["id"].(string))
+	grants.byIdentity[id] = true
+	w = deleteJSON(r, "/identities/"+id.String(), testActor)
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func newIdentitiesHandler() (*Identities, *memIdentityGrants) {
+	grants := &memIdentityGrants{byIdentity: map[uuid.UUID]bool{}}
 	return NewIdentities(
-		appidentity.NewService(&memIdentities{byID: map[uuid.UUID]identity.Identity{}}, memTx{}, nil, config.OutboxConfig{}),
+		appidentity.NewService(&memIdentities{byID: map[uuid.UUID]identity.Identity{}}, grants, memTx{}, nil, config.OutboxConfig{}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
-	)
+	), grants
 }
 
 func postJSON(r http.Handler, path, body string, actor uuid.UUID) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{UserID: actor, Role: "ADMIN"}))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func deleteJSON(r http.Handler, path string, actor uuid.UUID) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodDelete, path, nil)
 	req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{UserID: actor, Role: "ADMIN"}))
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
@@ -119,10 +173,34 @@ func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity,
 	}
 	return got, nil
 }
+func (m *memIdentities) Delete(_ context.Context, id uuid.UUID) error {
+	if _, ok := m.byID[id]; !ok {
+		return domain.ErrIdentityNotFound
+	}
+	delete(m.byID, id)
+	return nil
+}
 func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
 	return nil, nil
 }
 func (m *memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
+
+type memIdentityGrants struct {
+	byIdentity map[uuid.UUID]bool
+}
+
+func (m *memIdentityGrants) Create(context.Context, grant.Grant) error { return nil }
+func (m *memIdentityGrants) Update(context.Context, grant.Grant) error { return nil }
+func (m *memIdentityGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
+	return grant.Grant{}, domain.ErrGrantNotFound
+}
+func (m *memIdentityGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
+	return nil, nil
+}
+func (m *memIdentityGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (m *memIdentityGrants) ExistsByIdentity(_ context.Context, identityID uuid.UUID) (bool, error) {
+	return m.byIdentity[identityID], nil
+}
 
 type memTx struct{}
 

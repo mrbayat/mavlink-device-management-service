@@ -77,3 +77,11 @@ func (m *memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, erro
 	return nil, nil
 }
 func (m *memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (m *memGrants) ExistsByIdentity(_ context.Context, identityID uuid.UUID) (bool, error) {
+	for _, g := range m.byID {
+		if g.DeviceID == identityID || g.GCSID == identityID {
+			return true, nil
+		}
+	}
+	return false, nil
+}

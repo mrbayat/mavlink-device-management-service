@@ -15,7 +15,10 @@ import (
 	"mavlink-device-management-service/internal/domain/identity"
 )
 
-const uniqueViolation = "23505"
+const (
+	uniqueViolation     = "23505"
+	foreignKeyViolation = "23503"
+)
 
 // IdentityRepository is the PostgreSQL IdentityRepository port.
 type IdentityRepository struct {
@@ -79,6 +82,21 @@ func (r *IdentityRepository) Get(ctx context.Context, id uuid.UUID) (identity.Id
 		return identity.Identity{}, domain.ErrIdentityNotFound
 	}
 	return got, err
+}
+
+// Delete permanently removes one identity row.
+func (r *IdentityRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	tag, err := r.pool.exec(ctx, sqlIdentityDelete, id)
+	if isForeignKeyViolation(err) {
+		return domain.ErrIdentityHasGrants
+	}
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrIdentityNotFound
+	}
+	return nil
 }
 
 // ListAll returns every identity ordered by id. It is used inside a policy snapshot transaction.
@@ -184,6 +202,14 @@ func utcPtr(t *time.Time) *time.Time {
 }
 
 func isUniqueViolation(err error) bool {
+	return isPgCode(err, uniqueViolation)
+}
+
+func isForeignKeyViolation(err error) bool {
+	return isPgCode(err, foreignKeyViolation)
+}
+
+func isPgCode(err error, code string) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation
+	return errors.As(err, &pgErr) && pgErr.Code == code
 }

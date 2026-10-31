@@ -9,6 +9,7 @@ import (
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/outbox"
 )
@@ -20,7 +21,7 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	events := &memOutbox{}
-	svc := appidentity.NewService(repo, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +45,7 @@ func TestSetFingerprint_WritesActorAndEvent(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	events := &memOutbox{}
-	svc := appidentity.NewService(repo, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
 	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestSetFingerprint_ConflictOnOtherIdentity(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	otherFP := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
-	svc := appidentity.NewService(repo, memTx{}, nil, config.OutboxConfig{})
+	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, nil, config.OutboxConfig{})
 	first, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +88,49 @@ func TestSetFingerprint_ConflictOnOtherIdentity(t *testing.T) {
 	}
 	if replaced.Fingerprint != otherFP {
 		t.Fatalf("replace=%q", replaced.Fingerprint)
+	}
+}
+
+func TestDelete_RemovesRow(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	events := &memOutbox{}
+	svc := appidentity.NewService(repo, &memGrants{}, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(context.Background(), actor, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(context.Background(), got.ID); err != domain.ErrIdentityNotFound {
+		t.Fatalf("got %v", err)
+	}
+	if events.last.EventType != outbox.IdentityDeleted {
+		t.Fatalf("event=%q", events.last.EventType)
+	}
+	if err := svc.Delete(context.Background(), actor, got.ID); err != domain.ErrIdentityNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDelete_RejectsWhenGrantsExist(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
+	grants := &memGrants{byIdentity: map[uuid.UUID]bool{}}
+	svc := appidentity.NewService(repo, grants, memTx{}, nil, config.OutboxConfig{})
+	got, err := svc.Create(context.Background(), actor, identity.RoleDevice, "device-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants.byIdentity[got.ID] = true
+	if err := svc.Delete(context.Background(), actor, got.ID); err != domain.ErrIdentityHasGrants {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := repo.Get(context.Background(), got.ID); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -115,6 +159,13 @@ func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity,
 	}
 	return got, nil
 }
+func (m *memIdentities) Delete(_ context.Context, id uuid.UUID) error {
+	if _, ok := m.byID[id]; !ok {
+		return domain.ErrIdentityNotFound
+	}
+	delete(m.byID, id)
+	return nil
+}
 func (m *memIdentities) uniqueFingerprint(id identity.Identity) error {
 	if id.Fingerprint == "" {
 		return nil
@@ -130,6 +181,23 @@ func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.I
 	return nil, nil
 }
 func (m *memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
+
+type memGrants struct {
+	byIdentity map[uuid.UUID]bool
+}
+
+func (m *memGrants) Create(context.Context, grant.Grant) error  { return nil }
+func (m *memGrants) Update(context.Context, grant.Grant) error  { return nil }
+func (m *memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
+	return grant.Grant{}, domain.ErrGrantNotFound
+}
+func (m *memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
+	return nil, nil
+}
+func (m *memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (m *memGrants) ExistsByIdentity(_ context.Context, identityID uuid.UUID) (bool, error) {
+	return m.byIdentity[identityID], nil
+}
 
 type memOutbox struct{ last outbox.Event }
 

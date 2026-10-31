@@ -27,6 +27,10 @@ SELECT ` + identityColumns + `
 FROM identities
 WHERE id = $1`
 
+	sqlIdentityDelete = `
+DELETE FROM identities
+WHERE id = $1`
+
 	sqlIdentityList = `
 SELECT ` + identityColumns + `
 FROM identities`
@@ -63,6 +67,13 @@ INNER JOIN identities c ON c.id = g.gcs_id`
 
 	sqlGrantGet = sqlGrantSelect + `
 WHERE g.id = $1`
+
+	sqlGrantExistsByIdentity = `
+SELECT EXISTS (
+	SELECT 1
+	FROM grants
+	WHERE device_id = $1 OR gcs_id = $1
+)`
 
 	sqlGrantList = sqlGrantSelect
 )

@@ -72,6 +72,15 @@ func (r *GrantRepository) Get(ctx context.Context, id uuid.UUID) (grant.Grant, e
 	return got, err
 }
 
+// ExistsByIdentity reports whether any grant references the identity as device or GCS.
+func (r *GrantRepository) ExistsByIdentity(ctx context.Context, identityID uuid.UUID) (bool, error) {
+	var ok bool
+	if err := r.pool.queryRow(ctx, sqlGrantExistsByIdentity, identityID).Scan(&ok); err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
 // ListAll returns every grant ordered by device then gcs.
 func (r *GrantRepository) ListAll(ctx context.Context) ([]grant.Grant, error) {
 	rows, err := r.pool.query(ctx, sqlGrantListAll)
