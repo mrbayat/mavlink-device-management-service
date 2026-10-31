@@ -199,6 +199,36 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 	}
 }
 
+func TestGet_ReturnsMetadataWithoutBinary(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "agent" || got.Description != "note" || got.Checksum == "" || got.OriginalFilename != "agent.bin" {
+		t.Fatalf("got=%+v", got)
+	}
+	if len(got.BinaryData) != 0 {
+		t.Fatalf("binary leaked: %d bytes", len(got.BinaryData))
+	}
+	if _, err := svc.Get(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff")); err != domain.ErrSoftwarePackageNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDownload_RequiresActive(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")

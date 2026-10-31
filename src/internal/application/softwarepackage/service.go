@@ -101,6 +101,14 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, in CreateInput) (
 	return got, nil
 }
 
+// Get returns one package without the binary payload.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (pkg.Package, error) {
+	if id == uuid.Nil {
+		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	return s.repo.Get(ctx, id)
+}
+
 // List returns one page ordered newest-first. page is 1-based.
 func (s *Service) List(ctx context.Context, in ListInput) ([]pkg.Package, error) {
 	filter, err := listFilter(in)

@@ -301,6 +301,72 @@ func TestSoftwarePackagesDeactivate_OK(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesGet_OK(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.GET("/api/management/v1/software-packages/:id", h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages/"+created.ID.String(), nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.SoftwarePackageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "agent" || got.Description != "note" || got.Checksum == "" || got.OriginalFilename != "agent.bin" {
+		t.Fatalf("response=%+v", got)
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"binary`)) {
+		t.Fatalf("must not include binary: %s", rec.Body.String())
+	}
+}
+
+func TestSoftwarePackagesGet_NotFound(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	missing := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.GET("/api/management/v1/software-packages/:id", h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages/"+missing.String(), nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestSoftwarePackagesDownload_OK(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)

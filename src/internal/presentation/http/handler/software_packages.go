@@ -173,6 +173,21 @@ func (h *SoftwarePackages) Delete(c *gin.Context) {
 	h.resp.Empty(c, http.StatusNoContent)
 }
 
+// Get handles GET /api/management/v1/software-packages/:id.
+func (h *SoftwarePackages) Get(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.Get(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromSoftwarePackage(got))
+}
+
 // List handles GET /api/management/v1/software-packages.
 func (h *SoftwarePackages) List(c *gin.Context) {
 	q, ok := h.parseListQuery(c)
