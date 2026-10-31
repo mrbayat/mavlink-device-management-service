@@ -290,6 +290,11 @@ const softwarePackageColumns = `id, name, description, software_type, os_type, v
 	checksum, binary_data, original_filename, content_type, file_size,
 	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
 
+// List omits binary_data and detail-only fields so pages stay small.
+const softwarePackageListColumns = `id, name, software_type, os_type, version, status,
+	content_type, file_size,
+	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+
 const (
 	sqlSoftwarePackageInsert = `
 INSERT INTO software_packages (
@@ -299,4 +304,8 @@ INSERT INTO software_packages (
 	$8, $9, $10, $11, $12,
 	$13, $14, $15, $16, $17, $18
 )`
+
+	sqlSoftwarePackageList = `
+SELECT ` + softwarePackageListColumns + `
+FROM software_packages`
 )

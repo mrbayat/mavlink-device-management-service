@@ -76,7 +76,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.CloseInfra()
 		return nil, r.fail("software packages", err)
 	}
-	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp)
+	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

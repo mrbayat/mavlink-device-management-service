@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -28,11 +30,12 @@ const (
 type SoftwarePackages struct {
 	app  *appsoftwarepackage.Service
 	resp response.Responder
+	list config.ListConfig
 }
 
 // NewSoftwarePackages wires the use case supplied by composition.
-func NewSoftwarePackages(app *appsoftwarepackage.Service, resp response.Responder) *SoftwarePackages {
-	return &SoftwarePackages{app: app, resp: resp}
+func NewSoftwarePackages(app *appsoftwarepackage.Service, resp response.Responder, list config.ListConfig) *SoftwarePackages {
+	return &SoftwarePackages{app: app, resp: resp, list: list}
 }
 
 // Create handles POST /api/management/v1/software-packages (multipart/form-data).
@@ -81,6 +84,51 @@ func (h *SoftwarePackages) Create(c *gin.Context) {
 	}
 	h.logOK(c, http.StatusCreated, got.ID.String())
 	h.resp.JSON(c, http.StatusCreated, dto.FromSoftwarePackage(got))
+}
+
+// List handles GET /api/management/v1/software-packages.
+func (h *SoftwarePackages) List(c *gin.Context) {
+	q, ok := h.parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.app.List(c.Request.Context(), q)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.SoftwarePackageListResponse{
+		Items: dto.FromSoftwarePackages(items),
+		Limit: q.Limit,
+		Page:  q.Page,
+	})
+}
+
+func (h *SoftwarePackages) parseListQuery(c *gin.Context) (appsoftwarepackage.ListInput, bool) {
+	in := appsoftwarepackage.ListInput{
+		Limit:        h.list.DefaultLimit,
+		Page:         h.list.DefaultPage,
+		SoftwareType: strings.TrimSpace(c.Query("software_type")),
+		OSType:       strings.TrimSpace(c.Query("os_type")),
+		Version:      strings.TrimSpace(c.Query("version")),
+		Status:       strings.TrimSpace(c.Query("status")),
+	}
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > h.list.MaxLimit {
+			return appsoftwarepackage.ListInput{}, false
+		}
+		in.Limit = n
+	}
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return appsoftwarepackage.ListInput{}, false
+		}
+		in.Page = n
+	}
+	return in, true
 }
 
 func readUpload(file multipart.File, maxBytes int64) ([]byte, error) {

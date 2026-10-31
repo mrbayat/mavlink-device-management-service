@@ -2,6 +2,10 @@ package postgres
 
 import (
 	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/softwarepackage"
@@ -43,4 +47,79 @@ func (r *SoftwarePackageRepository) Create(ctx context.Context, pkg softwarepack
 		return domain.ErrSoftwarePackageConflict
 	}
 	return err
+}
+
+// List returns a page ordered by created_at descending, then id descending.
+// Binary payloads are not loaded.
+func (r *SoftwarePackageRepository) List(ctx context.Context, filter softwarepackage.ListFilter) ([]softwarepackage.Package, error) {
+	q, args := softwarePackageListQuery(filter)
+	rows, err := r.pool.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (softwarepackage.Package, error) {
+		return scanSoftwarePackageList(row)
+	})
+}
+
+func softwarePackageListQuery(filter softwarepackage.ListFilter) (string, []any) {
+	var b strings.Builder
+	b.WriteString(sqlSoftwarePackageList)
+	args := make([]any, 0, 6)
+	n := 1
+	and := func(cond string, v any) {
+		if n == 1 {
+			b.WriteString(" WHERE ")
+		} else {
+			b.WriteString(" AND ")
+		}
+		fmt.Fprintf(&b, cond, n)
+		args = append(args, v)
+		n++
+	}
+	if filter.SoftwareType != "" {
+		and("software_type = $%d", string(filter.SoftwareType))
+	}
+	if filter.OSType != "" {
+		and("os_type = $%d", string(filter.OSType))
+	}
+	if filter.Version != "" {
+		and("version = $%d", filter.Version)
+	}
+	if filter.Status != "" {
+		and("status = $%d", string(filter.Status))
+	}
+	fmt.Fprintf(&b, " ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n, n+1)
+	args = append(args, filter.Limit, filter.Offset)
+	return b.String(), args
+}
+
+func scanSoftwarePackageList(row rowScanner) (softwarepackage.Package, error) {
+	var pkg softwarepackage.Package
+	var softwareType, osType, status string
+	if err := row.Scan(
+		&pkg.ID,
+		&pkg.Name,
+		&softwareType,
+		&osType,
+		&pkg.Version,
+		&status,
+		&pkg.ContentType,
+		&pkg.FileSize,
+		&pkg.CreatedAt,
+		&pkg.UpdatedAt,
+		&pkg.DeactivatedAt,
+		&pkg.CreatedBy,
+		&pkg.UpdatedBy,
+		&pkg.DeactivatedBy,
+	); err != nil {
+		return softwarepackage.Package{}, err
+	}
+	pkg.SoftwareType = softwarepackage.SoftwareType(softwareType)
+	pkg.OSType = softwarepackage.OSType(osType)
+	pkg.Status = softwarepackage.Status(status)
+	pkg.CreatedAt = pkg.CreatedAt.UTC()
+	pkg.UpdatedAt = pkg.UpdatedAt.UTC()
+	pkg.DeactivatedAt = utcPtr(pkg.DeactivatedAt)
+	return pkg, nil
 }

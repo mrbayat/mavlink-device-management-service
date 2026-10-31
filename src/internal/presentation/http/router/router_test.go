@@ -109,6 +109,13 @@ func TestSoftwarePackages_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesList_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/software-packages", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestListUsers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/users", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -131,7 +138,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Identities:       identities,
 		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
 		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
-		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New()),
+		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -206,4 +213,8 @@ type memPackages struct{}
 
 func (memPackages) Create(context.Context, pkg.Package) error {
 	return domain.ErrSoftwarePackageConflict
+}
+
+func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) {
+	return nil, nil
 }

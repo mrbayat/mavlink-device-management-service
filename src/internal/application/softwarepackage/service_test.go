@@ -121,6 +121,47 @@ func TestCreate_RejectsNilActor(t *testing.T) {
 	}
 }
 
+func TestList_FiltersAndPagination(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []appsoftwarepackage.CreateInput{
+		{Name: "a", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream"},
+		{Name: "b", SoftwareType: "AGENT", OSType: "WINDOWS", Version: "1.0.0", BinaryData: []byte("2"), OriginalFilename: "b.exe", ContentType: "application/octet-stream"},
+		{Name: "c", SoftwareType: "GCS_CONNECTOR", OSType: "LINUX", Version: "2.0.0", BinaryData: []byte("3"), OriginalFilename: "c.bin", ContentType: "application/octet-stream"},
+	} {
+		if _, err := svc.Create(context.Background(), actor, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
+		Limit: 10, Page: 1, SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", Status: "ACTIVE",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "a" {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestList_RejectsInvalidFilter(t *testing.T) {
+	t.Parallel()
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.List(context.Background(), appsoftwarepackage.ListInput{Limit: 10, Page: 1, SoftwareType: "OTHER"})
+	if err != domain.ErrInvalidSoftwareType {
+		t.Fatalf("got %v", err)
+	}
+}
+
 type memPackages struct {
 	byKey map[string]pkg.Package
 }
@@ -132,4 +173,24 @@ func (m *memPackages) Create(_ context.Context, p pkg.Package) error {
 	}
 	m.byKey[key] = p
 	return nil
+}
+
+func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
+	out := make([]pkg.Package, 0)
+	for _, p := range m.byKey {
+		if filter.SoftwareType != "" && p.SoftwareType != filter.SoftwareType {
+			continue
+		}
+		if filter.OSType != "" && p.OSType != filter.OSType {
+			continue
+		}
+		if filter.Version != "" && p.Version != filter.Version {
+			continue
+		}
+		if filter.Status != "" && p.Status != filter.Status {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }

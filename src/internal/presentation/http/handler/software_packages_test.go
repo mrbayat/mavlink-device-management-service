@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	"mavlink-device-management-service/internal/domain/user"
@@ -31,7 +32,7 @@ func TestSoftwarePackagesCreate_Created(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := handler.NewSoftwarePackages(svc, response.New())
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 
 	body := &bytes.Buffer{}
 	w := multipart.NewWriter(body)
@@ -92,7 +93,7 @@ func TestSoftwarePackagesCreate_Conflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := handler.NewSoftwarePackages(svc, response.New())
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 
 	createOnce := func() *httptest.ResponseRecorder {
 		body := &bytes.Buffer{}
@@ -129,6 +130,49 @@ func TestSoftwarePackagesCreate_Conflict(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesList_OK(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages?software_type=AGENT&os_type=LINUX&status=ACTIVE&version=1.0.0&limit=10&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.SoftwarePackageListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+		t.Fatalf("list=%+v", got)
+	}
+	raw := rec.Body.Bytes()
+	for _, field := range []string{`"binary`, `"checksum"`, `"original_filename"`, `"description"`} {
+		if bytes.Contains(raw, []byte(field)) {
+			t.Fatalf("list must not include %s: %s", field, rec.Body.String())
+		}
+	}
+}
+
 type memPackages struct {
 	byKey map[string]pkg.Package
 }
@@ -140,4 +184,24 @@ func (m *memPackages) Create(_ context.Context, p pkg.Package) error {
 	}
 	m.byKey[key] = p
 	return nil
+}
+
+func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
+	out := make([]pkg.Package, 0)
+	for _, p := range m.byKey {
+		if filter.SoftwareType != "" && p.SoftwareType != filter.SoftwareType {
+			continue
+		}
+		if filter.OSType != "" && p.OSType != filter.OSType {
+			continue
+		}
+		if filter.Version != "" && p.Version != filter.Version {
+			continue
+		}
+		if filter.Status != "" && p.Status != filter.Status {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }

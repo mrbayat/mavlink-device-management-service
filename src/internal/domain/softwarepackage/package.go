@@ -45,6 +45,16 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
+// ListFilter is the repository page and optional exact filters.
+type ListFilter struct {
+	SoftwareType SoftwareType
+	OSType       OSType
+	Version      string
+	Status       Status
+	Limit        int
+	Offset       int
+}
+
 // Package is one installable Agent or GCS Connector binary.
 type Package struct {
 	ID               uuid.UUID
