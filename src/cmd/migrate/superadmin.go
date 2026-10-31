@@ -27,6 +27,11 @@ var (
 	phcLogPattern = regexp.MustCompile(phcBody)
 )
 
+type migrationReplacements struct {
+	superadminHash *string
+	systemSettings *systemSettingsSeed
+}
+
 func migrationSource(source, command, arg, dsn string, cfg *config.Config) (string, func(), error) {
 	cleanup := func() {}
 	probe, err := migrate.New(source, dsn)
@@ -38,19 +43,34 @@ func migrationSource(source, command, arg, dsn string, cfg *config.Config) (stri
 	if err := errors.Join(sourceErr, dbErr); err != nil {
 		return "", cleanup, fmt.Errorf("close migration probe: %w", err)
 	}
-	if !shouldSeedSuperadmin(command, arg, version) {
+
+	needSuperadmin := shouldSeedSuperadmin(command, arg, version)
+	needSettings := shouldSeedSystemSettings(command, arg, version)
+	if !needSuperadmin && !needSettings {
 		return source, cleanup, nil
 	}
 
-	hash, err := hashSuperadminPassword(cfg)
-	if err != nil {
-		return "", cleanup, err
+	reps := migrationReplacements{}
+	if needSuperadmin {
+		hash, err := hashSuperadminPassword(cfg)
+		if err != nil {
+			return "", cleanup, err
+		}
+		reps.superadminHash = &hash
 	}
+	if needSettings {
+		seed, err := buildSystemSettingsSeed(cfg)
+		if err != nil {
+			return "", cleanup, err
+		}
+		reps.systemSettings = &seed
+	}
+
 	dir, err := migrationDir(source)
 	if err != nil {
 		return "", cleanup, err
 	}
-	rendered, err := renderMigrations(dir, hash)
+	rendered, err := renderMigrations(dir, reps)
 	if err != nil {
 		return "", cleanup, err
 	}
@@ -63,8 +83,8 @@ func migrationSource(source, command, arg, dsn string, cfg *config.Config) (stri
 	return renderedURL, cleanup, nil
 }
 
-func shouldSeedSuperadmin(command, arg string, version uint) bool {
-	if version >= superadminMigrationVersion {
+func shouldSeedMigration(command, arg string, version, seedVersion uint) bool {
+	if version >= seedVersion {
 		return false
 	}
 	switch command {
@@ -72,10 +92,14 @@ func shouldSeedSuperadmin(command, arg string, version uint) bool {
 		return true
 	case "goto":
 		target, ok := parseInt(arg)
-		return ok && target >= superadminMigrationVersion
+		return ok && target >= int(seedVersion)
 	default:
 		return false
 	}
+}
+
+func shouldSeedSuperadmin(command, arg string, version uint) bool {
+	return shouldSeedMigration(command, arg, version, superadminMigrationVersion)
 }
 
 func hashSuperadminPassword(cfg *config.Config) (string, error) {
@@ -125,8 +149,8 @@ func fileURL(dir string) (string, error) {
 	return u.String(), nil
 }
 
-func renderMigrations(srcDir, hash string) (dir string, err error) {
-	if !phcPattern.MatchString(hash) {
+func renderMigrations(srcDir string, reps migrationReplacements) (dir string, err error) {
+	if reps.superadminHash != nil && !phcPattern.MatchString(*reps.superadminHash) {
 		return "", errors.New("superadmin password hash is not an argon2id PHC string")
 	}
 	dir, err = os.MkdirTemp("", "management-migrations-")
@@ -143,7 +167,10 @@ func renderMigrations(srcDir, hash string) (dir string, err error) {
 	if err != nil {
 		return "", err
 	}
-	replaced := false
+	foundSuperadmin := false
+	foundSettingsCA := false
+	foundSettingsKeyID := false
+	foundRouter := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".sql") {
@@ -154,24 +181,61 @@ func renderMigrations(srcDir, hash string) (dir string, err error) {
 			return "", err
 		}
 		text := string(body)
-		if strings.Contains(text, superadminPasswordHashPlaceholder) {
-			if replaced {
-				return "", errors.New("superadmin password placeholder appears in more than one migration")
+		if reps.superadminHash != nil {
+			text, foundSuperadmin, err = replaceUniquePlaceholder(
+				text, superadminPasswordHashPlaceholder, *reps.superadminHash, "superadmin password", foundSuperadmin,
+			)
+			if err != nil {
+				return "", err
 			}
-			text = strings.ReplaceAll(text, superadminPasswordHashPlaceholder, hash)
-			replaced = true
-			if strings.Contains(text, superadminPasswordHashPlaceholder) {
-				return "", errors.New("superadmin password placeholder was not fully replaced")
+		}
+		if reps.systemSettings != nil {
+			s := reps.systemSettings
+			text, foundSettingsCA, err = replaceUniquePlaceholder(
+				text, systemSettingsCAEncB64Placeholder, s.caEncB64, "system settings ca blob", foundSettingsCA,
+			)
+			if err != nil {
+				return "", err
+			}
+			text, foundSettingsKeyID, err = replaceUniquePlaceholder(
+				text, systemSettingsCAEncKeyIDPlaceholder, sqlStringLiteral(s.caEncKeyID), "system settings key id", foundSettingsKeyID,
+			)
+			if err != nil {
+				return "", err
+			}
+			text, foundRouter, err = replaceUniquePlaceholder(
+				text, routerAddressPlaceholder, sqlStringLiteral(s.routerAddress), "router address", foundRouter,
+			)
+			if err != nil {
+				return "", err
 			}
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			return "", err
 		}
 	}
-	if !replaced {
+	if reps.superadminHash != nil && !foundSuperadmin {
 		return "", errors.New("superadmin password placeholder is missing from migrations")
 	}
+	if reps.systemSettings != nil && (!foundSettingsCA || !foundSettingsKeyID || !foundRouter) {
+		return "", errors.New("system settings placeholders are missing from migrations")
+	}
 	return dir, nil
+}
+
+// replaceUniquePlaceholder substitutes placeholder with value in at most one migration file.
+func replaceUniquePlaceholder(text, placeholder, value, label string, alreadyFound bool) (string, bool, error) {
+	if !strings.Contains(text, placeholder) {
+		return text, alreadyFound, nil
+	}
+	if alreadyFound {
+		return "", false, fmt.Errorf("%s placeholder appears in more than one migration", label)
+	}
+	text = strings.ReplaceAll(text, placeholder, value)
+	if strings.Contains(text, placeholder) {
+		return "", false, fmt.Errorf("%s placeholder was not fully replaced", label)
+	}
+	return text, true, nil
 }
 
 func redactSecret(text string) string {

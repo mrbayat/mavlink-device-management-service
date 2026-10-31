@@ -291,6 +291,7 @@ func (r *Root) fail(kind string, err error) error {
 		r.Cfg.Secrets.JWTSigningKeyPEM,
 		r.Cfg.Secrets.JWTSuccessorKey,
 		r.Cfg.Secrets.SuperadminPassword,
+		r.Cfg.Secrets.SystemSettingsEncKey,
 	} {
 		if secret != "" {
 			s = strings.ReplaceAll(s, secret, "***")

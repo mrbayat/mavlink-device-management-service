@@ -166,21 +166,24 @@ type OutboxConfig struct {
 
 // Secrets are read from the environment and never written to YAML.
 type Secrets struct {
-	PostgresHost       string
-	PostgresPort       string
-	PostgresUser       string
-	PostgresPassword   string
-	RedisHost          string
-	RedisPort          string
-	RedisDB            string
-	RedisPassword      string
-	KafkaBrokers       string
-	KafkaUsername      string
-	KafkaPassword      string
-	JWTSigningKeyPEM   string
-	JWTKeyID           string
-	JWTSuccessorKey    string
-	SuperadminPassword string
+	PostgresHost           string
+	PostgresPort           string
+	PostgresUser           string
+	PostgresPassword       string
+	RedisHost              string
+	RedisPort              string
+	RedisDB                string
+	RedisPassword          string
+	KafkaBrokers           string
+	KafkaUsername          string
+	KafkaPassword          string
+	JWTSigningKeyPEM       string
+	JWTKeyID               string
+	JWTSuccessorKey        string
+	SuperadminPassword     string
+	SystemSettingsEncKey   string
+	SystemSettingsEncKeyID string
+	RouterAddress          string
 }
 
 func loadSecrets() Secrets {
@@ -189,21 +192,24 @@ func loadSecrets() Secrets {
 		db = "0"
 	}
 	return Secrets{
-		PostgresHost:       strings.TrimSpace(os.Getenv("POSTGRES_HOST")),
-		PostgresPort:       strings.TrimSpace(os.Getenv("POSTGRES_PORT")),
-		PostgresUser:       strings.TrimSpace(os.Getenv("POSTGRES_USER")),
-		PostgresPassword:   os.Getenv("POSTGRES_PASSWORD"),
-		RedisHost:          strings.TrimSpace(os.Getenv("REDIS_HOST")),
-		RedisPort:          strings.TrimSpace(os.Getenv("REDIS_PORT")),
-		RedisDB:            db,
-		RedisPassword:      os.Getenv("REDIS_PASSWORD"),
-		KafkaBrokers:       strings.TrimSpace(os.Getenv("KAFKA_BROKERS")),
-		KafkaUsername:      strings.TrimSpace(os.Getenv("KAFKA_USERNAME")),
-		KafkaPassword:      os.Getenv("KAFKA_PASSWORD"),
-		JWTSigningKeyPEM:   os.Getenv("JWT_SIGNING_KEY_PEM"),
-		JWTKeyID:           strings.TrimSpace(os.Getenv("JWT_KEY_ID")),
-		JWTSuccessorKey:    strings.TrimSpace(os.Getenv("JWT_SUCCESSOR_KEY")),
-		SuperadminPassword: os.Getenv("SUPERADMIN_PASSWORD"),
+		PostgresHost:           strings.TrimSpace(os.Getenv("POSTGRES_HOST")),
+		PostgresPort:           strings.TrimSpace(os.Getenv("POSTGRES_PORT")),
+		PostgresUser:           strings.TrimSpace(os.Getenv("POSTGRES_USER")),
+		PostgresPassword:       os.Getenv("POSTGRES_PASSWORD"),
+		RedisHost:              strings.TrimSpace(os.Getenv("REDIS_HOST")),
+		RedisPort:              strings.TrimSpace(os.Getenv("REDIS_PORT")),
+		RedisDB:                db,
+		RedisPassword:          os.Getenv("REDIS_PASSWORD"),
+		KafkaBrokers:           strings.TrimSpace(os.Getenv("KAFKA_BROKERS")),
+		KafkaUsername:          strings.TrimSpace(os.Getenv("KAFKA_USERNAME")),
+		KafkaPassword:          os.Getenv("KAFKA_PASSWORD"),
+		JWTSigningKeyPEM:       os.Getenv("JWT_SIGNING_KEY_PEM"),
+		JWTKeyID:               strings.TrimSpace(os.Getenv("JWT_KEY_ID")),
+		JWTSuccessorKey:        strings.TrimSpace(os.Getenv("JWT_SUCCESSOR_KEY")),
+		SuperadminPassword:     os.Getenv("SUPERADMIN_PASSWORD"),
+		SystemSettingsEncKey:   strings.TrimSpace(os.Getenv("SYSTEM_SETTINGS_ENC_KEY")),
+		SystemSettingsEncKeyID: strings.TrimSpace(os.Getenv("SYSTEM_SETTINGS_ENC_KEY_ID")),
+		RouterAddress:          strings.TrimSpace(os.Getenv("ROUTER_ADDRESS")),
 	}
 }
 
@@ -373,6 +379,9 @@ func (c *Config) Validate(env string) error {
 	v.requireString("JWT_SIGNING_KEY_PEM", c.Secrets.JWTSigningKeyPEM)
 	v.requireString("JWT_KEY_ID", c.Secrets.JWTKeyID)
 	v.requireString("JWT_SUCCESSOR_KEY", c.Secrets.JWTSuccessorKey)
+	v.requireString("SYSTEM_SETTINGS_ENC_KEY", c.Secrets.SystemSettingsEncKey)
+	v.requireString("SYSTEM_SETTINGS_ENC_KEY_ID", c.Secrets.SystemSettingsEncKeyID)
+	v.requireString("ROUTER_ADDRESS", c.Secrets.RouterAddress)
 
 	v.requireString("POSTGRES_HOST", c.Secrets.PostgresHost)
 	v.requireSecretPort("POSTGRES_PORT", c.Secrets.PostgresPort)
