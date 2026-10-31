@@ -26,6 +26,11 @@ var (
 	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")
 	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
 
+	ErrInvalidIdentityCertificate         = errors.New("identity certificate is invalid")
+	ErrInvalidIdentityCertificateIdentity = errors.New("identity certificate identity is invalid")
+	ErrIdentityCertificateNotFound        = errors.New("identity certificate not found")
+	ErrIdentityCertificateConflict        = errors.New("identity certificate already exists")
+
 	ErrInvalidSystemSettingsCA            = errors.New("system settings ca is invalid")
 	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
 	ErrInvalidSystemSettingsRouterAddress = errors.New("system settings router address is invalid")
@@ -74,6 +79,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidCertID),
 		errors.Is(err, ErrInvalidCertDNS),
 		errors.Is(err, ErrInvalidCertMaterial),
+		errors.Is(err, ErrInvalidIdentityCertificate),
+		errors.Is(err, ErrInvalidIdentityCertificateIdentity),
 		errors.Is(err, ErrInvalidSystemSettingsCA),
 		errors.Is(err, ErrInvalidSystemSettingsServer),
 		errors.Is(err, ErrInvalidSystemSettingsRouterAddress),
