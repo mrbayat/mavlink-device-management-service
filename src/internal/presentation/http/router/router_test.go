@@ -124,6 +124,22 @@ func TestSoftwarePackagesDelete_NoCookie(t *testing.T) {
 	}
 }
 
+func TestSoftwarePackagesDeactivate_NoCookie(t *testing.T) {
+	id := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/software-packages/"+id.String()+"/deactivate", strings.NewReader(`{}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestSoftwarePackagesActivate_NoCookie(t *testing.T) {
+	id := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/software-packages/"+id.String()+"/activate", strings.NewReader(`{}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestListUsers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/users", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -221,6 +237,14 @@ type memPackages struct{}
 
 func (memPackages) Create(context.Context, pkg.Package) error {
 	return domain.ErrSoftwarePackageConflict
+}
+
+func (memPackages) Get(context.Context, uuid.UUID) (pkg.Package, error) {
+	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+}
+
+func (memPackages) Update(context.Context, pkg.Package) error {
+	return domain.ErrSoftwarePackageNotFound
 }
 
 func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) {

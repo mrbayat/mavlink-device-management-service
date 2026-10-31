@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -48,6 +49,34 @@ func (r *SoftwarePackageRepository) Create(ctx context.Context, pkg softwarepack
 		return domain.ErrSoftwarePackageConflict
 	}
 	return err
+}
+
+// Get returns one package without the binary payload, or ErrSoftwarePackageNotFound.
+func (r *SoftwarePackageRepository) Get(ctx context.Context, id uuid.UUID) (softwarepackage.Package, error) {
+	got, err := scanSoftwarePackageGet(r.pool.queryRow(ctx, sqlSoftwarePackageGet, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return softwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	return got, err
+}
+
+// Update stores activate or deactivate fields. It does not insert a new row.
+func (r *SoftwarePackageRepository) Update(ctx context.Context, pkg softwarepackage.Package) error {
+	tag, err := r.pool.exec(ctx, sqlSoftwarePackageUpdate,
+		pkg.ID,
+		string(pkg.Status),
+		pkg.UpdatedAt,
+		pkg.DeactivatedAt,
+		pkg.UpdatedBy,
+		pkg.DeactivatedBy,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrSoftwarePackageNotFound
+	}
+	return nil
 }
 
 // Delete permanently removes one package row.
@@ -107,6 +136,33 @@ func softwarePackageListQuery(filter softwarepackage.ListFilter) (string, []any)
 	return b.String(), args
 }
 
+func scanSoftwarePackageGet(row rowScanner) (softwarepackage.Package, error) {
+	var pkg softwarepackage.Package
+	var softwareType, osType, status string
+	if err := row.Scan(
+		&pkg.ID,
+		&pkg.Name,
+		&pkg.Description,
+		&softwareType,
+		&osType,
+		&pkg.Version,
+		&status,
+		&pkg.Checksum,
+		&pkg.OriginalFilename,
+		&pkg.ContentType,
+		&pkg.FileSize,
+		&pkg.CreatedAt,
+		&pkg.UpdatedAt,
+		&pkg.DeactivatedAt,
+		&pkg.CreatedBy,
+		&pkg.UpdatedBy,
+		&pkg.DeactivatedBy,
+	); err != nil {
+		return softwarepackage.Package{}, err
+	}
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+}
+
 func scanSoftwarePackageList(row rowScanner) (softwarepackage.Package, error) {
 	var pkg softwarepackage.Package
 	var softwareType, osType, status string
@@ -128,11 +184,15 @@ func scanSoftwarePackageList(row rowScanner) (softwarepackage.Package, error) {
 	); err != nil {
 		return softwarepackage.Package{}, err
 	}
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+}
+
+func finishSoftwarePackageScan(pkg *softwarepackage.Package, softwareType, osType, status string) softwarepackage.Package {
 	pkg.SoftwareType = softwarepackage.SoftwareType(softwareType)
 	pkg.OSType = softwarepackage.OSType(osType)
 	pkg.Status = softwarepackage.Status(status)
 	pkg.CreatedAt = pkg.CreatedAt.UTC()
 	pkg.UpdatedAt = pkg.UpdatedAt.UTC()
 	pkg.DeactivatedAt = utcPtr(pkg.DeactivatedAt)
-	return pkg, nil
+	return *pkg
 }

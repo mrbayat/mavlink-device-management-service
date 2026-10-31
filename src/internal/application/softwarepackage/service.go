@@ -110,6 +110,42 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]pkg.Package, error)
 	return s.repo.List(ctx, filter)
 }
 
+// Deactivate marks an existing package inactive and stores the result.
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (pkg.Package, error) {
+	return s.applyStatus(ctx, actor, id, "software package deactivated", (*pkg.Package).Deactivate)
+}
+
+// Activate marks an existing package active and stores the result.
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (pkg.Package, error) {
+	return s.applyStatus(ctx, actor, id, "software package activated", (*pkg.Package).Activate)
+}
+
+func (s *Service) applyStatus(
+	ctx context.Context,
+	actor, id uuid.UUID,
+	logMsg string,
+	fn func(*pkg.Package, uuid.UUID) error,
+) (pkg.Package, error) {
+	if actor == uuid.Nil {
+		return pkg.Package{}, domain.ErrInvalidCreatedBy
+	}
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return pkg.Package{}, err
+	}
+	if err := fn(&got, actor); err != nil {
+		return pkg.Package{}, err
+	}
+	if err := s.repo.Update(ctx, got); err != nil {
+		return pkg.Package{}, err
+	}
+	slog.Info(logMsg,
+		"package_id", got.ID.String(),
+		"actor_id", actor.String(),
+	)
+	return got, nil
+}
+
 // Delete permanently removes a package from the database.
 func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
 	if actor == uuid.Nil {

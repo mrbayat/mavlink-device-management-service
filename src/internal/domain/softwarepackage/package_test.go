@@ -65,6 +65,41 @@ func TestNew_ActivePackage(t *testing.T) {
 	}
 }
 
+func TestDeactivate_MarksInactive(t *testing.T) {
+	t.Parallel()
+	binary := []byte("x")
+	digest := sha256.Sum256(binary)
+	got, err := softwarepackage.New(
+		"pkg", "", softwarepackage.SoftwareTypeAgent, softwarepackage.OSTypeLinux, "1.0.0",
+		hex.EncodeToString(digest[:]), binary, "pkg.bin", "application/octet-stream", 1, testActor,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := uuid.MustParse("01900000-0000-7000-8000-0000000000bb")
+	if err := got.Deactivate(later); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != softwarepackage.StatusInactive || got.DeactivatedAt == nil || got.DeactivatedBy == nil {
+		t.Fatalf("deactivate: %+v", got)
+	}
+	if *got.DeactivatedBy != later || got.UpdatedBy != later {
+		t.Fatalf("actors: %+v", got)
+	}
+	if err := got.Deactivate(later); err != domain.ErrAlreadyInactive {
+		t.Fatalf("got %v", err)
+	}
+	if err := got.Activate(later); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != softwarepackage.StatusActive || got.DeactivatedAt != nil || got.DeactivatedBy != nil {
+		t.Fatalf("activate: %+v", got)
+	}
+	if err := got.Activate(later); err != domain.ErrAlreadyActive {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestNew_RejectsNilActor(t *testing.T) {
 	t.Parallel()
 	binary := []byte("x")

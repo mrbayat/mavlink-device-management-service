@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -10,10 +11,12 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/dto"
 	"mavlink-device-management-service/internal/presentation/http/errmap"
@@ -84,6 +87,38 @@ func (h *SoftwarePackages) Create(c *gin.Context) {
 	}
 	h.logOK(c, http.StatusCreated, got.ID.String())
 	h.resp.JSON(c, http.StatusCreated, dto.FromSoftwarePackage(got))
+}
+
+// Deactivate handles POST /api/management/v1/software-packages/:id/deactivate.
+func (h *SoftwarePackages) Deactivate(c *gin.Context) {
+	h.mutateStatus(c, h.app.Deactivate)
+}
+
+// Activate handles POST /api/management/v1/software-packages/:id/activate.
+func (h *SoftwarePackages) Activate(c *gin.Context) {
+	h.mutateStatus(c, h.app.Activate)
+}
+
+func (h *SoftwarePackages) mutateStatus(
+	c *gin.Context,
+	fn func(context.Context, uuid.UUID, uuid.UUID) (pkg.Package, error),
+) {
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := fn(c.Request.Context(), actor, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.logOK(c, http.StatusOK, got.ID.String())
+	h.resp.JSON(c, http.StatusOK, dto.FromSoftwarePackage(got))
 }
 
 // Delete handles DELETE /api/management/v1/software-packages/:id.

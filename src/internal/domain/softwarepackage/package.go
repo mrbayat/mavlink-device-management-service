@@ -152,6 +152,40 @@ func New(
 	}, nil
 }
 
+// Deactivate marks an active package inactive.
+func (p *Package) Deactivate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	if p.Status == StatusInactive {
+		return domain.ErrAlreadyInactive
+	}
+	now := time.Now().UTC()
+	p.Status = StatusInactive
+	p.DeactivatedAt = &now
+	p.DeactivatedBy = &actor
+	p.UpdatedBy = actor
+	p.UpdatedAt = now
+	return nil
+}
+
+// Activate marks an inactive package active and clears deactivation fields.
+func (p *Package) Activate(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	if p.Status == StatusActive {
+		return domain.ErrAlreadyActive
+	}
+	now := time.Now().UTC()
+	p.Status = StatusActive
+	p.DeactivatedAt = nil
+	p.DeactivatedBy = nil
+	p.UpdatedBy = actor
+	p.UpdatedAt = now
+	return nil
+}
+
 func requireActor(actor uuid.UUID) error {
 	if actor == uuid.Nil {
 		return domain.ErrInvalidCreatedBy

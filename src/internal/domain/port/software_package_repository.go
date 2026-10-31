@@ -11,6 +11,8 @@ import (
 // SoftwarePackageRepository stores installable Agent and GCS Connector packages.
 type SoftwarePackageRepository interface {
 	Create(ctx context.Context, pkg softwarepackage.Package) error
+	Get(ctx context.Context, id uuid.UUID) (softwarepackage.Package, error)
+	Update(ctx context.Context, pkg softwarepackage.Package) error
 	List(ctx context.Context, filter softwarepackage.ListFilter) ([]softwarepackage.Package, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }

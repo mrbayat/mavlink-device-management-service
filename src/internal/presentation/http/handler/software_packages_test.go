@@ -175,18 +175,51 @@ func TestSoftwarePackagesList_OK(t *testing.T) {
 
 type memPackages struct {
 	byKey map[string]pkg.Package
+	byID  map[uuid.UUID]pkg.Package
+}
+
+func (m *memPackages) ensure() {
+	if m.byKey == nil {
+		m.byKey = map[string]pkg.Package{}
+	}
+	if m.byID == nil {
+		m.byID = map[uuid.UUID]pkg.Package{}
+	}
 }
 
 func (m *memPackages) Create(_ context.Context, p pkg.Package) error {
+	m.ensure()
 	key := string(p.SoftwareType) + "|" + string(p.OSType) + "|" + p.Version
 	if _, ok := m.byKey[key]; ok {
 		return domain.ErrSoftwarePackageConflict
 	}
 	m.byKey[key] = p
+	m.byID[p.ID] = p
+	return nil
+}
+
+func (m *memPackages) Get(_ context.Context, id uuid.UUID) (pkg.Package, error) {
+	m.ensure()
+	p, ok := m.byID[id]
+	if !ok {
+		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	return p, nil
+}
+
+func (m *memPackages) Update(_ context.Context, p pkg.Package) error {
+	m.ensure()
+	if _, ok := m.byID[p.ID]; !ok {
+		return domain.ErrSoftwarePackageNotFound
+	}
+	key := string(p.SoftwareType) + "|" + string(p.OSType) + "|" + p.Version
+	m.byKey[key] = p
+	m.byID[p.ID] = p
 	return nil
 }
 
 func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
+	m.ensure()
 	out := make([]pkg.Package, 0)
 	for _, p := range m.byKey {
 		if filter.SoftwareType != "" && p.SoftwareType != filter.SoftwareType {
@@ -207,13 +240,94 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 }
 
 func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {
-	for key, p := range m.byKey {
-		if p.ID == id {
-			delete(m.byKey, key)
-			return nil
-		}
+	m.ensure()
+	p, ok := m.byID[id]
+	if !ok {
+		return domain.ErrSoftwarePackageNotFound
 	}
-	return domain.ErrSoftwarePackageNotFound
+	key := string(p.SoftwareType) + "|" + string(p.OSType) + "|" + p.Version
+	delete(m.byKey, key)
+	delete(m.byID, id)
+	return nil
+}
+
+func TestSoftwarePackagesDeactivate_OK(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.POST("/api/management/v1/software-packages/:id/deactivate", h.Deactivate)
+	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/software-packages/"+created.ID.String()+"/deactivate", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.SoftwarePackageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "INACTIVE" || got.DeactivatedAt == nil || got.DeactivatedBy == nil {
+		t.Fatalf("response=%+v", got)
+	}
+}
+
+func TestSoftwarePackagesActivate_OK(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	repo := &memPackages{byKey: map[string]pkg.Package{}}
+	svc, err := appsoftwarepackage.NewService(repo, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Deactivate(context.Background(), actor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	r := gin.New()
+	r.POST("/api/management/v1/software-packages/:id/activate", h.Activate)
+	req := httptest.NewRequest(http.MethodPost, "/api/management/v1/software-packages/"+created.ID.String()+"/activate", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
+		UserID: actor,
+		Role:   user.RoleAdmin,
+	}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.SoftwarePackageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "ACTIVE" || got.DeactivatedAt != nil || got.DeactivatedBy != nil {
+		t.Fatalf("response=%+v", got)
+	}
 }
 
 func TestSoftwarePackagesDelete_NoContent(t *testing.T) {
