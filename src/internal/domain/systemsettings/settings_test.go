@@ -12,12 +12,13 @@ import (
 func TestNew_RoundTripSeal(t *testing.T) {
 	t.Parallel()
 	ca := validCA()
-	got, err := systemsettings.New(ca, "router.example:5760")
+	server := validServer("router.example")
+	got, err := systemsettings.New(ca, server, "router.example")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.RouterAddress != "router.example:5760" {
-		t.Fatalf("router=%q", got.RouterAddress)
+	if got.RouterAddress != "router.example" || got.Server.DNS != "router.example" {
+		t.Fatalf("got=%+v", got)
 	}
 	raw, err := got.CA.SealJSON()
 	if err != nil {
@@ -40,11 +41,33 @@ func TestNew_RoundTripSeal(t *testing.T) {
 	if !restored.NotBefore.Equal(want.NotBefore) || !restored.NotAfter.Equal(want.NotAfter) {
 		t.Fatalf("times restored=%v/%v want=%v/%v", restored.NotBefore, restored.NotAfter, want.NotBefore, want.NotAfter)
 	}
+
+	serverRaw, err := got.Server.SealJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(serverRaw), `"dns":"router.example"`) {
+		t.Fatalf("server seal=%s", serverRaw)
+	}
+	restoredServer, err := systemsettings.ServerConfigFromSealJSON(serverRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restoredServer.DNS != "router.example" || restoredServer.Fingerprint != got.Server.Fingerprint {
+		t.Fatalf("restoredServer=%+v", restoredServer)
+	}
 }
 
 func TestNew_RejectsEmptyRouter(t *testing.T) {
 	t.Parallel()
-	if _, err := systemsettings.New(validCA(), "  "); err != domain.ErrInvalidSystemSettingsRouterAddress {
+	if _, err := systemsettings.New(validCA(), validServer("x"), "  "); err != domain.ErrInvalidSystemSettingsRouterAddress {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNew_RejectsDNSMismatch(t *testing.T) {
+	t.Parallel()
+	if _, err := systemsettings.New(validCA(), validServer("a.example"), "b.example"); err != domain.ErrInvalidSystemSettingsServer {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -66,5 +89,17 @@ func validCA() systemsettings.CAConfig {
 		Fingerprint: strings.Repeat("ab", 32),
 		NotBefore:   now.Add(-time.Minute),
 		NotAfter:    now.AddDate(1, 0, 0),
+	}
+}
+
+func validServer(dns string) systemsettings.ServerConfig {
+	now := time.Now().UTC()
+	return systemsettings.ServerConfig{
+		Certificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+		PrivateKey:  "-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----\n",
+		Fingerprint: strings.Repeat("cd", 32),
+		NotBefore:   now.Add(-time.Minute),
+		NotAfter:    now.AddDate(1, 0, 0),
+		DNS:         dns,
 	}
 }

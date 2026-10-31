@@ -11,14 +11,17 @@ import (
 
 const settingsKeyBytes = 32
 
-// SettingsCAAD binds the sealed CA blob to the system_settings row purpose.
-var SettingsCAAD = []byte("system_settings.ca_config")
+// AEAD additional data binds each sealed blob to its system_settings column.
+var (
+	SettingsCAAD      = []byte("system_settings.ca_config")
+	SettingsServerAAD = []byte("system_settings.server_config")
+)
 
-// ErrSettingsUnavailable means the sealed CA blob cannot be opened.
+// ErrSettingsUnavailable means a sealed settings blob cannot be opened.
 // The cause is not wrapped: a GCM failure must not become an oracle.
 var ErrSettingsUnavailable = errors.New("system settings ciphertext unavailable")
 
-// SettingsCipher seals system settings CA material with AES-256-GCM.
+// SettingsCipher seals system settings material with AES-256-GCM.
 // The stored form is nonce || ciphertext.
 type SettingsCipher struct {
 	aead  cipher.AEAD

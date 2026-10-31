@@ -27,6 +27,7 @@ var (
 	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
 
 	ErrInvalidSystemSettingsCA            = errors.New("system settings ca is invalid")
+	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
 	ErrInvalidSystemSettingsRouterAddress = errors.New("system settings router address is invalid")
 	ErrSystemSettingsNotFound             = errors.New("system settings not found")
 
@@ -73,6 +74,7 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidCertDNS),
 		errors.Is(err, ErrInvalidCertMaterial),
 		errors.Is(err, ErrInvalidSystemSettingsCA),
+		errors.Is(err, ErrInvalidSystemSettingsServer),
 		errors.Is(err, ErrInvalidSystemSettingsRouterAddress),
 		errors.Is(err, ErrInvalidUsername),
 		errors.Is(err, ErrInvalidFullname),

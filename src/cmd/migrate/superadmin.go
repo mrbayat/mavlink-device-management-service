@@ -149,6 +149,12 @@ func fileURL(dir string) (string, error) {
 	return u.String(), nil
 }
 
+type seedPlaceholder struct {
+	token string
+	value string
+	label string
+}
+
 func renderMigrations(srcDir string, reps migrationReplacements) (dir string, err error) {
 	if reps.superadminHash != nil && !phcPattern.MatchString(*reps.superadminHash) {
 		return "", errors.New("superadmin password hash is not an argon2id PHC string")
@@ -167,10 +173,20 @@ func renderMigrations(srcDir string, reps migrationReplacements) (dir string, er
 	if err != nil {
 		return "", err
 	}
-	foundSuperadmin := false
-	foundSettingsCA := false
-	foundSettingsKeyID := false
-	foundRouter := false
+
+	var placeholders []seedPlaceholder
+	if reps.superadminHash != nil {
+		placeholders = append(placeholders, seedPlaceholder{
+			token: superadminPasswordHashPlaceholder,
+			value: *reps.superadminHash,
+			label: "superadmin password",
+		})
+	}
+	if reps.systemSettings != nil {
+		placeholders = append(placeholders, systemSettingsPlaceholders(*reps.systemSettings)...)
+	}
+
+	found := make(map[string]bool, len(placeholders))
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".sql") {
@@ -180,47 +196,34 @@ func renderMigrations(srcDir string, reps migrationReplacements) (dir string, er
 		if err != nil {
 			return "", err
 		}
-		text := string(body)
-		if reps.superadminHash != nil {
-			text, foundSuperadmin, err = replaceUniquePlaceholder(
-				text, superadminPasswordHashPlaceholder, *reps.superadminHash, "superadmin password", foundSuperadmin,
-			)
-			if err != nil {
-				return "", err
-			}
-		}
-		if reps.systemSettings != nil {
-			s := reps.systemSettings
-			text, foundSettingsCA, err = replaceUniquePlaceholder(
-				text, systemSettingsCAEncB64Placeholder, s.caEncB64, "system settings ca blob", foundSettingsCA,
-			)
-			if err != nil {
-				return "", err
-			}
-			text, foundSettingsKeyID, err = replaceUniquePlaceholder(
-				text, systemSettingsCAEncKeyIDPlaceholder, sqlStringLiteral(s.caEncKeyID), "system settings key id", foundSettingsKeyID,
-			)
-			if err != nil {
-				return "", err
-			}
-			text, foundRouter, err = replaceUniquePlaceholder(
-				text, routerAddressPlaceholder, sqlStringLiteral(s.routerAddress), "router address", foundRouter,
-			)
-			if err != nil {
-				return "", err
-			}
+		text, err := applySeedPlaceholders(string(body), placeholders, found)
+		if err != nil {
+			return "", err
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			return "", err
 		}
 	}
-	if reps.superadminHash != nil && !foundSuperadmin {
-		return "", errors.New("superadmin password placeholder is missing from migrations")
-	}
-	if reps.systemSettings != nil && (!foundSettingsCA || !foundSettingsKeyID || !foundRouter) {
-		return "", errors.New("system settings placeholders are missing from migrations")
+	for _, p := range placeholders {
+		if !found[p.token] {
+			if p.token == superadminPasswordHashPlaceholder {
+				return "", errors.New("superadmin password placeholder is missing from migrations")
+			}
+			return "", errors.New("system settings placeholders are missing from migrations")
+		}
 	}
 	return dir, nil
+}
+
+func applySeedPlaceholders(text string, placeholders []seedPlaceholder, found map[string]bool) (string, error) {
+	var err error
+	for _, p := range placeholders {
+		text, found[p.token], err = replaceUniquePlaceholder(text, p.token, p.value, p.label, found[p.token])
+		if err != nil {
+			return "", err
+		}
+	}
+	return text, nil
 }
 
 // replaceUniquePlaceholder substitutes placeholder with value in at most one migration file.

@@ -15,13 +15,15 @@ import (
 const (
 	systemSettingsMigrationVersion = 12
 
-	systemSettingsCAEncB64Placeholder   = "{{SYSTEM_SETTINGS_CA_CONFIG_ENC_B64}}"
-	systemSettingsCAEncKeyIDPlaceholder = "{{SYSTEM_SETTINGS_CA_ENC_KEY_ID}}"
-	routerAddressPlaceholder            = "{{ROUTER_ADDRESS}}"
+	systemSettingsCAEncB64Placeholder     = "{{SYSTEM_SETTINGS_CA_CONFIG_ENC_B64}}"
+	systemSettingsServerEncB64Placeholder = "{{SYSTEM_SETTINGS_SERVER_CONFIG_ENC_B64}}"
+	systemSettingsCAEncKeyIDPlaceholder   = "{{SYSTEM_SETTINGS_CA_ENC_KEY_ID}}"
+	routerAddressPlaceholder              = "{{ROUTER_ADDRESS}}"
 )
 
 type systemSettingsSeed struct {
 	caEncB64      string
+	serverEncB64  string
 	caEncKeyID    string
 	routerAddress string
 }
@@ -45,39 +47,91 @@ func buildSystemSettingsSeed(cfg *config.Config) (systemSettingsSeed, error) {
 		return systemSettingsSeed{}, errors.New("SYSTEM_SETTINGS_ENC_KEY_ID must not contain a single quote")
 	}
 
-	issued, err := appcert.NewIssuer().IssueCA()
+	issuer := appcert.NewIssuer()
+	caIssued, err := issuer.IssueCA()
 	if err != nil {
 		return systemSettingsSeed{}, fmt.Errorf("issue ca: %w", err)
 	}
-	settings, err := systemsettings.New(systemsettings.CAConfig{
-		Certificate: issued.Certificate,
-		PrivateKey:  issued.PrivateKey,
-		Fingerprint: issued.Fingerprint,
-		NotBefore:   issued.NotBefore,
-		NotAfter:    issued.NotAfter,
-	}, router)
+	serverIssued, err := issuer.IssueServer(caIssued.Certificate, caIssued.PrivateKey, router)
+	if err != nil {
+		return systemSettingsSeed{}, fmt.Errorf("issue server: %w", err)
+	}
+
+	settings, err := systemsettings.New(
+		caConfigFromIssued(caIssued),
+		serverConfigFromIssued(serverIssued),
+		router,
+	)
 	if err != nil {
 		return systemSettingsSeed{}, err
 	}
-	plain, err := settings.CA.SealJSON()
-	if err != nil {
-		return systemSettingsSeed{}, err
-	}
+
 	cipher, err := appcrypto.NewSettingsCipher(key, keyID)
 	if err != nil {
 		return systemSettingsSeed{}, err
 	}
-	sealed, err := cipher.Encrypt(plain, appcrypto.SettingsCAAD)
+	caEncB64, err := sealSettingsB64(cipher, settings.CA, appcrypto.SettingsCAAD)
+	if err != nil {
+		return systemSettingsSeed{}, err
+	}
+	serverEncB64, err := sealSettingsB64(cipher, settings.Server, appcrypto.SettingsServerAAD)
 	if err != nil {
 		return systemSettingsSeed{}, err
 	}
 	return systemSettingsSeed{
-		caEncB64:      base64.StdEncoding.EncodeToString(sealed),
+		caEncB64:      caEncB64,
+		serverEncB64:  serverEncB64,
 		caEncKeyID:    cipher.KeyID(),
 		routerAddress: settings.RouterAddress,
 	}, nil
 }
 
+type sealJSON interface {
+	SealJSON() ([]byte, error)
+}
+
+func sealSettingsB64(cipher *appcrypto.SettingsCipher, material sealJSON, aad []byte) (string, error) {
+	plain, err := material.SealJSON()
+	if err != nil {
+		return "", err
+	}
+	sealed, err := cipher.Encrypt(plain, aad)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func caConfigFromIssued(in appcert.Issued) systemsettings.CAConfig {
+	return systemsettings.CAConfig{
+		Certificate: in.Certificate,
+		PrivateKey:  in.PrivateKey,
+		Fingerprint: in.Fingerprint,
+		NotBefore:   in.NotBefore,
+		NotAfter:    in.NotAfter,
+	}
+}
+
+func serverConfigFromIssued(in appcert.IssuedServer) systemsettings.ServerConfig {
+	return systemsettings.ServerConfig{
+		Certificate: in.Certificate,
+		PrivateKey:  in.PrivateKey,
+		Fingerprint: in.Fingerprint,
+		NotBefore:   in.NotBefore,
+		NotAfter:    in.NotAfter,
+		DNS:         in.DNS,
+	}
+}
+
 func sqlStringLiteral(s string) string {
 	return strings.ReplaceAll(s, "'", "''")
+}
+
+func systemSettingsPlaceholders(seed systemSettingsSeed) []seedPlaceholder {
+	return []seedPlaceholder{
+		{systemSettingsCAEncB64Placeholder, seed.caEncB64, "system settings ca blob"},
+		{systemSettingsServerEncB64Placeholder, seed.serverEncB64, "system settings server blob"},
+		{systemSettingsCAEncKeyIDPlaceholder, sqlStringLiteral(seed.caEncKeyID), "system settings key id"},
+		{routerAddressPlaceholder, sqlStringLiteral(seed.routerAddress), "router address"},
+	}
 }

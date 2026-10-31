@@ -17,13 +17,9 @@ func TestBuildSystemSettingsSeed_RoundTrip(t *testing.T) {
 	cfg := &config.Config{Secrets: config.Secrets{
 		SystemSettingsEncKey:   "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw=",
 		SystemSettingsEncKeyID: "v1",
-		RouterAddress:          "127.0.0.1:5760",
+		RouterAddress:          "mavlink.router.local",
 	}}
 	seed, err := buildSystemSettingsSeed(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := base64.StdEncoding.DecodeString(seed.caEncB64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,18 +27,39 @@ func TestBuildSystemSettingsSeed_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := cipher.Decrypt(raw, seed.caEncKeyID, appcrypto.SettingsCAAD)
+
+	caRaw, err := base64.StdEncoding.DecodeString(seed.caEncB64)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, err := systemsettings.CAConfigFromSealJSON(plain)
+	caPlain, err := cipher.Decrypt(caRaw, seed.caEncKeyID, appcrypto.SettingsCAAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := systemsettings.CAConfigFromSealJSON(caPlain)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(ca.Certificate, "BEGIN CERTIFICATE") || ca.Fingerprint == "" {
 		t.Fatalf("ca=%+v", ca)
 	}
-	if seed.routerAddress != "127.0.0.1:5760" {
+
+	serverRaw, err := base64.StdEncoding.DecodeString(seed.serverEncB64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverPlain, err := cipher.Decrypt(serverRaw, seed.caEncKeyID, appcrypto.SettingsServerAAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := systemsettings.ServerConfigFromSealJSON(serverPlain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if server.DNS != "mavlink.router.local" {
+		t.Fatalf("dns=%q", server.DNS)
+	}
+	if seed.routerAddress != "mavlink.router.local" {
 		t.Fatalf("router=%q", seed.routerAddress)
 	}
 }
@@ -51,6 +68,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	body := "decode('" + systemSettingsCAEncB64Placeholder + "', 'base64'),\n" +
+		"decode('" + systemSettingsServerEncB64Placeholder + "', 'base64'),\n" +
 		"'" + systemSettingsCAEncKeyIDPlaceholder + "',\n" +
 		"'" + routerAddressPlaceholder + "'\n"
 	if err := os.WriteFile(filepath.Join(src, "000012_system_settings.up.sql"), []byte(body), 0o600); err != nil {
@@ -58,8 +76,9 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 	}
 	seed := systemSettingsSeed{
 		caEncB64:      "Y2lwaGVy",
+		serverEncB64:  "c2VydmVy",
 		caEncKeyID:    "v1",
-		routerAddress: "host:1",
+		routerAddress: "host.example",
 	}
 	dir, err := renderMigrations(src, migrationReplacements{systemSettings: &seed})
 	if err != nil {
@@ -71,7 +90,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(got)
-	if strings.Contains(text, "{{") || !strings.Contains(text, "Y2lwaGVy") || !strings.Contains(text, "host:1") {
+	if strings.Contains(text, "{{") || !strings.Contains(text, "Y2lwaGVy") || !strings.Contains(text, "c2VydmVy") || !strings.Contains(text, "host.example") {
 		t.Fatalf("rendered=%s", text)
 	}
 }
