@@ -58,7 +58,7 @@ func (memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
 func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
 	return nil, nil
 }
-func (memGrants) ListAll(context.Context) ([]grant.Grant, error) { return nil, nil }
+func (memGrants) ListAll(context.Context) ([]grant.Grant, error)            { return nil, nil }
 func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
 
 type memPolicy struct {
@@ -81,15 +81,11 @@ func (m *memPolicy) MarkStatus(context.Context, uuid.UUID, string) error { retur
 type memOutbox struct{ last outbox.Event }
 
 func (m *memOutbox) Save(_ context.Context, ev outbox.Event) error { m.last = ev; return nil }
-func (m *memOutbox) ClaimPending(context.Context, int) ([]outbox.Event, error) {
-	return nil, nil
-}
 func (m *memOutbox) ClaimOldestPolicy(context.Context) (outbox.Event, bool, error) {
 	return outbox.Event{}, false, nil
 }
-func (m *memOutbox) MarkPublished(context.Context, []uuid.UUID) error         { return nil }
-func (m *memOutbox) MarkFailed(context.Context, uuid.UUID, string, int) error { return nil }
-func (m *memOutbox) MarkRetry(context.Context, uuid.UUID, string) error       { return nil }
+func (m *memOutbox) MarkPublished(context.Context, []uuid.UUID) error   { return nil }
+func (m *memOutbox) MarkRetry(context.Context, uuid.UUID, string) error { return nil }
 
 type memTx struct{}
 

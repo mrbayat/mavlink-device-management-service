@@ -48,12 +48,9 @@ log:
 outbox:
   enabled: true
   relay_enabled: true
-  batch_size: 50
   event_version: 1
-  topic: mavlink.management.events
   policy_topic: mavlink.router.policy.events
   poll_interval: 1s
-  max_attempts: 5
 
 auth:
   password:

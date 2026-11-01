@@ -7,27 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/policy"
 )
 
 const (
-	StatusPending   int16 = 1
-	StatusPublished int16 = 2
-	StatusFailed    int16 = 3
-
-	AggregateIdentity = "identity"
-	AggregateGrant    = "grant"
-
-	IdentityCreated        = "identity.created"
-	IdentityDeactivated    = "identity.deactivated"
-	IdentityActivated      = "identity.activated"
-	IdentityFingerprintSet = "identity.fingerprint_set"
-	IdentityDeleted        = "identity.deleted"
-	GrantCreated           = "grant.created"
-	GrantDeactivated       = "grant.deactivated"
-	GrantActivated         = "grant.activated"
+	StatusPending int16 = 1
 
 	AggregateRouterPolicy = policy.AggregateType
 	PolicyPublished       = policy.EventPublished
@@ -92,32 +76,6 @@ func New(aggregateType string, aggregateID uuid.UUID, eventType string, version 
 		Status:    StatusPending,
 		CreatedAt: occurredAt,
 	}, nil
-}
-
-// FromIdentity builds an identity event. data has no PEM or request body.
-func FromIdentity(eventType string, version int, id identity.Identity, actor uuid.UUID) (Event, error) {
-	var fp any
-	if id.Fingerprint != "" {
-		fp = id.Fingerprint
-	}
-	return New(AggregateIdentity, id.ID, eventType, version, id.UpdatedAt, actor, map[string]any{
-		"id":           id.ID.String(),
-		"role":         string(id.Role),
-		"fingerprint":  fp,
-		"status":       string(id.Status),
-		"display_name": id.DisplayName,
-	})
-}
-
-// FromGrant builds a grant event. data has no PEM or request body.
-func FromGrant(eventType string, version int, g grant.Grant, actor uuid.UUID) (Event, error) {
-	return New(AggregateGrant, g.ID, eventType, version, g.UpdatedAt, actor, map[string]any{
-		"id":        g.ID.String(),
-		"device_id": g.DeviceID.String(),
-		"gcs_id":    g.GCSID.String(),
-		"mode":      g.Mode,
-		"status":    string(g.Status),
-	})
 }
 
 // FromPolicy builds a router policy event. partition_key is the decimal revision.

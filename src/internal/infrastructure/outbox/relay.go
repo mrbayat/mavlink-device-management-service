@@ -20,7 +20,7 @@ type Publisher interface {
 	Publish(ctx context.Context, topic string, key, value []byte) error
 }
 
-// Relay claims pending rows and publishes them.
+// Relay claims pending policy rows and publishes them.
 type Relay struct {
 	tx        port.Tx
 	repo      port.OutboxRepository
@@ -49,7 +49,7 @@ func (r *Relay) Start(parent context.Context) {
 		defer r.wg.Done()
 		r.loop(ctx)
 	}()
-	slog.Info("outbox relay started", "topic", r.cfg.Topic, "policy_topic", r.cfg.PolicyTopic, "batch_size", r.cfg.BatchSize)
+	slog.Info("outbox relay started", "policy_topic", r.cfg.PolicyTopic)
 }
 
 // Stop waits for the current poll to finish.
@@ -81,45 +81,11 @@ func (r *Relay) pollOnce(ctx context.Context) {
 		return
 	}
 	err := r.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := r.publishRegular(ctx); err != nil {
-			return err
-		}
 		return r.publishOldestPolicy(ctx)
 	})
 	if err != nil && ctx.Err() == nil {
 		slog.Error("outbox relay poll", "err", err.Error())
 	}
-}
-
-func (r *Relay) publishRegular(ctx context.Context) error {
-	events, err := r.repo.ClaimPending(ctx, r.cfg.BatchSize)
-	if err != nil {
-		return err
-	}
-	if len(events) == 0 {
-		return nil
-	}
-	published := make([]uuid.UUID, 0, len(events))
-	types := make([]string, 0, len(events))
-	for _, ev := range events {
-		if err := r.publishOne(ctx, ev); err != nil {
-			if markErr := r.repo.MarkFailed(ctx, ev.ID, err.Error(), r.cfg.MaxAttempts); markErr != nil {
-				return markErr
-			}
-			slog.Error("outbox relay", "event_type", ev.EventType, "topic", r.cfg.Topic)
-			continue
-		}
-		published = append(published, ev.ID)
-		types = append(types, ev.EventType)
-	}
-	if len(published) == 0 {
-		return nil
-	}
-	if err := r.repo.MarkPublished(ctx, published); err != nil {
-		return err
-	}
-	slog.Info("outbox relay", "published", len(published), "event_type", types, "topic", r.cfg.Topic)
-	return nil
 }
 
 func (r *Relay) publishOldestPolicy(ctx context.Context) error {
@@ -157,38 +123,4 @@ func (r *Relay) publishPolicy(ctx context.Context, ev outbox.Event) error {
 		return err
 	}
 	return r.publisher.Publish(ctx, r.cfg.PolicyTopic, []byte(ev.PartitionKey), body)
-}
-
-func (r *Relay) publishOne(ctx context.Context, ev outbox.Event) error {
-	body, err := json.Marshal(wireMessage{
-		ID:        ev.Envelope.EventID,
-		Action:    ev.EventType,
-		Data:      ev.Envelope.Data,
-		Timestamp: ev.Envelope.OccurredAt.UTC(),
-		Metadata: wireMeta{
-			AggregateType: ev.Envelope.AggregateType,
-			AggregateID:   ev.Envelope.AggregateID,
-			ActorID:       ev.Envelope.ActorID,
-			EventVersion:  ev.Envelope.EventVersion,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	return r.publisher.Publish(ctx, r.cfg.Topic, []byte(ev.PartitionKey), body)
-}
-
-type wireMessage struct {
-	ID        string    `json:"id"`
-	Action    string    `json:"action"`
-	Data      any       `json:"data"`
-	Timestamp time.Time `json:"timestamp"`
-	Metadata  wireMeta  `json:"metadata"`
-}
-
-type wireMeta struct {
-	AggregateType string `json:"aggregateType"`
-	AggregateID   string `json:"aggregateId"`
-	ActorID       string `json:"actorId"`
-	EventVersion  int    `json:"eventVersion"`
 }

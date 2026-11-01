@@ -156,12 +156,9 @@ type LogConfig struct {
 type OutboxConfig struct {
 	Enabled      bool     `yaml:"enabled"`
 	RelayEnabled bool     `yaml:"relay_enabled"`
-	BatchSize    int      `yaml:"batch_size"`
 	EventVersion int      `yaml:"event_version"`
-	Topic        string   `yaml:"topic"`
 	PolicyTopic  string   `yaml:"policy_topic"`
 	PollInterval Duration `yaml:"poll_interval"`
-	MaxAttempts  int      `yaml:"max_attempts"`
 }
 
 // Secrets are read from the environment and never written to YAML.
@@ -286,16 +283,9 @@ func (c *Config) Validate(env string) error {
 	}
 
 	if c.Outbox.Enabled {
-		if c.Outbox.BatchSize < 1 {
-			v.add("outbox.batch_size must be >= 1, got %d", c.Outbox.BatchSize)
-		}
-		if c.Outbox.MaxAttempts < 1 {
-			v.add("outbox.max_attempts must be >= 1, got %d", c.Outbox.MaxAttempts)
-		}
 		if c.Outbox.EventVersion < 1 {
 			v.add("outbox.event_version must be >= 1, got %d", c.Outbox.EventVersion)
 		}
-		v.requireString("outbox.topic", c.Outbox.Topic)
 		v.requireString("outbox.policy_topic", c.Outbox.PolicyTopic)
 		v.requireDuration("outbox.poll_interval", c.Outbox.PollInterval)
 	}

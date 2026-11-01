@@ -52,20 +52,6 @@ func (r *OutboxRepository) Save(ctx context.Context, ev outbox.Event) error {
 	return err
 }
 
-// ClaimPending locks pending rows with FOR UPDATE SKIP LOCKED.
-func (r *OutboxRepository) ClaimPending(ctx context.Context, limit int) ([]outbox.Event, error) {
-	if limit < 1 {
-		return nil, nil
-	}
-	rows, err := r.pool.query(ctx, sqlOutboxClaimPending, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (outbox.Event, error) {
-		return scanOutbox(row)
-	})
-}
-
 // ClaimOldestPolicy locks the oldest pending router.policy.published row.
 func (r *OutboxRepository) ClaimOldestPolicy(ctx context.Context) (outbox.Event, bool, error) {
 	ev, err := scanOutbox(r.pool.queryRow(ctx, sqlOutboxClaimOldestPolicy))
@@ -89,21 +75,6 @@ func (r *OutboxRepository) MarkPublished(ctx context.Context, ids []uuid.UUID) e
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("outbox: no rows published")
-	}
-	return nil
-}
-
-// MarkFailed increments attempts and sets status 3 when max_attempts is reached.
-func (r *OutboxRepository) MarkFailed(ctx context.Context, id uuid.UUID, cause string, maxAttempts int) error {
-	if maxAttempts < 1 {
-		maxAttempts = 1
-	}
-	tag, err := r.pool.exec(ctx, sqlOutboxMarkFailed, id, cause, maxAttempts)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("outbox: no rows failed")
 	}
 	return nil
 }
