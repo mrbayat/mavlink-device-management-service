@@ -30,7 +30,7 @@ func TestGrantsCreate_UsesPrincipal(t *testing.T) {
 		gcsID:    {ID: gcsID, Role: identity.RoleGCS, DisplayName: "gcs"},
 	}}
 	grants := &memGrants{byID: map[uuid.UUID]grant.Grant{}}
-	h := NewGrants(appgrant.NewService(idents, grants, memTx{}, nil, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	h := NewGrants(appgrant.NewService(idents, grants), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	r := gin.New()
 	r.POST("/grants", h.Create)
 	body := `{"device_id":"` + deviceID.String() + `","gcs_id":"` + gcsID.String() + `"}`

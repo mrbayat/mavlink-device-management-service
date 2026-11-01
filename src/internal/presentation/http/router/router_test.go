@@ -207,8 +207,6 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		appcert.NewIssuer(),
 		mustRouterCipher(t),
 		memTx{},
-		nil,
-		config.OutboxConfig{},
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {

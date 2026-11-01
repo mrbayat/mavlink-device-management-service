@@ -7,11 +7,9 @@ import (
 	"github.com/google/uuid"
 
 	appgrant "mavlink-device-management-service/internal/application/grant"
-	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
-	"mavlink-device-management-service/internal/domain/outbox"
 )
 
 func TestCreate_WritesActorNotSystem(t *testing.T) {
@@ -24,8 +22,7 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 		gcsID:    {ID: gcsID, Role: identity.RoleGCS, DisplayName: "gcs"},
 	}}
 	grants := &memGrants{byID: map[uuid.UUID]grant.Grant{}}
-	events := &memOutbox{}
-	svc := appgrant.NewService(idents, grants, memTx{}, events, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := appgrant.NewService(idents, grants)
 	got, err := svc.Create(context.Background(), actor, deviceID.String(), gcsID.String())
 	if err != nil {
 		t.Fatal(err)
@@ -35,9 +32,6 @@ func TestCreate_WritesActorNotSystem(t *testing.T) {
 	}
 	if got.CreatedBy == identity.SystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
-	}
-	if events.last.Envelope.ActorID != actor.String() {
-		t.Fatalf("outbox actorId=%q", events.last.Envelope.ActorID)
 	}
 }
 
@@ -86,24 +80,4 @@ func (m *memGrants) ExistsByIdentity(_ context.Context, identityID uuid.UUID) (b
 		}
 	}
 	return false, nil
-}
-
-type memOutbox struct{ last outbox.Event }
-
-func (m *memOutbox) Save(_ context.Context, ev outbox.Event) error { m.last = ev; return nil }
-func (m *memOutbox) ClaimPending(context.Context, int) ([]outbox.Event, error) {
-	return nil, nil
-}
-func (m *memOutbox) ClaimOldestPolicy(context.Context) (outbox.Event, bool, error) {
-	return outbox.Event{}, false, nil
-}
-func (m *memOutbox) MarkPublished(context.Context, []uuid.UUID) error         { return nil }
-func (m *memOutbox) MarkFailed(context.Context, uuid.UUID, string, int) error { return nil }
-func (m *memOutbox) MarkRetry(context.Context, uuid.UUID, string) error       { return nil }
-
-type memTx struct{}
-
-func (memTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-func (memTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
 }

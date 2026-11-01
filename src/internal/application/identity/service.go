@@ -7,11 +7,9 @@ import (
 	"github.com/google/uuid"
 
 	appcert "mavlink-device-management-service/internal/application/cert"
-	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	ident "mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/identitycertificate"
-	"mavlink-device-management-service/internal/domain/outbox"
 	"mavlink-device-management-service/internal/domain/port"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
@@ -51,11 +49,9 @@ type Service struct {
 	issuer   ClientIssuer
 	cipher   MaterialCipher
 	tx       port.Tx
-	outbox   port.OutboxRepository
-	cfg      config.OutboxConfig
 }
 
-// NewService wires the repositories and optional outbox supplied by composition.
+// NewService wires the repositories and certificate dependencies supplied by composition.
 func NewService(
 	repo port.IdentityRepository,
 	grants port.GrantRepository,
@@ -64,8 +60,6 @@ func NewService(
 	issuer ClientIssuer,
 	cipher MaterialCipher,
 	tx port.Tx,
-	events port.OutboxRepository,
-	cfg config.OutboxConfig,
 ) *Service {
 	return &Service{
 		repo:     repo,
@@ -75,8 +69,6 @@ func NewService(
 		issuer:   issuer,
 		cipher:   cipher,
 		tx:       tx,
-		outbox:   events,
-		cfg:      cfg,
 	}
 }
 
@@ -101,10 +93,7 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, role ident.Role, 
 		if err := s.repo.Create(ctx, id); err != nil {
 			return err
 		}
-		if err := s.certs.Create(ctx, cert, materialEnc, s.cipher.KeyID()); err != nil {
-			return err
-		}
-		return s.saveOutbox(ctx, outbox.IdentityCreated, actor, id)
+		return s.certs.Create(ctx, cert, materialEnc, s.cipher.KeyID())
 	}); err != nil {
 		return ident.Identity{}, err
 	}
@@ -196,44 +185,41 @@ func listFilter(in ListInput) (ident.ListFilter, error) {
 
 // Deactivate marks an existing identity inactive and stores the result.
 func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
-	return s.apply(ctx, actor, id, outbox.IdentityDeactivated, func(got *ident.Identity) error {
+	return s.apply(ctx, id, func(got *ident.Identity) error {
 		return got.Deactivate(actor)
 	})
 }
 
 // Activate marks an existing identity active and stores the result.
 func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (ident.Identity, error) {
-	return s.apply(ctx, actor, id, outbox.IdentityActivated, func(got *ident.Identity) error {
+	return s.apply(ctx, id, func(got *ident.Identity) error {
 		return got.Activate(actor)
 	})
 }
 
 // SetFingerprint stores or replaces the identity fingerprint.
 func (s *Service) SetFingerprint(ctx context.Context, actor, id uuid.UUID, fingerprint string) (ident.Identity, error) {
-	return s.apply(ctx, actor, id, outbox.IdentityFingerprintSet, func(got *ident.Identity) error {
+	return s.apply(ctx, id, func(got *ident.Identity) error {
 		return got.SetFingerprint(actor, fingerprint)
 	})
 }
 
 // Delete permanently removes an identity when no grant references it.
-func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
-	got, err := s.repo.Get(ctx, id)
+func (s *Service) Delete(ctx context.Context, _ uuid.UUID, id uuid.UUID) error {
+	if _, err := s.repo.Get(ctx, id); err != nil {
+		return err
+	}
+	exists, err := s.grants.ExistsByIdentity(ctx, id)
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, func(ctx context.Context) error {
-		exists, err := s.grants.ExistsByIdentity(ctx, id)
-		if err != nil {
-			return err
-		}
-		if exists {
-			return domain.ErrIdentityHasGrants
-		}
-		return s.repo.Delete(ctx, id)
-	}, outbox.IdentityDeleted, actor, got)
+	if exists {
+		return domain.ErrIdentityHasGrants
+	}
+	return s.repo.Delete(ctx, id)
 }
 
-func (s *Service) apply(ctx context.Context, actor, id uuid.UUID, eventType string, fn func(*ident.Identity) error) (ident.Identity, error) {
+func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*ident.Identity) error) (ident.Identity, error) {
 	got, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return ident.Identity{}, err
@@ -241,36 +227,10 @@ func (s *Service) apply(ctx context.Context, actor, id uuid.UUID, eventType stri
 	if err := fn(&got); err != nil {
 		return ident.Identity{}, err
 	}
-	if err := s.write(ctx, func(ctx context.Context) error {
-		return s.repo.Update(ctx, got)
-	}, eventType, actor, got); err != nil {
+	if err := s.repo.Update(ctx, got); err != nil {
 		return ident.Identity{}, err
 	}
 	return got, nil
-}
-
-func (s *Service) write(ctx context.Context, mutate func(context.Context) error, eventType string, actor uuid.UUID, id ident.Identity) error {
-	fn := func(ctx context.Context) error {
-		if err := mutate(ctx); err != nil {
-			return err
-		}
-		return s.saveOutbox(ctx, eventType, actor, id)
-	}
-	if s.cfg.Enabled && s.tx != nil {
-		return s.tx.WithTx(ctx, fn)
-	}
-	return fn(ctx)
-}
-
-func (s *Service) saveOutbox(ctx context.Context, eventType string, actor uuid.UUID, id ident.Identity) error {
-	if !s.cfg.Enabled || s.outbox == nil {
-		return nil
-	}
-	ev, err := outbox.FromIdentity(eventType, s.cfg.EventVersion, id, actor)
-	if err != nil {
-		return err
-	}
-	return s.outbox.Save(ctx, ev)
 }
 
 func (s *Service) runTx(ctx context.Context, fn func(context.Context) error) error {

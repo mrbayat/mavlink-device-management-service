@@ -147,8 +147,6 @@ func newIdentitiesHandler(t *testing.T) (*Identities, *memIdentityGrants) {
 			appcert.NewIssuer(),
 			mustHandlerCipher(t),
 			memTx{},
-			nil,
-			config.OutboxConfig{},
 		),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},

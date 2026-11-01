@@ -80,11 +80,9 @@ func Build(cfg *config.Config) (*Root, error) {
 		appcert.NewIssuer(),
 		settingsCipher,
 		r.pg,
-		outboxRepo,
-		cfg.Outbox,
 	)
 	identities := handler.NewIdentities(identitySvc, resp, cfg.List)
-	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo, r.pg, outboxRepo, cfg.Outbox), resp, cfg.List)
+	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
 	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
