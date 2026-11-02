@@ -57,13 +57,82 @@ func TestCreate_RejectsInvalidInput(t *testing.T) {
 	}
 }
 
+func TestList_AppliesFiltersAndOffset(t *testing.T) {
+	t.Parallel()
+	repo := &memDrones{rows: []domdrone.Drone{
+		{DisplayName: "alpha-1", Type: dronetype.NameVTOL, Status: domdrone.StatusActive},
+		{DisplayName: "beta-2", Type: dronetype.NameFixedWing, Status: domdrone.StatusInactive},
+		{DisplayName: "alpha-3", Type: dronetype.NameVTOL, Status: domdrone.StatusActive},
+	}}
+	svc := appdrone.NewService(repo, &memDroneTypes{names: map[string]bool{dronetype.NameVTOL: true}})
+	got, err := svc.List(context.Background(), appdrone.ListInput{
+		Limit: 1, Page: 2, Type: dronetype.NameVTOL, Status: "ACTIVE", DisplayName: "alpha",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].DisplayName != "alpha-3" {
+		t.Fatalf("got=%+v", got)
+	}
+	if repo.last.Type != dronetype.NameVTOL || repo.last.Status != domdrone.StatusActive {
+		t.Fatalf("filter=%+v", repo.last)
+	}
+	if repo.last.DisplayName != "alpha" || repo.last.Limit != 1 || repo.last.Offset != 1 {
+		t.Fatalf("page=%+v", repo.last)
+	}
+}
+
+func TestList_RejectsUnknownType(t *testing.T) {
+	t.Parallel()
+	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{names: map[string]bool{}})
+	_, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Type: "UNKNOWN"})
+	if err != domain.ErrInvalidDroneType {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestList_RejectsInvalidStatus(t *testing.T) {
+	t.Parallel()
+	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{})
+	_, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
+	if err != domain.ErrInvalidStatus {
+		t.Fatalf("got %v", err)
+	}
+}
+
 type memDrones struct {
 	rows []domdrone.Drone
+	last domdrone.ListFilter
 }
 
 func (m *memDrones) Create(_ context.Context, d domdrone.Drone) error {
 	m.rows = append(m.rows, d)
 	return nil
+}
+
+func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {
+	m.last = filter
+	var out []domdrone.Drone
+	for _, row := range m.rows {
+		if filter.Type != "" && row.Type != filter.Type {
+			continue
+		}
+		if filter.Status != "" && row.Status != filter.Status {
+			continue
+		}
+		if filter.DisplayName != "" && !strings.Contains(row.DisplayName, filter.DisplayName) {
+			continue
+		}
+		out = append(out, row)
+	}
+	if filter.Offset >= len(out) {
+		return nil, nil
+	}
+	end := filter.Offset + filter.Limit
+	if end > len(out) {
+		end = len(out)
+	}
+	return out[filter.Offset:end], nil
 }
 
 type memDroneTypes struct {

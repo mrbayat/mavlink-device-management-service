@@ -99,7 +99,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	systemSettings := handler.NewSystemSettings(settingsSvc, resp)
 	droneTypeRepo := postgres.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
-	drones := handler.NewDrones(appdrone.NewService(postgres.NewDroneRepository(r.pg), droneTypeRepo), resp)
+	drones := handler.NewDrones(appdrone.NewService(postgres.NewDroneRepository(r.pg), droneTypeRepo), resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

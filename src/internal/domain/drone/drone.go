@@ -25,6 +25,15 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
+// ListFilter is the repository page and optional search.
+type ListFilter struct {
+	Type        string
+	Status      Status
+	DisplayName string
+	Limit       int
+	Offset      int
+}
+
 // Drone is one registered airframe.
 type Drone struct {
 	ID            uuid.UUID

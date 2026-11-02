@@ -2,6 +2,7 @@ package drone
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -9,6 +10,15 @@ import (
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/port"
 )
+
+// ListInput is one page of drones plus optional search fields.
+type ListInput struct {
+	Limit       int
+	Page        int
+	Type        string
+	Status      string
+	DisplayName string
+}
 
 // Service runs drone use cases.
 type Service struct {
@@ -27,15 +37,50 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, type
 	if err != nil {
 		return domdrone.Drone{}, err
 	}
-	ok, err := s.types.Exists(ctx, d.Type)
-	if err != nil {
+	if err := s.requireType(ctx, d.Type); err != nil {
 		return domdrone.Drone{}, err
-	}
-	if !ok {
-		return domdrone.Drone{}, domain.ErrInvalidDroneType
 	}
 	if err := s.repo.Create(ctx, d); err != nil {
 		return domdrone.Drone{}, err
 	}
 	return d, nil
+}
+
+// List returns one page of drones. page is 1-based; the repository still uses a row skip.
+func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, error) {
+	filter, err := listFilter(in)
+	if err != nil {
+		return nil, err
+	}
+	if filter.Type != "" {
+		if err := s.requireType(ctx, filter.Type); err != nil {
+			return nil, err
+		}
+	}
+	return s.repo.List(ctx, filter)
+}
+
+func (s *Service) requireType(ctx context.Context, typeName string) error {
+	ok, err := s.types.Exists(ctx, typeName)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrInvalidDroneType
+	}
+	return nil
+}
+
+func listFilter(in ListInput) (domdrone.ListFilter, error) {
+	status := domdrone.Status(strings.TrimSpace(in.Status))
+	if status != "" && status != domdrone.StatusActive && status != domdrone.StatusInactive {
+		return domdrone.ListFilter{}, domain.ErrInvalidStatus
+	}
+	return domdrone.ListFilter{
+		Type:        strings.TrimSpace(in.Type),
+		Status:      status,
+		DisplayName: strings.TrimSpace(in.DisplayName),
+		Limit:       in.Limit,
+		Offset:      (in.Page - 1) * in.Limit,
+	}, nil
 }

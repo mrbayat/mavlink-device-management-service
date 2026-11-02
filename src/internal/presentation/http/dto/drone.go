@@ -24,6 +24,13 @@ type DroneResponse struct {
 	DeactivatedBy *string `json:"deactivated_by"`
 }
 
+// DroneListResponse is a page of drones.
+type DroneListResponse struct {
+	Items []DroneResponse `json:"items"`
+	Limit int             `json:"limit"`
+	Page  int             `json:"page"`
+}
+
 // FromDrone maps a domain drone to the HTTP body.
 func FromDrone(d drone.Drone) DroneResponse {
 	return DroneResponse{
@@ -39,4 +46,13 @@ func FromDrone(d drone.Drone) DroneResponse {
 		UpdatedBy:     d.UpdatedBy.String(),
 		DeactivatedBy: uuidStringPtr(d.DeactivatedBy),
 	}
+}
+
+// FromDrones maps a page of drones to HTTP items.
+func FromDrones(items []drone.Drone) []DroneResponse {
+	out := make([]DroneResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, FromDrone(item))
+	}
+	return out
 }

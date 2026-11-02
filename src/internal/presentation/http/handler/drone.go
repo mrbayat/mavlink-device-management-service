@@ -3,10 +3,13 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	appdrone "mavlink-device-management-service/internal/application/drone"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -18,11 +21,12 @@ import (
 type Drones struct {
 	app  *appdrone.Service
 	resp response.Responder
+	list config.ListConfig
 }
 
 // NewDrones wires the use case supplied by composition.
-func NewDrones(app *appdrone.Service, resp response.Responder) *Drones {
-	return &Drones{app: app, resp: resp}
+func NewDrones(app *appdrone.Service, resp response.Responder, list config.ListConfig) *Drones {
+	return &Drones{app: app, resp: resp, list: list}
 }
 
 // Create handles POST /api/management/v1/drones.
@@ -42,6 +46,50 @@ func (h *Drones) Create(c *gin.Context) {
 		return
 	}
 	h.resp.JSON(c, http.StatusCreated, dto.FromDrone(d))
+}
+
+// List handles GET /api/management/v1/drones.
+func (h *Drones) List(c *gin.Context) {
+	q, ok := h.parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.app.List(c.Request.Context(), q)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.DroneListResponse{
+		Items: dto.FromDrones(items),
+		Limit: q.Limit,
+		Page:  q.Page,
+	})
+}
+
+func (h *Drones) parseListQuery(c *gin.Context) (appdrone.ListInput, bool) {
+	in := appdrone.ListInput{
+		Limit:       h.list.DefaultLimit,
+		Page:        h.list.DefaultPage,
+		Type:        strings.TrimSpace(c.Query("type")),
+		Status:      strings.TrimSpace(c.Query("status")),
+		DisplayName: strings.TrimSpace(c.Query("display_name")),
+	}
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > h.list.MaxLimit {
+			return appdrone.ListInput{}, false
+		}
+		in.Limit = n
+	}
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return appdrone.ListInput{}, false
+		}
+		in.Page = n
+	}
+	return in, true
 }
 
 func (h *Drones) fail(c *gin.Context, err error) {
