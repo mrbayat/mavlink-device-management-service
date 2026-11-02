@@ -20,13 +20,21 @@ import (
 )
 
 const (
-	RoleDevice   = "device"
-	RoleGCS      = "gcs"
-	RoleDMLink   = "dm_link"
-	caCommonName = "mavlink-ops-ca"
-	maxIDRunes   = 64
-	maxDNSRunes  = 253
+	RoleDevice        = "device"
+	RoleGCS           = "gcs"
+	RoleDMLink        = "dm_link"
+	RoleGCSController = "gcs_controller"
+	caCommonName      = "mavlink-ops-ca"
+	maxIDRunes        = 64
+	maxDNSRunes       = 253
 )
+
+var clientRoles = map[string]struct{}{
+	RoleDevice:        {},
+	RoleGCS:           {},
+	RoleDMLink:        {},
+	RoleGCSController: {},
+}
 
 // Issued is a freshly minted certificate and its matching private key.
 type Issued struct {
@@ -75,7 +83,7 @@ func (Issuer) IssueClient(caCertPEM, caKeyPEM, id, role string) (IssuedClient, e
 	if err := validateID(id); err != nil {
 		return IssuedClient{}, err
 	}
-	if role != RoleDevice && role != RoleGCS && role != RoleDMLink {
+	if _, ok := clientRoles[role]; !ok {
 		return IssuedClient{}, domain.ErrInvalidCertRole
 	}
 	ca, caKey, err := parseCA(caCertPEM, caKeyPEM)

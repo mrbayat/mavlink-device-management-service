@@ -455,3 +455,43 @@ WHERE id = $1 AND deleted_at IS NULL`
 	sqlDMLinkGet = sqlDMLinkList + `
 AND id = $1`
 )
+
+const gcsControllerColumns = `id, identifier_id, display_name, description, status,
+	material_enc, enc_key_id, fingerprint, not_before, not_after,
+	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
+
+const gcsControllerListColumns = `id, identifier_id, display_name, description, status,
+	fingerprint, not_before, not_after,
+	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
+
+const (
+	sqlGCSControllerInsert = `
+INSERT INTO gcs_controllers (
+	` + gcsControllerColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5,
+	$6, $7, $8, $9, $10,
+	$11, $12, $13, $14, $15, $16, $17, $18
+)`
+
+	sqlGCSControllerList = `
+SELECT ` + gcsControllerListColumns + `
+FROM gcs_controllers
+WHERE deleted_at IS NULL`
+
+	sqlGCSControllerUpdate = `
+UPDATE gcs_controllers
+SET display_name = $2,
+	description = $3,
+	status = $4,
+	updated_at = $5,
+	deactivated_at = $6,
+	deleted_at = $7,
+	updated_by = $8,
+	deactivated_by = $9,
+	deleted_by = $10
+WHERE id = $1 AND deleted_at IS NULL`
+
+	sqlGCSControllerGet = sqlGCSControllerList + `
+AND id = $1`
+)

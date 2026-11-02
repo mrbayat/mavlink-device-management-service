@@ -1,0 +1,373 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	appcert "mavlink-device-management-service/internal/application/cert"
+	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
+	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
+	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	"mavlink-device-management-service/internal/presentation/http/dto"
+	"mavlink-device-management-service/internal/presentation/http/middleware"
+	"mavlink-device-management-service/internal/presentation/http/response"
+)
+
+func TestGCSControllersCreate_UsesPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","description":"note"}`, testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body dto.GCSControllerResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.DisplayName != "ctrl-1" || body.Description != "note" {
+		t.Fatalf("body=%+v", body)
+	}
+	if body.IdentifierID != domgcscontroller.MinIdentifierID || body.Status != string(domgcscontroller.StatusActive) {
+		t.Fatalf("body=%+v", body)
+	}
+	if body.Fingerprint == "" || body.CreatedBy != testActor.String() {
+		t.Fatalf("body=%+v", body)
+	}
+	if body.DaysUntilExpiry < 0 {
+		t.Fatalf("days_until_expiry=%d", body.DaysUntilExpiry)
+	}
+	raw := w.Body.String()
+	for _, banned := range []string{`"certificate"`, `"private_key"`, `"material_enc"`, `"enc_key_id"`} {
+		if strings.Contains(raw, banned) {
+			t.Fatalf("must not include %s: %s", banned, raw)
+		}
+	}
+}
+
+func TestGCSControllersCreate_RejectsUnknownField(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","identifier_id":1}`, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersList_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	repo := &memGCSControllersRepo{rows: []domgcscontroller.Controller{{
+		DisplayName:  "ctrl-1",
+		Status:       domgcscontroller.StatusActive,
+		IdentifierID: 1,
+		Fingerprint:  strings.Repeat("ab", 32),
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.AddDate(0, 0, 10),
+		CreatedBy:    testActor,
+		UpdatedBy:    testActor,
+	}}}
+	h := NewGCSControllers(
+		appgcscontroller.NewService(repo, &memIdentifierCounters{next: domgcscontroller.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?status=ACTIVE&display_name=ctrl&identifier_id=1&limit=10&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.GCSControllerListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+		t.Fatalf("list=%+v", got)
+	}
+	if got.Items[0].DisplayName != "ctrl-1" || got.Items[0].DaysUntilExpiry < 9 {
+		t.Fatalf("item=%+v", got.Items[0])
+	}
+	if strings.Contains(rec.Body.String(), "material_enc") {
+		t.Fatalf("list must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestGCSControllersList_RejectsBadPage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?page=0", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGCSControllersList_RejectsBadIdentifierID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?identifier_id=abc", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGCSControllersGet_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.GET("/gcs-controllers/:id", h.Get)
+	id := mustCreateGCSControllerID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers/"+id, nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.GCSControllerResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.DisplayName != "ctrl-1" || got.IdentifierID != domgcscontroller.MinIdentifierID {
+		t.Fatalf("got=%+v", got)
+	}
+	if strings.Contains(rec.Body.String(), "material_enc") || strings.Contains(rec.Body.String(), `"certificate"`) {
+		t.Fatalf("must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestGCSControllersGet_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.GET("/gcs-controllers/:id", h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGCSControllersUpdate_OK(t *testing.T) {
+	r := newGCSControllerUpdateRouter(t)
+	id := mustCreateGCSControllerID(t, r)
+	w := putJSON(r, "/gcs-controllers/"+id, `{"display_name":"ctrl-2","description":"note"}`, testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got dto.GCSControllerResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "ctrl-2" || got.Description != "note" {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Status != string(domgcscontroller.StatusActive) || got.Fingerprint == "" {
+		t.Fatalf("immutable=%+v", got)
+	}
+}
+
+func TestGCSControllersUpdate_RejectsUnknownField(t *testing.T) {
+	r := newGCSControllerUpdateRouter(t)
+	w := putJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r), `{"display_name":"ctrl-2","status":"ACTIVE"}`, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersUpdate_RejectsLongDisplayName(t *testing.T) {
+	r := newGCSControllerUpdateRouter(t)
+	body := `{"display_name":"` + strings.Repeat("n", 51) + `"}`
+	w := putJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r), body, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func newGCSControllerUpdateRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.PUT("/gcs-controllers/:id", h.Update)
+	return r
+}
+
+func TestGCSControllersDeactivateActivate_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.POST("/gcs-controllers/:id/deactivate", h.Deactivate)
+	r.POST("/gcs-controllers/:id/activate", h.Activate)
+	id := mustCreateGCSControllerID(t, r)
+
+	w := postJSON(r, "/gcs-controllers/"+id+"/deactivate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("deactivate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var inactive dto.GCSControllerResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &inactive); err != nil {
+		t.Fatal(err)
+	}
+	if inactive.Status != string(domgcscontroller.StatusInactive) || inactive.DeactivatedAt == nil || inactive.DeactivatedBy == nil {
+		t.Fatalf("inactive=%+v", inactive)
+	}
+
+	w = postJSON(r, "/gcs-controllers/"+id+"/activate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("activate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var active dto.GCSControllerResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &active); err != nil {
+		t.Fatal(err)
+	}
+	if active.Status != string(domgcscontroller.StatusActive) || active.DeactivatedAt != nil || active.DeactivatedBy != nil {
+		t.Fatalf("active=%+v", active)
+	}
+}
+
+func TestGCSControllersActivate_Conflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.POST("/gcs-controllers/:id/activate", h.Activate)
+	w := postJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r)+"/activate", "", testActor)
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersDelete_NoContent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.DELETE("/gcs-controllers/:id", h.Delete)
+	id := mustCreateGCSControllerID(t, r)
+	w := deleteJSON(r, "/gcs-controllers/"+id, testActor)
+	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+	w = deleteJSON(r, "/gcs-controllers/"+id, testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("second delete status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func mustCreateGCSControllerID(t *testing.T, r http.Handler) string {
+	t.Helper()
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1"}`, testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body dto.GCSControllerResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.ID
+}
+
+func newGCSControllersHandler(t *testing.T) *GCSControllers {
+	t.Helper()
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	return NewGCSControllers(appgcscontroller.NewService(
+		&memGCSControllersRepo{},
+		&memIdentifierCounters{next: domgcscontroller.MinIdentifierID},
+		&memCASource{settings: domsettings.Settings{
+			CA: domsettings.CAConfig{
+				Certificate: issued.Certificate,
+				PrivateKey:  issued.PrivateKey,
+				Fingerprint: issued.Fingerprint,
+				NotBefore:   issued.NotBefore,
+				NotAfter:    issued.NotAfter,
+			},
+			CreatedAt: now,
+			UpdatedAt: now,
+		}},
+		appcert.NewIssuer(),
+		mustSettingsCipher(t),
+		memTx{},
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+}
+
+type memGCSControllersRepo struct {
+	rows []domgcscontroller.Controller
+}
+
+func (m *memGCSControllersRepo) Create(_ context.Context, controller domgcscontroller.Controller, _ []byte, _ string) error {
+	m.rows = append(m.rows, controller)
+	return nil
+}
+
+func (m *memGCSControllersRepo) Update(_ context.Context, controller domgcscontroller.Controller) error {
+	for i, row := range m.rows {
+		if row.ID == controller.ID && row.DeletedAt == nil {
+			m.rows[i] = controller
+			return nil
+		}
+	}
+	return domain.ErrGCSControllerNotFound
+}
+
+func (m *memGCSControllersRepo) Get(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
+	for _, row := range m.rows {
+		if row.ID == id && row.DeletedAt == nil {
+			return row, nil
+		}
+	}
+	return domgcscontroller.Controller{}, domain.ErrGCSControllerNotFound
+}
+
+func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+	var out []domgcscontroller.Controller
+	for _, row := range m.rows {
+		if row.DeletedAt != nil {
+			continue
+		}
+		if filter.Status != "" && row.Status != filter.Status {
+			continue
+		}
+		if filter.DisplayName != "" && !strings.Contains(row.DisplayName, filter.DisplayName) {
+			continue
+		}
+		if filter.IdentifierID > 0 && row.IdentifierID != filter.IdentifierID {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}

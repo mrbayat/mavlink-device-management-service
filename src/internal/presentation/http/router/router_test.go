@@ -17,6 +17,7 @@ import (
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
+	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
@@ -25,6 +26,7 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
+	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/identitycertificate"
@@ -305,20 +307,74 @@ func TestDMLinksDelete_NoCookie(t *testing.T) {
 	}
 }
 
+func TestGCSControllers_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/gcs-controllers", strings.NewReader(`{"display_name":"ctrl-1"}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersList_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/gcs-controllers", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersGet_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersUpdate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPut, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff", strings.NewReader(`{"display_name":"ctrl-2"}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersActivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff/activate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersDeactivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff/deactivate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestGCSControllersDelete_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodDelete, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	caSource := mustRouterCASource(t)
+	clientIssuer := appcert.NewIssuer()
+	cipher := mustRouterCipher(t)
+	counters := memRouterIdentifierCounters{}
+	listCfg := config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}
 	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
 	identities := handler.NewIdentities(appidentity.NewService(
 		repo,
 		memGrants{},
 		memRouterIdentityCerts{},
-		mustRouterCASource(t),
-		appcert.NewIssuer(),
-		mustRouterCipher(t),
+		caSource,
+		clientIssuer,
+		cipher,
 		memTx{},
-	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	), response.New(), listCfg)
 	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
@@ -327,19 +383,27 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Health:           handler.NewHealth(nil, response.New()),
 		Identities:       identities,
 		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
-		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
-		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), listCfg),
+		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), listCfg),
 		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
 		DroneTypes:       handler.NewDroneTypes(appdronetype.NewService(memRouterDroneTypes{}), response.New()),
-		Drones:           handler.NewDrones(appdrone.NewService(memRouterDrones{}, memRouterDroneTypes{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		Drones:           handler.NewDrones(appdrone.NewService(memRouterDrones{}, memRouterDroneTypes{}), response.New(), listCfg),
 		DMLinks: handler.NewDMLinks(appdmlink.NewService(
 			memRouterDMLinks{},
-			memRouterIdentifierCounters{},
-			mustRouterCASource(t),
-			appcert.NewIssuer(),
-			mustRouterCipher(t),
+			counters,
+			caSource,
+			clientIssuer,
+			cipher,
 			memTx{},
-		), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		), response.New(), listCfg),
+		GCSControllers: handler.NewGCSControllers(appgcscontroller.NewService(
+			memRouterGCSControllers{},
+			counters,
+			caSource,
+			clientIssuer,
+			cipher,
+			memTx{},
+		), response.New(), listCfg),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -555,6 +619,24 @@ func (memRouterDMLinks) Get(context.Context, uuid.UUID) (domdmlink.Link, error) 
 }
 
 func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
+	return nil, nil
+}
+
+type memRouterGCSControllers struct{}
+
+func (memRouterGCSControllers) Create(context.Context, domgcscontroller.Controller, []byte, string) error {
+	return nil
+}
+
+func (memRouterGCSControllers) Update(context.Context, domgcscontroller.Controller) error {
+	return domain.ErrGCSControllerNotFound
+}
+
+func (memRouterGCSControllers) Get(context.Context, uuid.UUID) (domgcscontroller.Controller, error) {
+	return domgcscontroller.Controller{}, domain.ErrGCSControllerNotFound
+}
+
+func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	return nil, nil
 }
 

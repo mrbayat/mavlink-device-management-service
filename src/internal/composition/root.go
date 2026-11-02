@@ -14,6 +14,7 @@ import (
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
+	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
 	appgrant "mavlink-device-management-service/internal/application/grant"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	applistusers "mavlink-device-management-service/internal/application/listusers"
@@ -101,11 +102,21 @@ func Build(cfg *config.Config) (*Root, error) {
 	droneTypeRepo := postgres.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
 	drones := handler.NewDrones(appdrone.NewService(postgres.NewDroneRepository(r.pg), droneTypeRepo), resp, cfg.List)
+	identifierCounters := postgres.NewIdentifierCounterRepository(r.pg)
+	clientIssuer := appcert.NewIssuer()
 	dmLinks := handler.NewDMLinks(appdmlink.NewService(
 		postgres.NewDMLinkRepository(r.pg),
-		postgres.NewIdentifierCounterRepository(r.pg),
+		identifierCounters,
 		settingsSvc,
-		appcert.NewIssuer(),
+		clientIssuer,
+		settingsCipher,
+		r.pg,
+	), resp, cfg.List)
+	gcsControllers := handler.NewGCSControllers(appgcscontroller.NewService(
+		postgres.NewGCSControllerRepository(r.pg),
+		identifierCounters,
+		settingsSvc,
+		clientIssuer,
 		settingsCipher,
 		r.pg,
 	), resp, cfg.List)
@@ -133,6 +144,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			DroneTypes:       droneTypes,
 			Drones:           drones,
 			DMLinks:          dmLinks,
+			GCSControllers:   gcsControllers,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,

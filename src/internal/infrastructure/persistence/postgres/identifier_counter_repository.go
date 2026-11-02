@@ -3,15 +3,23 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/gcscontroller"
 )
 
 // IdentifierCounterRepository is the PostgreSQL IdentifierCounterRepository port.
 type IdentifierCounterRepository struct {
 	pool *Pool
+}
+
+var missingCounterErr = map[string]error{
+	dmlink.CounterType:        domain.ErrInvalidDMLinkIdentifier,
+	gcscontroller.CounterType: domain.ErrInvalidGCSControllerIdentifier,
 }
 
 // NewIdentifierCounterRepository uses the single existing pool.
@@ -24,7 +32,10 @@ func (r *IdentifierCounterRepository) Next(ctx context.Context, counterType stri
 	var value int64
 	err := r.pool.queryRow(ctx, sqlIdentifierCounterBump, counterType).Scan(&value)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, domain.ErrInvalidDMLinkIdentifier
+		if mapped, ok := missingCounterErr[counterType]; ok {
+			return 0, mapped
+		}
+		return 0, fmt.Errorf("unknown identifier counter type %q", counterType)
 	}
 	return value, err
 }

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS identifier_counters (
     CONSTRAINT identifier_counters_value_ck CHECK (value >= 0)
 );
 
--- DM_LINK starts at 999 so the first allocated identifier_id is 1000.
+-- Both counters start at 999 so the first allocated identifier_id is 1000.
 INSERT INTO identifier_counters (type, value) VALUES
     ('DM_LINK', 999),
-    ('GCS_CONTROLLER', 0);
+    ('GCS_CONTROLLER', 999);

@@ -76,6 +76,13 @@ var (
 	ErrDMLinkConflict          = errors.New("dm link already exists")
 	ErrDMLinkAlreadyInactive   = errors.New("dm link is already inactive")
 	ErrDMLinkAlreadyActive     = errors.New("dm link is already active")
+
+	ErrInvalidGCSController           = errors.New("gcs controller is invalid")
+	ErrInvalidGCSControllerIdentifier = errors.New("gcs controller identifier is invalid")
+	ErrGCSControllerNotFound          = errors.New("gcs controller not found")
+	ErrGCSControllerConflict          = errors.New("gcs controller already exists")
+	ErrGCSControllerAlreadyInactive   = errors.New("gcs controller is already inactive")
+	ErrGCSControllerAlreadyActive     = errors.New("gcs controller is already active")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -117,7 +124,9 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrSoftwarePackageTooLarge),
 		errors.Is(err, ErrInvalidDroneType),
 		errors.Is(err, ErrInvalidDMLink),
-		errors.Is(err, ErrInvalidDMLinkIdentifier):
+		errors.Is(err, ErrInvalidDMLinkIdentifier),
+		errors.Is(err, ErrInvalidGCSController),
+		errors.Is(err, ErrInvalidGCSControllerIdentifier):
 		return true
 	}
 	return false

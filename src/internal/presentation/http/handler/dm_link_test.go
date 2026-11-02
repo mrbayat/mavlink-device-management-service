@@ -24,7 +24,7 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
-const dmLinkTestSettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
+const testSettingsCipherKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
 
 func TestDMLinksCreate_UsesPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -84,7 +84,7 @@ func TestDMLinksList_OK(t *testing.T) {
 		UpdatedBy:    testActor,
 	}}}
 	h := NewDMLinks(
-		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memDMLinkCASource{}, appcert.NewIssuer(), mustDMLinkCipher(t), memDMLinkTx{}),
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -310,7 +310,7 @@ func newDMLinksHandler(t *testing.T) *DMLinks {
 	return NewDMLinks(appdmlink.NewService(
 		&memDMLinksRepo{},
 		&memIdentifierCounters{next: domdmlink.MinIdentifierID},
-		&memDMLinkCASource{settings: domsettings.Settings{
+		&memCASource{settings: domsettings.Settings{
 			CA: domsettings.CAConfig{
 				Certificate: issued.Certificate,
 				PrivateKey:  issued.PrivateKey,
@@ -322,14 +322,14 @@ func newDMLinksHandler(t *testing.T) *DMLinks {
 			UpdatedAt: now,
 		}},
 		appcert.NewIssuer(),
-		mustDMLinkCipher(t),
-		memDMLinkTx{},
+		mustSettingsCipher(t),
+		memTx{},
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 }
 
-func mustDMLinkCipher(t *testing.T) *appcrypto.SettingsCipher {
+func mustSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
 	t.Helper()
-	cipher, err := appcrypto.NewSettingsCipher(dmLinkTestSettingsKey, "v1")
+	cipher, err := appcrypto.NewSettingsCipher(testSettingsCipherKey, "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,17 +392,10 @@ func (m *memIdentifierCounters) Next(context.Context, string) (int64, error) {
 	return m.next, nil
 }
 
-type memDMLinkCASource struct {
+type memCASource struct {
 	settings domsettings.Settings
 }
 
-func (m *memDMLinkCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+func (m *memCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
 	return m.settings, nil
-}
-
-type memDMLinkTx struct{}
-
-func (memDMLinkTx) WithTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-func (memDMLinkTx) WithRepeatableRead(ctx context.Context, fn func(context.Context) error) error {
-	return fn(ctx)
 }
