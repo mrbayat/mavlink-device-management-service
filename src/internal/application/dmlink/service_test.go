@@ -153,6 +153,31 @@ func TestActivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestGet_ReturnsLink(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{next: domdmlink.MinIdentifierID})
+	created, err := svc.Create(context.Background(), testActor, "link-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != created.ID || got.DisplayName != created.DisplayName {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestGet_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
+	_, err := svc.Get(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrDMLinkNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDelete_SoftDeletesAndHides(t *testing.T) {
 	t.Parallel()
 	repo := &memDMLinks{}

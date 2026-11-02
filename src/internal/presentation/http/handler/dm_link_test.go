@@ -138,6 +138,46 @@ func TestDMLinksList_RejectsBadIdentifierID(t *testing.T) {
 	}
 }
 
+func TestDMLinksGet_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.GET("/dm-links/:id", h.Get)
+	id := mustCreateDMLinkID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links/"+id, nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.DMLinkResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.DisplayName != "link-1" || got.IdentifierID != domdmlink.MinIdentifierID {
+		t.Fatalf("got=%+v", got)
+	}
+	if strings.Contains(rec.Body.String(), "material_enc") || strings.Contains(rec.Body.String(), `"certificate"`) {
+		t.Fatalf("must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestDMLinksGet_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.GET("/dm-links/:id", h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestDMLinksDeactivateActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newDMLinksHandler(t)

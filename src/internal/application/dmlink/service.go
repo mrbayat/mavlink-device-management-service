@@ -110,6 +110,11 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 	return link, nil
 }
 
+// Get returns one DM Link by id, or ErrDMLinkNotFound.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	return s.repo.Get(ctx, id)
+}
+
 // List returns one page of DM Links. page is 1-based; the repository still uses a row skip.
 func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, error) {
 	filter, err := listFilter(in)
