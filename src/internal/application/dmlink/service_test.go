@@ -108,6 +108,51 @@ func TestList_RejectsInvalidStatus(t *testing.T) {
 	}
 }
 
+func TestDeactivateActivate_Lifecycle(t *testing.T) {
+	t.Parallel()
+	repo := &memDMLinks{}
+	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
+	created, err := svc.Create(context.Background(), testActor, "link-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.Deactivate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != domdmlink.StatusInactive || got.DeactivatedAt == nil || got.DeactivatedBy == nil {
+		t.Fatalf("got=%+v", got)
+	}
+	stored, err := repo.Get(context.Background(), created.ID)
+	if err != nil || stored.Status != domdmlink.StatusInactive {
+		t.Fatalf("stored=%+v err=%v", stored, err)
+	}
+	if _, err := svc.Deactivate(context.Background(), testActor, created.ID); err != domain.ErrDMLinkAlreadyInactive {
+		t.Fatalf("got %v", err)
+	}
+
+	activated, err := svc.Activate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if activated.Status != domdmlink.StatusActive || activated.DeactivatedAt != nil || activated.DeactivatedBy != nil {
+		t.Fatalf("activated=%+v", activated)
+	}
+	if _, err := svc.Activate(context.Background(), testActor, created.ID); err != domain.ErrDMLinkAlreadyActive {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestActivate_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
+	_, err := svc.Activate(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrDMLinkNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func newDMLinkService(t *testing.T, repo *memDMLinks, counters *memCounters) *appdmlink.Service {
 	t.Helper()
 	return appdmlink.NewService(
@@ -175,6 +220,25 @@ func (m *memDMLinks) Create(_ context.Context, link domdmlink.Link, materialEnc 
 		encKeyID:    encKeyID,
 	})
 	return nil
+}
+
+func (m *memDMLinks) Update(_ context.Context, link domdmlink.Link) error {
+	for i, row := range m.rows {
+		if row.link.ID == link.ID {
+			m.rows[i].link = link
+			return nil
+		}
+	}
+	return domain.ErrDMLinkNotFound
+}
+
+func (m *memDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	for _, row := range m.rows {
+		if row.link.ID == id {
+			return row.link, nil
+		}
+	}
+	return domdmlink.Link{}, domain.ErrDMLinkNotFound
 }
 
 func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {

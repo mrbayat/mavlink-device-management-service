@@ -256,6 +256,20 @@ func TestDMLinksList_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDMLinksActivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/dm-links/01900000-0000-7000-8000-0000000000ff/activate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestDMLinksDeactivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/dm-links/01900000-0000-7000-8000-0000000000ff/deactivate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -495,6 +509,14 @@ type memRouterDMLinks struct{}
 
 func (memRouterDMLinks) Create(context.Context, domdmlink.Link, []byte, string) error {
 	return nil
+}
+
+func (memRouterDMLinks) Update(context.Context, domdmlink.Link) error {
+	return domain.ErrDMLinkNotFound
+}
+
+func (memRouterDMLinks) Get(context.Context, uuid.UUID) (domdmlink.Link, error) {
+	return domdmlink.Link{}, domain.ErrDMLinkNotFound
 }
 
 func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {

@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
@@ -47,6 +49,34 @@ func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materia
 	return err
 }
 
+// Update stores activate or deactivate. Sealed material is untouched.
+func (r *DMLinkRepository) Update(ctx context.Context, link dmlink.Link) error {
+	tag, err := r.pool.exec(ctx, sqlDMLinkUpdate,
+		link.ID,
+		string(link.Status),
+		link.UpdatedAt,
+		link.DeactivatedAt,
+		link.UpdatedBy,
+		link.DeactivatedBy,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrDMLinkNotFound
+	}
+	return nil
+}
+
+// Get returns one DM Link without sealed material, or ErrDMLinkNotFound.
+func (r *DMLinkRepository) Get(ctx context.Context, id uuid.UUID) (dmlink.Link, error) {
+	got, err := scanDMLink(r.pool.queryRow(ctx, sqlDMLinkGet, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dmlink.Link{}, domain.ErrDMLinkNotFound
+	}
+	return got, err
+}
+
 // List returns a page ordered by created_at then id. Sealed material is not loaded.
 func (r *DMLinkRepository) List(ctx context.Context, filter dmlink.ListFilter) ([]dmlink.Link, error) {
 	q, args := dmLinkListQuery(filter)
@@ -55,7 +85,7 @@ func (r *DMLinkRepository) List(ctx context.Context, filter dmlink.ListFilter) (
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (dmlink.Link, error) {
-		return scanDMLinkList(row)
+		return scanDMLink(row)
 	})
 }
 
@@ -88,7 +118,7 @@ func dmLinkListQuery(filter dmlink.ListFilter) (string, []any) {
 	return b.String(), args
 }
 
-func scanDMLinkList(row rowScanner) (dmlink.Link, error) {
+func scanDMLink(row rowScanner) (dmlink.Link, error) {
 	var link dmlink.Link
 	if err := row.Scan(
 		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,

@@ -119,6 +119,34 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, err
 	return s.repo.List(ctx, filter)
 }
 
+// Deactivate marks an existing DM Link inactive and stores the result.
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domdmlink.Link, error) {
+	return s.apply(ctx, id, func(got *domdmlink.Link) error {
+		return got.Deactivate(actor)
+	})
+}
+
+// Activate marks an existing DM Link active and stores the result.
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (domdmlink.Link, error) {
+	return s.apply(ctx, id, func(got *domdmlink.Link) error {
+		return got.Activate(actor)
+	})
+}
+
+func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domdmlink.Link) error) (domdmlink.Link, error) {
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	if err := fn(&got); err != nil {
+		return domdmlink.Link{}, err
+	}
+	if err := s.repo.Update(ctx, got); err != nil {
+		return domdmlink.Link{}, err
+	}
+	return got, nil
+}
+
 func listFilter(in ListInput) (domdmlink.ListFilter, error) {
 	status := domdmlink.Status(strings.TrimSpace(in.Status))
 	if status != "" && status != domdmlink.StatusActive && status != domdmlink.StatusInactive {

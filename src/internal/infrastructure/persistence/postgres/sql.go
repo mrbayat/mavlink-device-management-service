@@ -436,4 +436,16 @@ INSERT INTO dm_links (
 	sqlDMLinkList = `
 SELECT ` + dmLinkListColumns + `
 FROM dm_links`
+
+	sqlDMLinkUpdate = `
+UPDATE dm_links
+SET status = $2,
+	updated_at = $3,
+	deactivated_at = $4,
+	updated_by = $5,
+	deactivated_by = $6
+WHERE id = $1`
+
+	sqlDMLinkGet = sqlDMLinkList + `
+WHERE id = $1`
 )

@@ -10,10 +10,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
@@ -136,6 +138,65 @@ func TestDMLinksList_RejectsBadIdentifierID(t *testing.T) {
 	}
 }
 
+func TestDMLinksDeactivateActivate_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.POST("/dm-links/:id/deactivate", h.Deactivate)
+	r.POST("/dm-links/:id/activate", h.Activate)
+	id := mustCreateDMLinkID(t, r)
+
+	w := postJSON(r, "/dm-links/"+id+"/deactivate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("deactivate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var inactive dto.DMLinkResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &inactive); err != nil {
+		t.Fatal(err)
+	}
+	if inactive.Status != string(domdmlink.StatusInactive) || inactive.DeactivatedAt == nil || inactive.DeactivatedBy == nil {
+		t.Fatalf("inactive=%+v", inactive)
+	}
+
+	w = postJSON(r, "/dm-links/"+id+"/activate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("activate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var active dto.DMLinkResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &active); err != nil {
+		t.Fatal(err)
+	}
+	if active.Status != string(domdmlink.StatusActive) || active.DeactivatedAt != nil || active.DeactivatedBy != nil {
+		t.Fatalf("active=%+v", active)
+	}
+}
+
+func TestDMLinksActivate_Conflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.POST("/dm-links/:id/activate", h.Activate)
+	w := postJSON(r, "/dm-links/"+mustCreateDMLinkID(t, r)+"/activate", "", testActor)
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func mustCreateDMLinkID(t *testing.T, r http.Handler) string {
+	t.Helper()
+	w := postJSON(r, "/dm-links", `{"display_name":"link-1"}`, testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body dto.DMLinkResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.ID
+}
+
 func newDMLinksHandler(t *testing.T) *DMLinks {
 	t.Helper()
 	issued, err := appcert.NewIssuer().IssueCA()
@@ -179,6 +240,25 @@ type memDMLinksRepo struct {
 func (m *memDMLinksRepo) Create(_ context.Context, link domdmlink.Link, _ []byte, _ string) error {
 	m.rows = append(m.rows, link)
 	return nil
+}
+
+func (m *memDMLinksRepo) Update(_ context.Context, link domdmlink.Link) error {
+	for i, row := range m.rows {
+		if row.ID == link.ID {
+			m.rows[i] = link
+			return nil
+		}
+	}
+	return domain.ErrDMLinkNotFound
+}
+
+func (m *memDMLinksRepo) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			return row, nil
+		}
+	}
+	return domdmlink.Link{}, domain.ErrDMLinkNotFound
 }
 
 func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {

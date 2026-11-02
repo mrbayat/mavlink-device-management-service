@@ -1,15 +1,18 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	"mavlink-device-management-service/internal/config"
+	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -65,6 +68,34 @@ func (h *DMLinks) List(c *gin.Context) {
 		Limit: q.Limit,
 		Page:  q.Page,
 	})
+}
+
+// Deactivate handles POST /api/management/v1/dm-links/:id/deactivate.
+func (h *DMLinks) Deactivate(c *gin.Context) {
+	h.mutate(c, h.app.Deactivate)
+}
+
+// Activate handles POST /api/management/v1/dm-links/:id/activate.
+func (h *DMLinks) Activate(c *gin.Context) {
+	h.mutate(c, h.app.Activate)
+}
+
+func (h *DMLinks) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (domdmlink.Link, error)) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	got, err := fn(c.Request.Context(), actor, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromDMLink(got))
 }
 
 func (h *DMLinks) parseListQuery(c *gin.Context) (appdmlink.ListInput, bool) {
