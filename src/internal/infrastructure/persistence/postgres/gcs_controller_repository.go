@@ -83,6 +83,15 @@ func (r *GCSControllerRepository) Get(ctx context.Context, id uuid.UUID) (gcscon
 	return got, err
 }
 
+// GetMaterial returns one GCS Controller with sealed material bytes, or ErrGCSControllerNotFound.
+func (r *GCSControllerRepository) GetMaterial(ctx context.Context, id uuid.UUID) (gcscontroller.Controller, []byte, string, error) {
+	controller, materialEnc, encKeyID, err := scanGCSControllerMaterial(r.pool.queryRow(ctx, sqlGCSControllerGetMaterial, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return gcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+	}
+	return controller, materialEnc, encKeyID, err
+}
+
 // List returns a page ordered by created_at then id. Sealed material is not loaded.
 func (r *GCSControllerRepository) List(ctx context.Context, filter gcscontroller.ListFilter) ([]gcscontroller.Controller, error) {
 	q, args := gcsControllerListQuery(filter)
@@ -131,4 +140,20 @@ func scanGCSController(row rowScanner) (gcscontroller.Controller, error) {
 		return gcscontroller.Controller{}, err
 	}
 	return controller, nil
+}
+
+func scanGCSControllerMaterial(row rowScanner) (gcscontroller.Controller, []byte, string, error) {
+	var controller gcscontroller.Controller
+	var materialEnc []byte
+	var encKeyID string
+	if err := row.Scan(
+		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description, &controller.Status,
+		&controller.Fingerprint, &controller.NotBefore, &controller.NotAfter,
+		&controller.CreatedAt, &controller.UpdatedAt, &controller.DeactivatedAt, &controller.DeletedAt,
+		&controller.CreatedBy, &controller.UpdatedBy, &controller.DeactivatedBy, &controller.DeletedBy,
+		&materialEnc, &encKeyID,
+	); err != nil {
+		return gcscontroller.Controller{}, nil, "", err
+	}
+	return controller, materialEnc, encKeyID, nil
 }

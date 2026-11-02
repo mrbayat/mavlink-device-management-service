@@ -70,22 +70,24 @@ func TestGCSControllersCreate_RejectsUnknownField(t *testing.T) {
 func TestGCSControllersList_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
-	repo := &memGCSControllersRepo{rows: []domgcscontroller.Controller{{
-		DisplayName:  "ctrl-1",
-		Status:       domgcscontroller.StatusActive,
-		IdentifierID: 1,
-		Fingerprint:  strings.Repeat("ab", 32),
-		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.AddDate(0, 0, 10),
-		CreatedBy:    testActor,
-		UpdatedBy:    testActor,
+	repo := &memGCSControllersRepo{rows: []storedGCSControllerRow{{
+		controller: domgcscontroller.Controller{
+			DisplayName:  "ctrl-1",
+			Status:       domgcscontroller.StatusActive,
+			IdentifierID: domgcscontroller.MinIdentifierID,
+			Fingerprint:  strings.Repeat("ab", 32),
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.AddDate(0, 0, 10),
+			CreatedBy:    testActor,
+			UpdatedBy:    testActor,
+		},
 	}}}
 	h := NewGCSControllers(
 		appgcscontroller.NewService(repo, &memIdentifierCounters{next: domgcscontroller.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
-	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?status=ACTIVE&display_name=ctrl&identifier_id=1&limit=10&page=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?status=ACTIVE&display_name=ctrl&identifier_id=1000&limit=10&page=1", nil)
 	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -167,6 +169,46 @@ func TestGCSControllersGet_NotFound(t *testing.T) {
 	r := gin.New()
 	r.GET("/gcs-controllers/:id", h.Get)
 	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGCSControllersGetMaterial_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.POST("/gcs-controllers", h.Create)
+	r.GET("/gcs-controllers/:id/material", h.GetMaterial)
+	id := mustCreateGCSControllerID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers/"+id+"/material", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.GCSControllerMaterialResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.Certificate == "" || got.PrivateKey == "" || got.Fingerprint == "" {
+		t.Fatalf("got=%+v", got)
+	}
+	if !strings.Contains(got.Certificate, "BEGIN CERTIFICATE") || !strings.Contains(got.PrivateKey, "BEGIN") {
+		t.Fatalf("pem=%+v", got)
+	}
+}
+
+func TestGCSControllersGetMaterial_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	r := gin.New()
+	r.GET("/gcs-controllers/:id/material", h.GetMaterial)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers/01900000-0000-7000-8000-0000000000ff/material", nil)
 	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -324,19 +366,29 @@ func newGCSControllersHandler(t *testing.T) *GCSControllers {
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 }
 
-type memGCSControllersRepo struct {
-	rows []domgcscontroller.Controller
+type storedGCSControllerRow struct {
+	controller  domgcscontroller.Controller
+	materialEnc []byte
+	encKeyID    string
 }
 
-func (m *memGCSControllersRepo) Create(_ context.Context, controller domgcscontroller.Controller, _ []byte, _ string) error {
-	m.rows = append(m.rows, controller)
+type memGCSControllersRepo struct {
+	rows []storedGCSControllerRow
+}
+
+func (m *memGCSControllersRepo) Create(_ context.Context, controller domgcscontroller.Controller, materialEnc []byte, encKeyID string) error {
+	m.rows = append(m.rows, storedGCSControllerRow{
+		controller:  controller,
+		materialEnc: append([]byte(nil), materialEnc...),
+		encKeyID:    encKeyID,
+	})
 	return nil
 }
 
 func (m *memGCSControllersRepo) Update(_ context.Context, controller domgcscontroller.Controller) error {
 	for i, row := range m.rows {
-		if row.ID == controller.ID && row.DeletedAt == nil {
-			m.rows[i] = controller
+		if row.controller.ID == controller.ID && row.controller.DeletedAt == nil {
+			m.rows[i].controller = controller
 			return nil
 		}
 	}
@@ -345,29 +397,38 @@ func (m *memGCSControllersRepo) Update(_ context.Context, controller domgcscontr
 
 func (m *memGCSControllersRepo) Get(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
 	for _, row := range m.rows {
-		if row.ID == id && row.DeletedAt == nil {
-			return row, nil
+		if row.controller.ID == id && row.controller.DeletedAt == nil {
+			return row.controller, nil
 		}
 	}
 	return domgcscontroller.Controller{}, domain.ErrGCSControllerNotFound
 }
 
+func (m *memGCSControllersRepo) GetMaterial(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
+	for _, row := range m.rows {
+		if row.controller.ID == id && row.controller.DeletedAt == nil {
+			return row.controller, append([]byte(nil), row.materialEnc...), row.encKeyID, nil
+		}
+	}
+	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+}
+
 func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	var out []domgcscontroller.Controller
 	for _, row := range m.rows {
-		if row.DeletedAt != nil {
+		if row.controller.DeletedAt != nil {
 			continue
 		}
-		if filter.Status != "" && row.Status != filter.Status {
+		if filter.Status != "" && row.controller.Status != filter.Status {
 			continue
 		}
-		if filter.DisplayName != "" && !strings.Contains(row.DisplayName, filter.DisplayName) {
+		if filter.DisplayName != "" && !strings.Contains(row.controller.DisplayName, filter.DisplayName) {
 			continue
 		}
-		if filter.IdentifierID > 0 && row.IdentifierID != filter.IdentifierID {
+		if filter.IdentifierID > 0 && row.controller.IdentifierID != filter.IdentifierID {
 			continue
 		}
-		out = append(out, row)
+		out = append(out, row.controller)
 	}
 	return out, nil
 }

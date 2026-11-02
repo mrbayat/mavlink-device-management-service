@@ -66,6 +66,21 @@ func (h *GCSControllers) Get(c *gin.Context) {
 	h.resp.JSON(c, http.StatusOK, dto.FromGCSController(got))
 }
 
+// GetMaterial handles GET /api/management/v1/gcs-controllers/:id/material.
+func (h *GCSControllers) GetMaterial(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	got, err := h.app.GetMaterial(c.Request.Context(), id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromGCSControllerMaterial(got))
+}
+
 // List handles GET /api/management/v1/gcs-controllers.
 func (h *GCSControllers) List(c *gin.Context) {
 	q, ok := h.parseListQuery(c)

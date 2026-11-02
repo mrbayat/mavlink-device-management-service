@@ -2,6 +2,7 @@ package gcscontroller
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -33,10 +34,11 @@ type CASource interface {
 	GetMaterial(ctx context.Context) (domsettings.Settings, error)
 }
 
-// MaterialCipher seals GCS Controller certificate PEM material.
+// MaterialCipher seals and opens GCS Controller certificate PEM material.
 type MaterialCipher interface {
 	KeyID() string
 	Encrypt(plaintext, aad []byte) ([]byte, error)
+	Decrypt(ciphertext []byte, keyID string, aad []byte) ([]byte, error)
 }
 
 // Service runs GCS Controller use cases.
@@ -113,6 +115,28 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 // Get returns one GCS Controller by id, or ErrGCSControllerNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
 	return s.repo.Get(ctx, id)
+}
+
+// GetMaterial returns one GCS Controller with decrypted certificate PEM material.
+func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
+	got, materialEnc, encKeyID, err := s.repo.GetMaterial(ctx, id)
+	if err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	plain, err := s.cipher.Decrypt(materialEnc, encKeyID, appcrypto.GCSControllerMaterialAAD)
+	if err != nil {
+		if errors.Is(err, appcrypto.ErrSettingsUnavailable) {
+			return domgcscontroller.Controller{}, domain.ErrSystemSettingsUnavailable
+		}
+		return domgcscontroller.Controller{}, err
+	}
+	cert, key, err := domgcscontroller.MaterialFromSealJSON(plain)
+	if err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	got.Certificate = cert
+	got.PrivateKey = key
+	return got, nil
 }
 
 // List returns one page of GCS Controllers. page is 1-based; the repository still uses a row skip.

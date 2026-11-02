@@ -494,4 +494,9 @@ WHERE id = $1 AND deleted_at IS NULL`
 
 	sqlGCSControllerGet = sqlGCSControllerList + `
 AND id = $1`
+
+	sqlGCSControllerGetMaterial = `
+SELECT ` + gcsControllerListColumns + `, material_enc, enc_key_id
+FROM gcs_controllers
+WHERE deleted_at IS NULL AND id = $1`
 )

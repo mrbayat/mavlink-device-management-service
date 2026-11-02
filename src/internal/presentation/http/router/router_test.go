@@ -356,6 +356,13 @@ func TestGCSControllersDelete_NoCookie(t *testing.T) {
 	}
 }
 
+func TestGCSControllersGetMaterial_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/gcs-controllers/01900000-0000-7000-8000-0000000000ff/material", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -634,6 +641,10 @@ func (memRouterGCSControllers) Update(context.Context, domgcscontroller.Controll
 
 func (memRouterGCSControllers) Get(context.Context, uuid.UUID) (domgcscontroller.Controller, error) {
 	return domgcscontroller.Controller{}, domain.ErrGCSControllerNotFound
+}
+
+func (memRouterGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
+	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
 }
 
 func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {

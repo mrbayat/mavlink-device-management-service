@@ -42,6 +42,16 @@ type GCSControllerListResponse struct {
 	Page  int                     `json:"page"`
 }
 
+// GCSControllerMaterialResponse is decrypted client-certificate material for one controller.
+type GCSControllerMaterialResponse struct {
+	ID          string `json:"id"`
+	Certificate string `json:"certificate"`
+	PrivateKey  string `json:"private_key"`
+	Fingerprint string `json:"fingerprint"`
+	NotBefore   string `json:"not_before"`
+	NotAfter    string `json:"not_after"`
+}
+
 // FromGCSController maps a domain GCS Controller to the HTTP body.
 func FromGCSController(c gcscontroller.Controller) GCSControllerResponse {
 	return GCSControllerResponse{
@@ -70,4 +80,16 @@ func FromGCSControllers(items []gcscontroller.Controller) []GCSControllerRespons
 		out = append(out, FromGCSController(item))
 	}
 	return out
+}
+
+// FromGCSControllerMaterial maps decrypted certificate material to the HTTP body.
+func FromGCSControllerMaterial(c gcscontroller.Controller) GCSControllerMaterialResponse {
+	return GCSControllerMaterialResponse{
+		ID:          c.ID.String(),
+		Certificate: c.Certificate,
+		PrivateKey:  c.PrivateKey,
+		Fingerprint: c.Fingerprint,
+		NotBefore:   rfc3339UTC(c.NotBefore),
+		NotAfter:    rfc3339UTC(c.NotAfter),
+	}
 }

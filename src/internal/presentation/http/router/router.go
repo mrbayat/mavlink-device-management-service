@@ -141,6 +141,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g := r.Group("/api/management/v1/gcs-controllers", operator...)
 		g.GET("", h.GCSControllers.List)
 		g.POST("", h.GCSControllers.Create)
+		g.GET("/:id/material", h.GCSControllers.GetMaterial)
 		g.GET("/:id", h.GCSControllers.Get)
 		g.PUT("/:id", h.GCSControllers.Update)
 		g.POST("/:id/deactivate", h.GCSControllers.Deactivate)
