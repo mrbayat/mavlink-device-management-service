@@ -64,6 +64,11 @@ var (
 	ErrSoftwarePackageConflict           = errors.New("software package version already exists")
 	ErrSoftwarePackageNotFound           = errors.New("software package not found")
 	ErrSoftwarePackageInactive           = errors.New("software package is inactive")
+
+	ErrInvalidDroneType     = errors.New("drone type is invalid")
+	ErrDroneNotFound        = errors.New("drone not found")
+	ErrDroneAlreadyInactive = errors.New("drone is already inactive")
+	ErrDroneAlreadyActive   = errors.New("drone is already active")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -102,7 +107,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSoftwarePackageFilename),
 		errors.Is(err, ErrInvalidSoftwarePackageContentType),
 		errors.Is(err, ErrInvalidSoftwarePackageIsLatest),
-		errors.Is(err, ErrSoftwarePackageTooLarge):
+		errors.Is(err, ErrSoftwarePackageTooLarge),
+		errors.Is(err, ErrInvalidDroneType):
 		return true
 	}
 	return false
