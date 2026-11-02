@@ -441,13 +441,15 @@ WHERE deleted_at IS NULL`
 
 	sqlDMLinkUpdate = `
 UPDATE dm_links
-SET status = $2,
-	updated_at = $3,
-	deactivated_at = $4,
-	deleted_at = $5,
-	updated_by = $6,
-	deactivated_by = $7,
-	deleted_by = $8
+SET display_name = $2,
+	description = $3,
+	status = $4,
+	updated_at = $5,
+	deactivated_at = $6,
+	deleted_at = $7,
+	updated_by = $8,
+	deactivated_by = $9,
+	deleted_by = $10
 WHERE id = $1 AND deleted_at IS NULL`
 
 	sqlDMLinkGet = sqlDMLinkList + `

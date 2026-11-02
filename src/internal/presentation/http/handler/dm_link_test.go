@@ -178,6 +178,52 @@ func TestDMLinksGet_NotFound(t *testing.T) {
 	}
 }
 
+func TestDMLinksUpdate_OK(t *testing.T) {
+	r := newDMLinkUpdateRouter(t)
+	id := mustCreateDMLinkID(t, r)
+	w := putJSON(r, "/dm-links/"+id, `{"display_name":"link-2","description":"note"}`, testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got dto.DMLinkResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "link-2" || got.Description != "note" {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Status != string(domdmlink.StatusActive) || got.Fingerprint == "" {
+		t.Fatalf("immutable=%+v", got)
+	}
+}
+
+func TestDMLinksUpdate_RejectsUnknownField(t *testing.T) {
+	r := newDMLinkUpdateRouter(t)
+	w := putJSON(r, "/dm-links/"+mustCreateDMLinkID(t, r), `{"display_name":"link-2","status":"ACTIVE"}`, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestDMLinksUpdate_RejectsLongDisplayName(t *testing.T) {
+	r := newDMLinkUpdateRouter(t)
+	body := `{"display_name":"` + strings.Repeat("n", 51) + `"}`
+	w := putJSON(r, "/dm-links/"+mustCreateDMLinkID(t, r), body, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func newDMLinkUpdateRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.PUT("/dm-links/:id", h.Update)
+	return r
+}
+
 func TestDMLinksDeactivateActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newDMLinksHandler(t)

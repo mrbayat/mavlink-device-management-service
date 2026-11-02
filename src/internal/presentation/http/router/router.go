@@ -131,6 +131,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.GET("", h.DMLinks.List)
 		g.POST("", h.DMLinks.Create)
 		g.GET("/:id", h.DMLinks.Get)
+		g.PUT("/:id", h.DMLinks.Update)
 		g.POST("/:id/deactivate", h.DMLinks.Deactivate)
 		g.POST("/:id/activate", h.DMLinks.Activate)
 		g.DELETE("/:id", h.DMLinks.Delete)

@@ -12,6 +12,12 @@ type CreateDMLinkRequest struct {
 	Description string `json:"description"`
 }
 
+// UpdateDMLinkRequest is the update body. Extra fields are rejected by binding.
+type UpdateDMLinkRequest struct {
+	DisplayName string `json:"display_name"`
+	Description string `json:"description"`
+}
+
 // DMLinkResponse is one DM Link on the wire (no PEM or sealed material).
 type DMLinkResponse struct {
 	ID              string  `json:"id"`

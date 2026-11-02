@@ -85,6 +85,18 @@ func (h *DMLinks) List(c *gin.Context) {
 	})
 }
 
+// Update handles PUT /api/management/v1/dm-links/:id.
+func (h *DMLinks) Update(c *gin.Context) {
+	var req dto.UpdateDMLinkRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.mutate(c, func(ctx context.Context, actor, id uuid.UUID) (domdmlink.Link, error) {
+		return h.app.Update(ctx, actor, id, req.DisplayName, req.Description)
+	})
+}
+
 // Deactivate handles POST /api/management/v1/dm-links/:id/deactivate.
 func (h *DMLinks) Deactivate(c *gin.Context) {
 	h.mutate(c, h.app.Deactivate)

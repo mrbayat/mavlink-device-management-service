@@ -51,10 +51,12 @@ func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materia
 	return err
 }
 
-// Update stores activate, deactivate, or soft-delete. Sealed material is untouched.
+// Update stores field edits, activate/deactivate, or soft-delete. Sealed material is untouched.
 func (r *DMLinkRepository) Update(ctx context.Context, link dmlink.Link) error {
 	tag, err := r.pool.exec(ctx, sqlDMLinkUpdate,
 		link.ID,
+		link.DisplayName,
+		link.Description,
 		string(link.Status),
 		link.UpdatedAt,
 		link.DeactivatedAt,

@@ -124,6 +124,13 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, err
 	return s.repo.List(ctx, filter)
 }
 
+// Update replaces display_name and description. Certificate material and status are unchanged.
+func (s *Service) Update(ctx context.Context, actor, id uuid.UUID, displayName, description string) (domdmlink.Link, error) {
+	return s.apply(ctx, id, func(got *domdmlink.Link) error {
+		return got.Update(actor, displayName, description)
+	})
+}
+
 // Deactivate marks an existing DM Link inactive and stores the result.
 func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domdmlink.Link, error) {
 	return s.apply(ctx, id, func(got *domdmlink.Link) error {

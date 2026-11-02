@@ -178,6 +178,39 @@ func TestGet_NotFound(t *testing.T) {
 	}
 }
 
+func TestUpdate_PersistsFields(t *testing.T) {
+	t.Parallel()
+	repo := &memDMLinks{}
+	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
+	created, err := svc.Create(context.Background(), testActor, "link-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Update(context.Background(), testActor, created.ID, " link-2 ", "  note  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "link-2" || got.Description != "note" {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Status != domdmlink.StatusActive || got.Fingerprint != created.Fingerprint {
+		t.Fatalf("immutable=%+v", got)
+	}
+	stored, err := repo.Get(context.Background(), created.ID)
+	if err != nil || stored.DisplayName != "link-2" || stored.Description != "note" {
+		t.Fatalf("stored=%+v err=%v", stored, err)
+	}
+}
+
+func TestUpdate_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
+	_, err := svc.Update(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"), "link-1", "")
+	if err != domain.ErrDMLinkNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDelete_SoftDeletesAndHides(t *testing.T) {
 	t.Parallel()
 	repo := &memDMLinks{}
