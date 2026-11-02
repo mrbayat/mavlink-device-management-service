@@ -14,11 +14,13 @@ import (
 
 	"mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
+	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/dronetype"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/identitycertificate"
@@ -194,6 +196,13 @@ func TestSystemSettingsMaterial_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDroneTypes_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/drone-types", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -219,6 +228,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
+		DroneTypes:       handler.NewDroneTypes(appdronetype.NewService(memRouterDroneTypes{}), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -389,4 +399,10 @@ type memRouterIdentityCerts struct{}
 
 func (memRouterIdentityCerts) Create(context.Context, identitycertificate.Certificate, []byte, string) error {
 	return nil
+}
+
+type memRouterDroneTypes struct{}
+
+func (memRouterDroneTypes) List(context.Context) ([]dronetype.DroneType, error) {
+	return nil, nil
 }

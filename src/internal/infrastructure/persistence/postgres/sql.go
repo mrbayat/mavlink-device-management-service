@@ -356,3 +356,12 @@ SELECT ca_config_enc, server_config_enc, ca_enc_key_id, router_address, created_
 FROM system_settings
 WHERE id = true`
 )
+
+const droneTypeColumns = `name, created_at, updated_at`
+
+const (
+	sqlDroneTypeList = `
+SELECT ` + droneTypeColumns + `
+FROM drone_types
+ORDER BY name ASC`
+)

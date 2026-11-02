@@ -1,0 +1,2 @@
+DELETE FROM drone_types
+WHERE name IN ('VTOL', 'FIXED_WING', 'MULTIROTOR');
