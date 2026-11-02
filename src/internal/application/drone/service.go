@@ -60,6 +60,34 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, err
 	return s.repo.List(ctx, filter)
 }
 
+// Deactivate marks an existing drone inactive and stores the result.
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domdrone.Drone, error) {
+	return s.apply(ctx, id, func(got *domdrone.Drone) error {
+		return got.Deactivate(actor)
+	})
+}
+
+// Activate marks an existing drone active and stores the result.
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (domdrone.Drone, error) {
+	return s.apply(ctx, id, func(got *domdrone.Drone) error {
+		return got.Activate(actor)
+	})
+}
+
+func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domdrone.Drone) error) (domdrone.Drone, error) {
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return domdrone.Drone{}, err
+	}
+	if err := fn(&got); err != nil {
+		return domdrone.Drone{}, err
+	}
+	if err := s.repo.Update(ctx, got); err != nil {
+		return domdrone.Drone{}, err
+	}
+	return got, nil
+}
+
 func (s *Service) requireType(ctx context.Context, typeName string) error {
 	ok, err := s.types.Exists(ctx, typeName)
 	if err != nil {

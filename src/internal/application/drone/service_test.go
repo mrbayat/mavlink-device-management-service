@@ -100,6 +100,61 @@ func TestList_RejectsInvalidStatus(t *testing.T) {
 	}
 }
 
+func TestDeactivateActivate_Lifecycle(t *testing.T) {
+	t.Parallel()
+	svc, repo := newVTOLService()
+	created := mustCreateDrone(t, svc)
+
+	got, err := svc.Deactivate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != domdrone.StatusInactive || got.DeactivatedAt == nil || got.DeactivatedBy == nil {
+		t.Fatalf("got=%+v", got)
+	}
+	stored, err := repo.Get(context.Background(), created.ID)
+	if err != nil || stored.Status != domdrone.StatusInactive {
+		t.Fatalf("stored=%+v err=%v", stored, err)
+	}
+	if _, err := svc.Deactivate(context.Background(), testActor, created.ID); err != domain.ErrDroneAlreadyInactive {
+		t.Fatalf("got %v", err)
+	}
+
+	activated, err := svc.Activate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if activated.Status != domdrone.StatusActive || activated.DeactivatedAt != nil || activated.DeactivatedBy != nil {
+		t.Fatalf("activated=%+v", activated)
+	}
+	if _, err := svc.Activate(context.Background(), testActor, created.ID); err != domain.ErrDroneAlreadyActive {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestActivate_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{})
+	_, err := svc.Activate(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrDroneNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func newVTOLService() (*appdrone.Service, *memDrones) {
+	repo := &memDrones{}
+	return appdrone.NewService(repo, &memDroneTypes{names: map[string]bool{dronetype.NameVTOL: true}}), repo
+}
+
+func mustCreateDrone(t *testing.T, svc *appdrone.Service) domdrone.Drone {
+	t.Helper()
+	created, err := svc.Create(context.Background(), testActor, "alpha-1", dronetype.NameVTOL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created
+}
+
 type memDrones struct {
 	rows []domdrone.Drone
 	last domdrone.ListFilter
@@ -108,6 +163,25 @@ type memDrones struct {
 func (m *memDrones) Create(_ context.Context, d domdrone.Drone) error {
 	m.rows = append(m.rows, d)
 	return nil
+}
+
+func (m *memDrones) Update(_ context.Context, d domdrone.Drone) error {
+	for i, row := range m.rows {
+		if row.ID == d.ID {
+			m.rows[i] = d
+			return nil
+		}
+	}
+	return domain.ErrDroneNotFound
+}
+
+func (m *memDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			return row, nil
+		}
+	}
+	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
 func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {

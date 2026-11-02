@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	"mavlink-device-management-service/internal/config"
+	"mavlink-device-management-service/internal/domain"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -110,6 +112,65 @@ func TestDronesList_RejectsBadPage(t *testing.T) {
 	}
 }
 
+func TestDronesDeactivateActivate_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.POST("/drones", h.Create)
+	r.POST("/drones/:id/deactivate", h.Deactivate)
+	r.POST("/drones/:id/activate", h.Activate)
+	id := mustCreateDroneID(t, r)
+
+	w := postJSON(r, "/drones/"+id+"/deactivate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("deactivate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var inactive dto.DroneResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &inactive); err != nil {
+		t.Fatal(err)
+	}
+	if inactive.Status != string(domdrone.StatusInactive) || inactive.DeactivatedAt == nil || inactive.DeactivatedBy == nil {
+		t.Fatalf("inactive=%+v", inactive)
+	}
+
+	w = postJSON(r, "/drones/"+id+"/activate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("activate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var active dto.DroneResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &active); err != nil {
+		t.Fatal(err)
+	}
+	if active.Status != string(domdrone.StatusActive) || active.DeactivatedAt != nil || active.DeactivatedBy != nil {
+		t.Fatalf("active=%+v", active)
+	}
+}
+
+func TestDronesActivate_Conflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.POST("/drones", h.Create)
+	r.POST("/drones/:id/activate", h.Activate)
+	w := postJSON(r, "/drones/"+mustCreateDroneID(t, r)+"/activate", "", testActor)
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func mustCreateDroneID(t *testing.T, r http.Handler) string {
+	t.Helper()
+	created := postJSON(r, "/drones", `{"display_name":"alpha-1","type":"VTOL"}`, testActor)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	var body dto.DroneResponse
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.ID
+}
+
 func newDronesHandler() *Drones {
 	return NewDrones(
 		appdrone.NewService(
@@ -128,6 +189,25 @@ type memDronesRepo struct {
 func (m *memDronesRepo) Create(_ context.Context, d domdrone.Drone) error {
 	m.rows = append(m.rows, d)
 	return nil
+}
+
+func (m *memDronesRepo) Update(_ context.Context, d domdrone.Drone) error {
+	for i, row := range m.rows {
+		if row.ID == d.ID {
+			m.rows[i] = d
+			return nil
+		}
+	}
+	return domain.ErrDroneNotFound
+}
+
+func (m *memDronesRepo) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			return row, nil
+		}
+	}
+	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
 func (m *memDronesRepo) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {

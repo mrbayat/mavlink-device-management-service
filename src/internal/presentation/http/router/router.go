@@ -119,6 +119,8 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g := r.Group("/api/management/v1/drones", operator...)
 		g.GET("", h.Drones.List)
 		g.POST("", h.Drones.Create)
+		g.POST("/:id/deactivate", h.Drones.Deactivate)
+		g.POST("/:id/activate", h.Drones.Activate)
 	}
 	return r
 }

@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
@@ -40,6 +42,34 @@ func (r *DroneRepository) Create(ctx context.Context, d drone.Drone) error {
 		return domain.ErrInvalidDroneType
 	}
 	return err
+}
+
+// Update stores activate or deactivate. It does not insert a new row.
+func (r *DroneRepository) Update(ctx context.Context, d drone.Drone) error {
+	tag, err := r.pool.exec(ctx, sqlDroneUpdate,
+		d.ID,
+		string(d.Status),
+		d.UpdatedAt,
+		d.DeactivatedAt,
+		d.UpdatedBy,
+		d.DeactivatedBy,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrDroneNotFound
+	}
+	return nil
+}
+
+// Get returns one row or ErrDroneNotFound.
+func (r *DroneRepository) Get(ctx context.Context, id uuid.UUID) (drone.Drone, error) {
+	got, err := scanDrone(r.pool.queryRow(ctx, sqlDroneGet, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return drone.Drone{}, domain.ErrDroneNotFound
+	}
+	return got, err
 }
 
 // List returns a page ordered by created_at then id.

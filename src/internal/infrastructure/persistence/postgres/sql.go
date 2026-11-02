@@ -385,6 +385,20 @@ INSERT INTO drones (
 	$6, $7, $8, $9, $10, $11
 )`
 
+	sqlDroneUpdate = `
+UPDATE drones
+SET status = $2,
+	updated_at = $3,
+	deactivated_at = $4,
+	updated_by = $5,
+	deactivated_by = $6
+WHERE id = $1`
+
+	sqlDroneGet = `
+SELECT ` + droneColumns + `
+FROM drones
+WHERE id = $1`
+
 	sqlDroneList = `
 SELECT ` + droneColumns + `
 FROM drones`

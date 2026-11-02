@@ -1,15 +1,18 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	"mavlink-device-management-service/internal/config"
+	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -65,6 +68,34 @@ func (h *Drones) List(c *gin.Context) {
 		Limit: q.Limit,
 		Page:  q.Page,
 	})
+}
+
+// Deactivate handles POST /api/management/v1/drones/:id/deactivate.
+func (h *Drones) Deactivate(c *gin.Context) {
+	h.mutate(c, h.app.Deactivate)
+}
+
+// Activate handles POST /api/management/v1/drones/:id/activate.
+func (h *Drones) Activate(c *gin.Context) {
+	h.mutate(c, h.app.Activate)
+}
+
+func (h *Drones) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (domdrone.Drone, error)) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	got, err := fn(c.Request.Context(), actor, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromDrone(got))
 }
 
 func (h *Drones) parseListQuery(c *gin.Context) (appdrone.ListInput, bool) {

@@ -219,6 +219,20 @@ func TestDronesList_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDronesActivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/drones/01900000-0000-7000-8000-0000000000ff/activate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestDronesDeactivate_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/drones/01900000-0000-7000-8000-0000000000ff/deactivate", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -432,6 +446,14 @@ type memRouterDrones struct{}
 
 func (memRouterDrones) Create(context.Context, domdrone.Drone) error {
 	return nil
+}
+
+func (memRouterDrones) Update(context.Context, domdrone.Drone) error {
+	return domain.ErrDroneNotFound
+}
+
+func (memRouterDrones) Get(context.Context, uuid.UUID) (domdrone.Drone, error) {
+	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
 func (memRouterDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
