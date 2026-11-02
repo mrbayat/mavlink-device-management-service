@@ -69,6 +69,13 @@ var (
 	ErrDroneNotFound        = errors.New("drone not found")
 	ErrDroneAlreadyInactive = errors.New("drone is already inactive")
 	ErrDroneAlreadyActive   = errors.New("drone is already active")
+
+	ErrInvalidDMLink           = errors.New("dm link is invalid")
+	ErrInvalidDMLinkIdentifier = errors.New("dm link identifier is invalid")
+	ErrDMLinkNotFound          = errors.New("dm link not found")
+	ErrDMLinkConflict          = errors.New("dm link already exists")
+	ErrDMLinkAlreadyInactive   = errors.New("dm link is already inactive")
+	ErrDMLinkAlreadyActive     = errors.New("dm link is already active")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -108,7 +115,9 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSoftwarePackageContentType),
 		errors.Is(err, ErrInvalidSoftwarePackageIsLatest),
 		errors.Is(err, ErrSoftwarePackageTooLarge),
-		errors.Is(err, ErrInvalidDroneType):
+		errors.Is(err, ErrInvalidDroneType),
+		errors.Is(err, ErrInvalidDMLink),
+		errors.Is(err, ErrInvalidDMLinkIdentifier):
 		return true
 	}
 	return false
