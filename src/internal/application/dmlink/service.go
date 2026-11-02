@@ -2,15 +2,26 @@ package dmlink
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
 	appcert "mavlink-device-management-service/internal/application/cert"
+	"mavlink-device-management-service/internal/domain"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	"mavlink-device-management-service/internal/domain/port"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
+
+// ListInput is one page of DM Links plus optional search fields.
+type ListInput struct {
+	Limit        int
+	Page         int
+	Status       string
+	DisplayName  string
+	IdentifierID int64
+}
 
 // ClientIssuer mints client certificates signed by the ops CA.
 type ClientIssuer interface {
@@ -97,6 +108,29 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 		return domdmlink.Link{}, err
 	}
 	return link, nil
+}
+
+// List returns one page of DM Links. page is 1-based; the repository still uses a row skip.
+func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, error) {
+	filter, err := listFilter(in)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.List(ctx, filter)
+}
+
+func listFilter(in ListInput) (domdmlink.ListFilter, error) {
+	status := domdmlink.Status(strings.TrimSpace(in.Status))
+	if status != "" && status != domdmlink.StatusActive && status != domdmlink.StatusInactive {
+		return domdmlink.ListFilter{}, domain.ErrInvalidStatus
+	}
+	return domdmlink.ListFilter{
+		Status:       status,
+		DisplayName:  strings.TrimSpace(in.DisplayName),
+		IdentifierID: in.IdentifierID,
+		Limit:        in.Limit,
+		Offset:       (in.Page - 1) * in.Limit,
+	}, nil
 }
 
 func (s *Service) issueClient(ctx context.Context, id uuid.UUID) (appcert.IssuedClient, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -12,10 +13,12 @@ import (
 
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
+	"mavlink-device-management-service/internal/config"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/dto"
+	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
@@ -43,6 +46,9 @@ func TestDMLinksCreate_UsesPrincipal(t *testing.T) {
 	if body.Fingerprint == "" || body.CreatedBy != testActor.String() {
 		t.Fatalf("body=%+v", body)
 	}
+	if body.DaysUntilExpiry < 0 {
+		t.Fatalf("days_until_expiry=%d", body.DaysUntilExpiry)
+	}
 	raw := w.Body.String()
 	for _, banned := range []string{`"certificate"`, `"private_key"`, `"material_enc"`, `"enc_key_id"`} {
 		if strings.Contains(raw, banned) {
@@ -62,12 +68,76 @@ func TestDMLinksCreate_RejectsUnknownField(t *testing.T) {
 	}
 }
 
-func newDMLinksHandler(t *testing.T) *DMLinks {
-	t.Helper()
-	cipher, err := appcrypto.NewSettingsCipher(dmLinkTestSettingsKey, "v1")
-	if err != nil {
+func TestDMLinksList_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	repo := &memDMLinksRepo{rows: []domdmlink.Link{{
+		DisplayName:  "link-1",
+		Status:       domdmlink.StatusActive,
+		IdentifierID: 1000,
+		Fingerprint:  strings.Repeat("ab", 32),
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.AddDate(0, 0, 10),
+		CreatedBy:    testActor,
+		UpdatedBy:    testActor,
+	}}}
+	h := NewDMLinks(
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memDMLinkCASource{}, appcert.NewIssuer(), mustDMLinkCipher(t), memDMLinkTx{}),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links?status=ACTIVE&display_name=link&identifier_id=1000&limit=10&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.DMLinkListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
+	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+		t.Fatalf("list=%+v", got)
+	}
+	if got.Items[0].DisplayName != "link-1" || got.Items[0].DaysUntilExpiry < 9 {
+		t.Fatalf("item=%+v", got.Items[0])
+	}
+	if strings.Contains(rec.Body.String(), "material_enc") {
+		t.Fatalf("list must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestDMLinksList_RejectsBadPage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links?page=0", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDMLinksList_RejectsBadIdentifierID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links?identifier_id=abc", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func newDMLinksHandler(t *testing.T) *DMLinks {
+	t.Helper()
 	issued, err := appcert.NewIssuer().IssueCA()
 	if err != nil {
 		t.Fatal(err)
@@ -88,14 +158,45 @@ func newDMLinksHandler(t *testing.T) *DMLinks {
 			UpdatedAt: now,
 		}},
 		appcert.NewIssuer(),
-		cipher,
+		mustDMLinkCipher(t),
 		memDMLinkTx{},
-	), response.New())
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 }
 
-type memDMLinksRepo struct{}
+func mustDMLinkCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(dmLinkTestSettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
 
-func (memDMLinksRepo) Create(context.Context, domdmlink.Link, []byte, string) error { return nil }
+type memDMLinksRepo struct {
+	rows []domdmlink.Link
+}
+
+func (m *memDMLinksRepo) Create(_ context.Context, link domdmlink.Link, _ []byte, _ string) error {
+	m.rows = append(m.rows, link)
+	return nil
+}
+
+func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
+	var out []domdmlink.Link
+	for _, row := range m.rows {
+		if filter.Status != "" && row.Status != filter.Status {
+			continue
+		}
+		if filter.DisplayName != "" && !strings.Contains(row.DisplayName, filter.DisplayName) {
+			continue
+		}
+		if filter.IdentifierID > 0 && row.IdentifierID != filter.IdentifierID {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
 
 type memIdentifierCounters struct {
 	next int64

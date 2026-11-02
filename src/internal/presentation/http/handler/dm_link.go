@@ -3,10 +3,13 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -18,11 +21,12 @@ import (
 type DMLinks struct {
 	app  *appdmlink.Service
 	resp response.Responder
+	list config.ListConfig
 }
 
 // NewDMLinks wires the use case supplied by composition.
-func NewDMLinks(app *appdmlink.Service, resp response.Responder) *DMLinks {
-	return &DMLinks{app: app, resp: resp}
+func NewDMLinks(app *appdmlink.Service, resp response.Responder, list config.ListConfig) *DMLinks {
+	return &DMLinks{app: app, resp: resp, list: list}
 }
 
 // Create handles POST /api/management/v1/dm-links.
@@ -42,6 +46,56 @@ func (h *DMLinks) Create(c *gin.Context) {
 		return
 	}
 	h.resp.JSON(c, http.StatusCreated, dto.FromDMLink(link))
+}
+
+// List handles GET /api/management/v1/dm-links.
+func (h *DMLinks) List(c *gin.Context) {
+	q, ok := h.parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.app.List(c.Request.Context(), q)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.DMLinkListResponse{
+		Items: dto.FromDMLinks(items),
+		Limit: q.Limit,
+		Page:  q.Page,
+	})
+}
+
+func (h *DMLinks) parseListQuery(c *gin.Context) (appdmlink.ListInput, bool) {
+	in := appdmlink.ListInput{
+		Limit:       h.list.DefaultLimit,
+		Page:        h.list.DefaultPage,
+		Status:      strings.TrimSpace(c.Query("status")),
+		DisplayName: strings.TrimSpace(c.Query("display_name")),
+	}
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > h.list.MaxLimit {
+			return appdmlink.ListInput{}, false
+		}
+		in.Limit = n
+	}
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return appdmlink.ListInput{}, false
+		}
+		in.Page = n
+	}
+	if raw := strings.TrimSpace(c.Query("identifier_id")); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 1 {
+			return appdmlink.ListInput{}, false
+		}
+		in.IdentifierID = n
+	}
+	return in, true
 }
 
 func (h *DMLinks) fail(c *gin.Context, err error) {

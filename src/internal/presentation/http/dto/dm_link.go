@@ -1,6 +1,10 @@
 package dto
 
-import "mavlink-device-management-service/internal/domain/dmlink"
+import (
+	"time"
+
+	"mavlink-device-management-service/internal/domain/dmlink"
+)
 
 // CreateDMLinkRequest is the create body. Extra fields are rejected by binding.
 type CreateDMLinkRequest struct {
@@ -10,38 +14,60 @@ type CreateDMLinkRequest struct {
 
 // DMLinkResponse is one DM Link on the wire (no PEM or sealed material).
 type DMLinkResponse struct {
-	ID            string  `json:"id"`
-	IdentifierID  int64   `json:"identifier_id"`
-	DisplayName   string  `json:"display_name"`
-	Description   string  `json:"description"`
-	Status        string  `json:"status"`
-	Fingerprint   string  `json:"fingerprint"`
-	NotBefore     string  `json:"not_before"`
-	NotAfter      string  `json:"not_after"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     string  `json:"updated_at"`
-	DeactivatedAt *string `json:"deactivated_at"`
-	CreatedBy     string  `json:"created_by"`
-	UpdatedBy     string  `json:"updated_by"`
-	DeactivatedBy *string `json:"deactivated_by"`
+	ID              string  `json:"id"`
+	IdentifierID    int64   `json:"identifier_id"`
+	DisplayName     string  `json:"display_name"`
+	Description     string  `json:"description"`
+	Status          string  `json:"status"`
+	Fingerprint     string  `json:"fingerprint"`
+	NotBefore       string  `json:"not_before"`
+	NotAfter        string  `json:"not_after"`
+	DaysUntilExpiry int     `json:"days_until_expiry"`
+	CreatedAt       string  `json:"created_at"`
+	UpdatedAt       string  `json:"updated_at"`
+	DeactivatedAt   *string `json:"deactivated_at"`
+	CreatedBy       string  `json:"created_by"`
+	UpdatedBy       string  `json:"updated_by"`
+	DeactivatedBy   *string `json:"deactivated_by"`
+}
+
+// DMLinkListResponse is a page of DM Links.
+type DMLinkListResponse struct {
+	Items []DMLinkResponse `json:"items"`
+	Limit int              `json:"limit"`
+	Page  int              `json:"page"`
 }
 
 // FromDMLink maps a domain DM Link to the HTTP body.
 func FromDMLink(l dmlink.Link) DMLinkResponse {
 	return DMLinkResponse{
-		ID:            l.ID.String(),
-		IdentifierID:  l.IdentifierID,
-		DisplayName:   l.DisplayName,
-		Description:   l.Description,
-		Status:        string(l.Status),
-		Fingerprint:   l.Fingerprint,
-		NotBefore:     rfc3339UTC(l.NotBefore),
-		NotAfter:      rfc3339UTC(l.NotAfter),
-		CreatedAt:     rfc3339UTC(l.CreatedAt),
-		UpdatedAt:     rfc3339UTC(l.UpdatedAt),
-		DeactivatedAt: rfc3339UTCPtr(l.DeactivatedAt),
-		CreatedBy:     l.CreatedBy.String(),
-		UpdatedBy:     l.UpdatedBy.String(),
-		DeactivatedBy: uuidStringPtr(l.DeactivatedBy),
+		ID:              l.ID.String(),
+		IdentifierID:    l.IdentifierID,
+		DisplayName:     l.DisplayName,
+		Description:     l.Description,
+		Status:          string(l.Status),
+		Fingerprint:     l.Fingerprint,
+		NotBefore:       rfc3339UTC(l.NotBefore),
+		NotAfter:        rfc3339UTC(l.NotAfter),
+		DaysUntilExpiry: daysUntilExpiry(l.NotAfter),
+		CreatedAt:       rfc3339UTC(l.CreatedAt),
+		UpdatedAt:       rfc3339UTC(l.UpdatedAt),
+		DeactivatedAt:   rfc3339UTCPtr(l.DeactivatedAt),
+		CreatedBy:       l.CreatedBy.String(),
+		UpdatedBy:       l.UpdatedBy.String(),
+		DeactivatedBy:   uuidStringPtr(l.DeactivatedBy),
 	}
+}
+
+// FromDMLinks maps a page of DM Links to HTTP items.
+func FromDMLinks(items []dmlink.Link) []DMLinkResponse {
+	out := make([]DMLinkResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, FromDMLink(item))
+	}
+	return out
+}
+
+func daysUntilExpiry(notAfter time.Time) int {
+	return int(notAfter.UTC().Sub(time.Now().UTC()) / (24 * time.Hour))
 }

@@ -74,6 +74,40 @@ func TestCreate_RejectsLowIdentifier(t *testing.T) {
 	}
 }
 
+func TestList_AppliesFiltersAndOffset(t *testing.T) {
+	t.Parallel()
+	repo := &memDMLinks{rows: []storedDMLink{
+		{link: domdmlink.Link{DisplayName: "link-1", Status: domdmlink.StatusActive, IdentifierID: 1000}},
+		{link: domdmlink.Link{DisplayName: "other", Status: domdmlink.StatusInactive, IdentifierID: 1001}},
+		{link: domdmlink.Link{DisplayName: "link-2", Status: domdmlink.StatusActive, IdentifierID: 1002}},
+	}}
+	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
+	got, err := svc.List(context.Background(), appdmlink.ListInput{
+		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "link", IdentifierID: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].DisplayName != "link-2" {
+		t.Fatalf("got=%+v", got)
+	}
+	if repo.last.Status != domdmlink.StatusActive || repo.last.DisplayName != "link" {
+		t.Fatalf("filter=%+v", repo.last)
+	}
+	if repo.last.Limit != 1 || repo.last.Offset != 1 {
+		t.Fatalf("page=%+v", repo.last)
+	}
+}
+
+func TestList_RejectsInvalidStatus(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
+	_, err := svc.List(context.Background(), appdmlink.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
+	if err != domain.ErrInvalidStatus {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func newDMLinkService(t *testing.T, repo *memDMLinks, counters *memCounters) *appdmlink.Service {
 	t.Helper()
 	return appdmlink.NewService(
@@ -131,6 +165,7 @@ type storedDMLink struct {
 
 type memDMLinks struct {
 	rows []storedDMLink
+	last domdmlink.ListFilter
 }
 
 func (m *memDMLinks) Create(_ context.Context, link domdmlink.Link, materialEnc []byte, encKeyID string) error {
@@ -140,6 +175,31 @@ func (m *memDMLinks) Create(_ context.Context, link domdmlink.Link, materialEnc 
 		encKeyID:    encKeyID,
 	})
 	return nil
+}
+
+func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
+	m.last = filter
+	var out []domdmlink.Link
+	for _, row := range m.rows {
+		if filter.Status != "" && row.link.Status != filter.Status {
+			continue
+		}
+		if filter.DisplayName != "" && !strings.Contains(row.link.DisplayName, filter.DisplayName) {
+			continue
+		}
+		if filter.IdentifierID > 0 && row.link.IdentifierID != filter.IdentifierID {
+			continue
+		}
+		out = append(out, row.link)
+	}
+	if filter.Offset >= len(out) {
+		return nil, nil
+	}
+	end := filter.Offset + filter.Limit
+	if end > len(out) {
+		end = len(out)
+	}
+	return out[filter.Offset:end], nil
 }
 
 type memCounters struct {

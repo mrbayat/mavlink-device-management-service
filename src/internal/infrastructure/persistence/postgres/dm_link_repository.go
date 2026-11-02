@@ -2,6 +2,10 @@ package postgres
 
 import (
 	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/dmlink"
@@ -41,4 +45,57 @@ func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materia
 		return domain.ErrDMLinkConflict
 	}
 	return err
+}
+
+// List returns a page ordered by created_at then id. Sealed material is not loaded.
+func (r *DMLinkRepository) List(ctx context.Context, filter dmlink.ListFilter) ([]dmlink.Link, error) {
+	q, args := dmLinkListQuery(filter)
+	rows, err := r.pool.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (dmlink.Link, error) {
+		return scanDMLinkList(row)
+	})
+}
+
+func dmLinkListQuery(filter dmlink.ListFilter) (string, []any) {
+	var b strings.Builder
+	b.WriteString(sqlDMLinkList)
+	args := make([]any, 0, 5)
+	n := 1
+	and := func(cond string, v any) {
+		if n == 1 {
+			b.WriteString(" WHERE ")
+		} else {
+			b.WriteString(" AND ")
+		}
+		fmt.Fprintf(&b, cond, n)
+		args = append(args, v)
+		n++
+	}
+	if filter.Status != "" {
+		and("status = $%d", string(filter.Status))
+	}
+	if filter.DisplayName != "" {
+		and(`display_name LIKE $%d ESCAPE '\'`, likeContains(filter.DisplayName))
+	}
+	if filter.IdentifierID > 0 {
+		and("identifier_id = $%d", filter.IdentifierID)
+	}
+	fmt.Fprintf(&b, " ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n, n+1)
+	args = append(args, filter.Limit, filter.Offset)
+	return b.String(), args
+}
+
+func scanDMLinkList(row rowScanner) (dmlink.Link, error) {
+	var link dmlink.Link
+	if err := row.Scan(
+		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,
+		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
+		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy,
+	); err != nil {
+		return dmlink.Link{}, err
+	}
+	return link, nil
 }

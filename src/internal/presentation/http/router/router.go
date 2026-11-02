@@ -126,6 +126,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 	}
 	if h.DMLinks != nil {
 		g := r.Group("/api/management/v1/dm-links", operator...)
+		g.GET("", h.DMLinks.List)
 		g.POST("", h.DMLinks.Create)
 	}
 	return r

@@ -108,7 +108,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		appcert.NewIssuer(),
 		settingsCipher,
 		r.pg,
-	), resp)
+	), resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

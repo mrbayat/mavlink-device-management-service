@@ -249,6 +249,13 @@ func TestDMLinks_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDMLinksList_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/dm-links", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -283,7 +290,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			appcert.NewIssuer(),
 			mustRouterCipher(t),
 			memTx{},
-		), response.New()),
+		), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -488,6 +495,10 @@ type memRouterDMLinks struct{}
 
 func (memRouterDMLinks) Create(context.Context, domdmlink.Link, []byte, string) error {
 	return nil
+}
+
+func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
+	return nil, nil
 }
 
 type memRouterIdentifierCounters struct{}

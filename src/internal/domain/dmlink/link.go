@@ -33,6 +33,15 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
+// ListFilter is the repository page and optional search.
+type ListFilter struct {
+	Status       Status
+	DisplayName  string
+	IdentifierID int64 // 0 = unset
+	Limit        int
+	Offset       int
+}
+
 // Link is one DM Link with sealed client-certificate material at rest.
 // Certificate and PrivateKey are held in memory as plaintext; persistence
 // stores them sealed in material_enc. enc_key_id stays outside this aggregate.
