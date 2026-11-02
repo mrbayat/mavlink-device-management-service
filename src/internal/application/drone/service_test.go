@@ -141,6 +141,28 @@ func TestActivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestGet_ReturnsDrone(t *testing.T) {
+	t.Parallel()
+	svc, _ := newVTOLService()
+	created := mustCreateDrone(t, svc)
+	got, err := svc.Get(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != created.ID || got.DisplayName != created.DisplayName {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestGet_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{})
+	_, err := svc.Get(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrDroneNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDelete_SoftDeletesAndHides(t *testing.T) {
 	t.Parallel()
 	svc, repo := newVTOLService()

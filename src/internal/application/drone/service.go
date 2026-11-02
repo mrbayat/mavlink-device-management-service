@@ -46,6 +46,11 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, type
 	return d, nil
 }
 
+// Get returns one drone by id, or ErrDroneNotFound.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdrone.Drone, error) {
+	return s.repo.Get(ctx, id)
+}
+
 // List returns one page of drones. page is 1-based; the repository still uses a row skip.
 func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, error) {
 	filter, err := listFilter(in)

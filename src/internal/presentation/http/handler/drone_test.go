@@ -112,6 +112,43 @@ func TestDronesList_RejectsBadPage(t *testing.T) {
 	}
 }
 
+func TestDronesGet_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.POST("/drones", h.Create)
+	r.GET("/drones/:id", h.Get)
+	id := mustCreateDroneID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/drones/"+id, nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.DroneResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.DisplayName != "alpha-1" || got.Type != dronetype.NameVTOL {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestDronesGet_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.GET("/drones/:id", h.Get)
+	req := httptest.NewRequest(http.MethodGet, "/drones/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestDronesDeactivateActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := newDronesHandler()
