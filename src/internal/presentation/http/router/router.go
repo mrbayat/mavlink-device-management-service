@@ -123,6 +123,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.PUT("/:id", h.Drones.Update)
 		g.POST("/:id/deactivate", h.Drones.Deactivate)
 		g.POST("/:id/activate", h.Drones.Activate)
+		g.DELETE("/:id", h.Drones.Delete)
 	}
 	if h.DMLinks != nil {
 		g := r.Group("/api/management/v1/dm-links", operator...)

@@ -188,3 +188,27 @@ func TestActivate_ActiveDrone(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestDelete_SoftDeletes(t *testing.T) {
+	t.Parallel()
+	d, err := drone.New("alpha-1", dronetype.NameVTOL, "", testActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := d.Status
+	if err := d.Delete(testActor); err != nil {
+		t.Fatal(err)
+	}
+	if d.DeletedAt == nil || d.DeletedBy == nil || *d.DeletedBy != testActor {
+		t.Fatalf("deleted=%+v", d)
+	}
+	if d.Status != status {
+		t.Fatalf("status changed=%+v", d)
+	}
+	if err := d.Delete(testActor); err != domain.ErrDroneNotFound {
+		t.Fatalf("got %v", err)
+	}
+	if err := d.Activate(testActor); err != domain.ErrDroneNotFound {
+		t.Fatalf("activate got %v", err)
+	}
+}

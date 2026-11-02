@@ -158,6 +158,23 @@ func TestDronesActivate_Conflict(t *testing.T) {
 	}
 }
 
+func TestDronesDelete_NoContent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.POST("/drones", h.Create)
+	r.DELETE("/drones/:id", h.Delete)
+	id := mustCreateDroneID(t, r)
+	w := deleteJSON(r, "/drones/"+id, testActor)
+	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+	w = deleteJSON(r, "/drones/"+id, testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("second delete status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestDronesUpdate_OK(t *testing.T) {
 	r := newDroneUpdateRouter()
 	id := mustCreateDroneID(t, r)
@@ -238,7 +255,7 @@ func (m *memDronesRepo) Create(_ context.Context, d domdrone.Drone) error {
 
 func (m *memDronesRepo) Update(_ context.Context, d domdrone.Drone) error {
 	for i, row := range m.rows {
-		if row.ID == d.ID {
+		if row.ID == d.ID && row.DeletedAt == nil {
 			m.rows[i] = d
 			return nil
 		}
@@ -248,7 +265,7 @@ func (m *memDronesRepo) Update(_ context.Context, d domdrone.Drone) error {
 
 func (m *memDronesRepo) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) {
 	for _, row := range m.rows {
-		if row.ID == id {
+		if row.ID == id && row.DeletedAt == nil {
 			return row, nil
 		}
 	}
@@ -258,6 +275,9 @@ func (m *memDronesRepo) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, er
 func (m *memDronesRepo) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {
 	var out []domdrone.Drone
 	for _, row := range m.rows {
+		if row.DeletedAt != nil {
+			continue
+		}
 		if filter.Type != "" && row.Type != filter.Type {
 			continue
 		}

@@ -141,6 +141,24 @@ func TestActivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestDelete_SoftDeletesAndHides(t *testing.T) {
+	t.Parallel()
+	svc, repo := newVTOLService()
+	created := mustCreateDrone(t, svc)
+	if err := svc.Delete(context.Background(), testActor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.rows) != 1 || repo.rows[0].DeletedAt == nil || repo.rows[0].DeletedBy == nil {
+		t.Fatalf("stored=%+v", repo.rows)
+	}
+	if _, err := repo.Get(context.Background(), created.ID); err != domain.ErrDroneNotFound {
+		t.Fatalf("get after delete: %v", err)
+	}
+	if err := svc.Delete(context.Background(), testActor, created.ID); err != domain.ErrDroneNotFound {
+		t.Fatalf("second delete: %v", err)
+	}
+}
+
 func TestUpdate_PersistsFields(t *testing.T) {
 	t.Parallel()
 	svc, repo := newCatalogService()
@@ -213,7 +231,7 @@ func (m *memDrones) Create(_ context.Context, d domdrone.Drone) error {
 
 func (m *memDrones) Update(_ context.Context, d domdrone.Drone) error {
 	for i, row := range m.rows {
-		if row.ID == d.ID {
+		if row.ID == d.ID && row.DeletedAt == nil {
 			m.rows[i] = d
 			return nil
 		}
@@ -223,7 +241,7 @@ func (m *memDrones) Update(_ context.Context, d domdrone.Drone) error {
 
 func (m *memDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) {
 	for _, row := range m.rows {
-		if row.ID == id {
+		if row.ID == id && row.DeletedAt == nil {
 			return row, nil
 		}
 	}
@@ -234,6 +252,9 @@ func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdr
 	m.last = filter
 	var out []domdrone.Drone
 	for _, row := range m.rows {
+		if row.DeletedAt != nil {
+			continue
+		}
 		if filter.Type != "" && row.Type != filter.Type {
 			continue
 		}

@@ -92,6 +92,24 @@ func (h *Drones) Activate(c *gin.Context) {
 	h.mutate(c, h.app.Activate)
 }
 
+// Delete handles DELETE /api/management/v1/drones/:id.
+func (h *Drones) Delete(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	if err := h.app.Delete(c.Request.Context(), actor, id); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.Empty(c, http.StatusNoContent)
+}
+
 func (h *Drones) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (domdrone.Drone, error)) {
 	id, ok := parsePathID(c)
 	if !ok {

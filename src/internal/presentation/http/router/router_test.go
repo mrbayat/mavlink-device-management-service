@@ -235,6 +235,13 @@ func TestDronesDeactivate_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDronesDelete_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodDelete, "/api/management/v1/drones/01900000-0000-7000-8000-0000000000ff", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestDronesUpdate_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPut, "/api/management/v1/drones/01900000-0000-7000-8000-0000000000ff", strings.NewReader(`{"display_name":"beta-2","type":"VTOL"}`), "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {

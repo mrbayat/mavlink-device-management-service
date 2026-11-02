@@ -44,9 +44,11 @@ type Drone struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeactivatedAt *time.Time
+	DeletedAt     *time.Time
 	CreatedBy     uuid.UUID
 	UpdatedBy     uuid.UUID
 	DeactivatedBy *uuid.UUID
+	DeletedBy     *uuid.UUID
 }
 
 // New builds an active drone with a UUIDv7 id. typeName must be a drone_types.name.
@@ -78,7 +80,7 @@ func New(displayName, typeName, description string, actor uuid.UUID) (Drone, err
 
 // Update replaces display_name, type, and description. Status is unchanged.
 func (d *Drone) Update(actor uuid.UUID, displayName, typeName, description string) error {
-	if err := requireActor(actor); err != nil {
+	if err := d.requireMutable(actor); err != nil {
 		return err
 	}
 	name, typ, desc, err := parseFields(displayName, typeName, description)
@@ -95,7 +97,7 @@ func (d *Drone) Update(actor uuid.UUID, displayName, typeName, description strin
 
 // Deactivate marks an active drone inactive.
 func (d *Drone) Deactivate(actor uuid.UUID) error {
-	if err := requireActor(actor); err != nil {
+	if err := d.requireMutable(actor); err != nil {
 		return err
 	}
 	if d.Status == StatusInactive {
@@ -112,7 +114,7 @@ func (d *Drone) Deactivate(actor uuid.UUID) error {
 
 // Activate marks an inactive drone active and clears deactivation fields.
 func (d *Drone) Activate(actor uuid.UUID) error {
-	if err := requireActor(actor); err != nil {
+	if err := d.requireMutable(actor); err != nil {
 		return err
 	}
 	if d.Status == StatusActive {
@@ -127,9 +129,33 @@ func (d *Drone) Activate(actor uuid.UUID) error {
 	return nil
 }
 
+// Delete soft-deletes the drone. Status is preserved.
+func (d *Drone) Delete(actor uuid.UUID) error {
+	if err := d.requireMutable(actor); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	d.DeletedAt = &now
+	d.DeletedBy = &actor
+	d.UpdatedBy = actor
+	d.UpdatedAt = now
+	return nil
+}
+
 func requireActor(actor uuid.UUID) error {
 	if actor == uuid.Nil {
 		return domain.ErrInvalidCreatedBy
+	}
+	return nil
+}
+
+// requireMutable rejects nil actors and soft-deleted drones (treated as not found).
+func (d *Drone) requireMutable(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	if d.DeletedAt != nil {
+		return domain.ErrDroneNotFound
 	}
 	return nil
 }

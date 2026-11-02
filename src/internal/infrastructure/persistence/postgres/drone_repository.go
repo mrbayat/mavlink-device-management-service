@@ -34,9 +34,11 @@ func (r *DroneRepository) Create(ctx context.Context, d drone.Drone) error {
 		d.CreatedAt,
 		d.UpdatedAt,
 		d.DeactivatedAt,
+		d.DeletedAt,
 		d.CreatedBy,
 		d.UpdatedBy,
 		d.DeactivatedBy,
+		d.DeletedBy,
 	)
 	if isForeignKeyViolation(err) {
 		return domain.ErrInvalidDroneType
@@ -44,7 +46,7 @@ func (r *DroneRepository) Create(ctx context.Context, d drone.Drone) error {
 	return err
 }
 
-// Update stores field edits and activate/deactivate. It does not insert a new row.
+// Update stores field edits, activate/deactivate, or soft-delete. It does not insert a new row.
 func (r *DroneRepository) Update(ctx context.Context, d drone.Drone) error {
 	tag, err := r.pool.exec(ctx, sqlDroneUpdate,
 		d.ID,
@@ -54,8 +56,10 @@ func (r *DroneRepository) Update(ctx context.Context, d drone.Drone) error {
 		string(d.Status),
 		d.UpdatedAt,
 		d.DeactivatedAt,
+		d.DeletedAt,
 		d.UpdatedBy,
 		d.DeactivatedBy,
+		d.DeletedBy,
 	)
 	if isForeignKeyViolation(err) {
 		return domain.ErrInvalidDroneType
@@ -96,11 +100,7 @@ func droneListQuery(filter drone.ListFilter) (string, []any) {
 	args := make([]any, 0, 5)
 	n := 1
 	and := func(cond string, v any) {
-		if n == 1 {
-			b.WriteString(" WHERE ")
-		} else {
-			b.WriteString(" AND ")
-		}
+		b.WriteString(" AND ")
 		fmt.Fprintf(&b, cond, n)
 		args = append(args, v)
 		n++
@@ -123,7 +123,8 @@ func scanDrone(row rowScanner) (drone.Drone, error) {
 	var d drone.Drone
 	if err := row.Scan(
 		&d.ID, &d.DisplayName, &d.Type, &d.Description, &d.Status,
-		&d.CreatedAt, &d.UpdatedAt, &d.DeactivatedAt, &d.CreatedBy, &d.UpdatedBy, &d.DeactivatedBy,
+		&d.CreatedAt, &d.UpdatedAt, &d.DeactivatedAt, &d.DeletedAt,
+		&d.CreatedBy, &d.UpdatedBy, &d.DeactivatedBy, &d.DeletedBy,
 	); err != nil {
 		return drone.Drone{}, err
 	}
