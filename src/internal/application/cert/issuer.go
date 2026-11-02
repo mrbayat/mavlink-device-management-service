@@ -22,6 +22,7 @@ import (
 const (
 	RoleDevice   = "device"
 	RoleGCS      = "gcs"
+	RoleDMLink   = "dm_link"
 	caCommonName = "mavlink-ops-ca"
 	maxIDRunes   = 64
 	maxDNSRunes  = 253
@@ -74,7 +75,7 @@ func (Issuer) IssueClient(caCertPEM, caKeyPEM, id, role string) (IssuedClient, e
 	if err := validateID(id); err != nil {
 		return IssuedClient{}, err
 	}
-	if role != RoleDevice && role != RoleGCS {
+	if role != RoleDevice && role != RoleGCS && role != RoleDMLink {
 		return IssuedClient{}, domain.ErrInvalidCertRole
 	}
 	ca, caKey, err := parseCA(caCertPEM, caKeyPEM)

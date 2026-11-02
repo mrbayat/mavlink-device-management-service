@@ -14,6 +14,7 @@ import (
 
 	"mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
+	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appidentity "mavlink-device-management-service/internal/application/identity"
@@ -21,6 +22,7 @@ import (
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
 	"mavlink-device-management-service/internal/domain/grant"
@@ -240,6 +242,13 @@ func TestDronesUpdate_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDMLinks_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/dm-links", strings.NewReader(`{"display_name":"link-1"}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -267,6 +276,14 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
 		DroneTypes:       handler.NewDroneTypes(appdronetype.NewService(memRouterDroneTypes{}), response.New()),
 		Drones:           handler.NewDrones(appdrone.NewService(memRouterDrones{}, memRouterDroneTypes{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
+		DMLinks: handler.NewDMLinks(appdmlink.NewService(
+			memRouterDMLinks{},
+			memRouterIdentifierCounters{},
+			mustRouterCASource(t),
+			appcert.NewIssuer(),
+			mustRouterCipher(t),
+			memTx{},
+		), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -465,4 +482,16 @@ func (memRouterDrones) Get(context.Context, uuid.UUID) (domdrone.Drone, error) {
 
 func (memRouterDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
 	return nil, nil
+}
+
+type memRouterDMLinks struct{}
+
+func (memRouterDMLinks) Create(context.Context, domdmlink.Link, []byte, string) error {
+	return nil
+}
+
+type memRouterIdentifierCounters struct{}
+
+func (memRouterIdentifierCounters) Next(context.Context, string) (int64, error) {
+	return domdmlink.MinIdentifierID, nil
 }

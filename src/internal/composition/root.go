@@ -11,6 +11,7 @@ import (
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
 	appcreateuser "mavlink-device-management-service/internal/application/createuser"
+	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appgrant "mavlink-device-management-service/internal/application/grant"
@@ -100,6 +101,14 @@ func Build(cfg *config.Config) (*Root, error) {
 	droneTypeRepo := postgres.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
 	drones := handler.NewDrones(appdrone.NewService(postgres.NewDroneRepository(r.pg), droneTypeRepo), resp, cfg.List)
+	dmLinks := handler.NewDMLinks(appdmlink.NewService(
+		postgres.NewDMLinkRepository(r.pg),
+		postgres.NewIdentifierCounterRepository(r.pg),
+		settingsSvc,
+		appcert.NewIssuer(),
+		settingsCipher,
+		r.pg,
+	), resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
@@ -123,6 +132,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			SystemSettings:   systemSettings,
 			DroneTypes:       droneTypes,
 			Drones:           drones,
+			DMLinks:          dmLinks,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,

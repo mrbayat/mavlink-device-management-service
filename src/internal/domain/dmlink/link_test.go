@@ -17,6 +17,7 @@ func TestNew_ActiveLink(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
 	got, err := dmlink.New(
+		uuid.Nil,
 		" link-1 ",
 		"  note  ",
 		dmlink.MinIdentifierID,
@@ -83,31 +84,31 @@ func TestNew_RejectsInvalid(t *testing.T) {
 		want error
 	}{
 		{"nil_actor", func() error {
-			_, err := dmlink.New("n", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, uuid.Nil)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, uuid.Nil)
 			return err
 		}, domain.ErrInvalidCreatedBy},
 		{"identifier_low", func() error {
-			_, err := dmlink.New("n", "", 999, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", 999, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDMLinkIdentifier},
 		{"name_empty", func() error {
-			_, err := dmlink.New("  ", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "  ", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDisplayName},
 		{"name_long", func() error {
-			_, err := dmlink.New(strings.Repeat("n", 51), "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, strings.Repeat("n", 51), "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDisplayName},
 		{"desc_long", func() error {
-			_, err := dmlink.New("n", strings.Repeat("d", 501), dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", strings.Repeat("d", 501), dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDescription},
 		{"bad_fingerprint", func() error {
-			_, err := dmlink.New("n", "", dmlink.MinIdentifierID, cert, key, "not-hex", nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, "not-hex", nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDMLink},
 		{"bad_validity", func() error {
-			_, err := dmlink.New("n", "", dmlink.MinIdentifierID, cert, key, fp, na, nb, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, fp, na, nb, testActor)
 			return err
 		}, domain.ErrInvalidDMLink},
 	}
@@ -167,6 +168,7 @@ func mustNew(t *testing.T) dmlink.Link {
 	t.Helper()
 	now := time.Now().UTC()
 	got, err := dmlink.New(
+		uuid.Nil,
 		"link-1",
 		"",
 		dmlink.MinIdentifierID,

@@ -55,8 +55,10 @@ type Link struct {
 	DeactivatedBy *uuid.UUID
 }
 
-// New builds an active DM Link with a UUIDv7 id. identifierID must already be allocated.
+// New builds an active DM Link. identifierID must already be allocated.
+// Pass uuid.Nil for id to mint a UUIDv7 (callers that need the CN first pass a pre-minted id).
 func New(
+	id uuid.UUID,
 	displayName, description string,
 	identifierID int64,
 	certificate, privateKey, fingerprint string,
@@ -83,9 +85,11 @@ func New(
 	if err := validateMaterial(cert, key, fp, notBefore, notAfter); err != nil {
 		return Link{}, err
 	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return Link{}, err
+	if id == uuid.Nil {
+		id, err = uuid.NewV7()
+		if err != nil {
+			return Link{}, err
+		}
 	}
 	now := time.Now().UTC()
 	return Link{

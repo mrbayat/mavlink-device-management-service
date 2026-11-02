@@ -406,3 +406,26 @@ WHERE id = $1`
 SELECT ` + droneColumns + `
 FROM drones`
 )
+
+const (
+	sqlIdentifierCounterBump = `
+UPDATE identifier_counters
+SET value = value + 1
+WHERE type = $1
+RETURNING value`
+)
+
+const dmLinkColumns = `id, identifier_id, display_name, description, status,
+	material_enc, enc_key_id, fingerprint, not_before, not_after,
+	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+
+const (
+	sqlDMLinkInsert = `
+INSERT INTO dm_links (
+	` + dmLinkColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5,
+	$6, $7, $8, $9, $10,
+	$11, $12, $13, $14, $15, $16
+)`
+)
