@@ -14,12 +14,14 @@ import (
 
 	"mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
+	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
 	"mavlink-device-management-service/internal/domain/grant"
 	"mavlink-device-management-service/internal/domain/identity"
@@ -203,6 +205,13 @@ func TestDroneTypes_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDrones_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/drones", strings.NewReader(`{"display_name":"alpha-1","type":"VTOL"}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -229,6 +238,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}),
 		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
 		DroneTypes:       handler.NewDroneTypes(appdronetype.NewService(memRouterDroneTypes{}), response.New()),
+		Drones:           handler.NewDrones(appdrone.NewService(memRouterDrones{}, memRouterDroneTypes{}), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -405,4 +415,14 @@ type memRouterDroneTypes struct{}
 
 func (memRouterDroneTypes) List(context.Context) ([]dronetype.DroneType, error) {
 	return nil, nil
+}
+
+func (memRouterDroneTypes) Exists(context.Context, string) (bool, error) {
+	return true, nil
+}
+
+type memRouterDrones struct{}
+
+func (memRouterDrones) Create(context.Context, domdrone.Drone) error {
+	return nil
 }

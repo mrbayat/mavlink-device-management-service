@@ -76,11 +76,11 @@ func TestNew_RejectsInvalid(t *testing.T) {
 		want    error
 	}{
 		{"name_empty", "  ", dronetype.NameVTOL, "", domain.ErrInvalidDisplayName},
-		{"name_long", strings.Repeat("n", 129), dronetype.NameVTOL, "", domain.ErrInvalidDisplayName},
+		{"name_long", strings.Repeat("n", 51), dronetype.NameVTOL, "", domain.ErrInvalidDisplayName},
 		{"name_control", "bad\nname", dronetype.NameVTOL, "", domain.ErrInvalidDisplayName},
 		{"type_empty", "n", "  ", "", domain.ErrInvalidDroneType},
 		{"type_control", "n", "bad\x00", "", domain.ErrInvalidDroneType},
-		{"desc_long", "n", dronetype.NameVTOL, strings.Repeat("d", 513), domain.ErrInvalidDescription},
+		{"desc_long", "n", dronetype.NameVTOL, strings.Repeat("d", 501), domain.ErrInvalidDescription},
 		{"desc_control", "n", dronetype.NameVTOL, "bad\x00", domain.ErrInvalidDescription},
 	}
 	for _, tc := range cases {

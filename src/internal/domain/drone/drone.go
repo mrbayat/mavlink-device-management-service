@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	maxDisplayName = 128
-	maxDescription = 512
+	maxDisplayName = 50
+	maxDescription = 500
 	maxTypeName    = 128
 )
 

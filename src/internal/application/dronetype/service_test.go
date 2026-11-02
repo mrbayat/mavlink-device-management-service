@@ -39,3 +39,12 @@ func (m *memDroneTypes) List(context.Context) ([]dronetype.DroneType, error) {
 	copy(out, m.rows)
 	return out, nil
 }
+
+func (m *memDroneTypes) Exists(_ context.Context, name string) (bool, error) {
+	for _, row := range m.rows {
+		if row.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}

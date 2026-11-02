@@ -364,4 +364,24 @@ const (
 SELECT ` + droneTypeColumns + `
 FROM drone_types
 ORDER BY name ASC`
+
+	sqlDroneTypeExists = `
+SELECT EXISTS (
+	SELECT 1
+	FROM drone_types
+	WHERE name = $1
+)`
+)
+
+const droneColumns = `id, display_name, drone_type, description, status,
+	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+
+const (
+	sqlDroneInsert = `
+INSERT INTO drones (
+	` + droneColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5,
+	$6, $7, $8, $9, $10, $11
+)`
 )

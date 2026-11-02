@@ -29,6 +29,15 @@ func (r *DroneTypeRepository) List(ctx context.Context) ([]dronetype.DroneType, 
 	})
 }
 
+// Exists reports whether a drone type name is present.
+func (r *DroneTypeRepository) Exists(ctx context.Context, name string) (bool, error) {
+	var ok bool
+	if err := r.pool.queryRow(ctx, sqlDroneTypeExists, name).Scan(&ok); err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
 func scanDroneType(row rowScanner) (dronetype.DroneType, error) {
 	var got dronetype.DroneType
 	if err := row.Scan(&got.Name, &got.CreatedAt, &got.UpdatedAt); err != nil {

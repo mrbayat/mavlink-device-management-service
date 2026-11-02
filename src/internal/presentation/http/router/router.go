@@ -21,6 +21,7 @@ type Handlers struct {
 	SoftwarePackages *handler.SoftwarePackages
 	SystemSettings   *handler.SystemSettings
 	DroneTypes       *handler.DroneTypes
+	Drones           *handler.Drones
 }
 
 // Access is the access-cookie authenticator for protected management routes.
@@ -113,6 +114,10 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 	if h.DroneTypes != nil {
 		g := r.Group("/api/management/v1/drone-types", operator...)
 		g.GET("", h.DroneTypes.List)
+	}
+	if h.Drones != nil {
+		g := r.Group("/api/management/v1/drones", operator...)
+		g.POST("", h.Drones.Create)
 	}
 	return r
 }
