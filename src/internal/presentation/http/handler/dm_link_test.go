@@ -184,6 +184,23 @@ func TestDMLinksActivate_Conflict(t *testing.T) {
 	}
 }
 
+func TestDMLinksDelete_NoContent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.DELETE("/dm-links/:id", h.Delete)
+	id := mustCreateDMLinkID(t, r)
+	w := deleteJSON(r, "/dm-links/"+id, testActor)
+	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+	w = deleteJSON(r, "/dm-links/"+id, testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("second delete status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func mustCreateDMLinkID(t *testing.T, r http.Handler) string {
 	t.Helper()
 	w := postJSON(r, "/dm-links", `{"display_name":"link-1"}`, testActor)
@@ -244,7 +261,7 @@ func (m *memDMLinksRepo) Create(_ context.Context, link domdmlink.Link, _ []byte
 
 func (m *memDMLinksRepo) Update(_ context.Context, link domdmlink.Link) error {
 	for i, row := range m.rows {
-		if row.ID == link.ID {
+		if row.ID == link.ID && row.DeletedAt == nil {
 			m.rows[i] = link
 			return nil
 		}
@@ -254,7 +271,7 @@ func (m *memDMLinksRepo) Update(_ context.Context, link domdmlink.Link) error {
 
 func (m *memDMLinksRepo) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
 	for _, row := range m.rows {
-		if row.ID == id {
+		if row.ID == id && row.DeletedAt == nil {
 			return row, nil
 		}
 	}
@@ -264,6 +281,9 @@ func (m *memDMLinksRepo) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, e
 func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	var out []domdmlink.Link
 	for _, row := range m.rows {
+		if row.DeletedAt != nil {
+			continue
+		}
 		if filter.Status != "" && row.Status != filter.Status {
 			continue
 		}

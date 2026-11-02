@@ -59,9 +59,11 @@ type Link struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeactivatedAt *time.Time
+	DeletedAt     *time.Time
 	CreatedBy     uuid.UUID
 	UpdatedBy     uuid.UUID
 	DeactivatedBy *uuid.UUID
+	DeletedBy     *uuid.UUID
 }
 
 // New builds an active DM Link. identifierID must already be allocated.
@@ -121,7 +123,7 @@ func New(
 
 // Update replaces display_name and description. Status and certificate material are unchanged.
 func (l *Link) Update(actor uuid.UUID, displayName, description string) error {
-	if err := requireActor(actor); err != nil {
+	if err := l.requireMutable(actor); err != nil {
 		return err
 	}
 	name, err := parseDisplayName(displayName)
@@ -141,7 +143,7 @@ func (l *Link) Update(actor uuid.UUID, displayName, description string) error {
 
 // Deactivate marks an active DM Link inactive.
 func (l *Link) Deactivate(actor uuid.UUID) error {
-	if err := requireActor(actor); err != nil {
+	if err := l.requireMutable(actor); err != nil {
 		return err
 	}
 	if l.Status == StatusInactive {
@@ -158,7 +160,7 @@ func (l *Link) Deactivate(actor uuid.UUID) error {
 
 // Activate marks an inactive DM Link active and clears deactivation fields.
 func (l *Link) Activate(actor uuid.UUID) error {
-	if err := requireActor(actor); err != nil {
+	if err := l.requireMutable(actor); err != nil {
 		return err
 	}
 	if l.Status == StatusActive {
@@ -168,6 +170,19 @@ func (l *Link) Activate(actor uuid.UUID) error {
 	l.Status = StatusActive
 	l.DeactivatedAt = nil
 	l.DeactivatedBy = nil
+	l.UpdatedBy = actor
+	l.UpdatedAt = now
+	return nil
+}
+
+// Delete soft-deletes the DM Link. Status and sealed material are preserved.
+func (l *Link) Delete(actor uuid.UUID) error {
+	if err := l.requireMutable(actor); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	l.DeletedAt = &now
+	l.DeletedBy = &actor
 	l.UpdatedBy = actor
 	l.UpdatedAt = now
 	return nil
@@ -210,6 +225,17 @@ type materialSeal struct {
 func requireActor(actor uuid.UUID) error {
 	if actor == uuid.Nil {
 		return domain.ErrInvalidCreatedBy
+	}
+	return nil
+}
+
+// requireMutable rejects nil actors and soft-deleted links (treated as not found).
+func (l *Link) requireMutable(actor uuid.UUID) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	if l.DeletedAt != nil {
+		return domain.ErrDMLinkNotFound
 	}
 	return nil
 }

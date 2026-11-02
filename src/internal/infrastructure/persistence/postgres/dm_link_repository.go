@@ -39,9 +39,11 @@ func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materia
 		link.CreatedAt,
 		link.UpdatedAt,
 		link.DeactivatedAt,
+		link.DeletedAt,
 		link.CreatedBy,
 		link.UpdatedBy,
 		link.DeactivatedBy,
+		link.DeletedBy,
 	)
 	if isUniqueViolation(err) {
 		return domain.ErrDMLinkConflict
@@ -49,15 +51,17 @@ func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materia
 	return err
 }
 
-// Update stores activate or deactivate. Sealed material is untouched.
+// Update stores activate, deactivate, or soft-delete. Sealed material is untouched.
 func (r *DMLinkRepository) Update(ctx context.Context, link dmlink.Link) error {
 	tag, err := r.pool.exec(ctx, sqlDMLinkUpdate,
 		link.ID,
 		string(link.Status),
 		link.UpdatedAt,
 		link.DeactivatedAt,
+		link.DeletedAt,
 		link.UpdatedBy,
 		link.DeactivatedBy,
+		link.DeletedBy,
 	)
 	if err != nil {
 		return err
@@ -95,11 +99,7 @@ func dmLinkListQuery(filter dmlink.ListFilter) (string, []any) {
 	args := make([]any, 0, 5)
 	n := 1
 	and := func(cond string, v any) {
-		if n == 1 {
-			b.WriteString(" WHERE ")
-		} else {
-			b.WriteString(" AND ")
-		}
+		b.WriteString(" AND ")
 		fmt.Fprintf(&b, cond, n)
 		args = append(args, v)
 		n++
@@ -123,7 +123,8 @@ func scanDMLink(row rowScanner) (dmlink.Link, error) {
 	if err := row.Scan(
 		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,
 		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
-		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy,
+		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.DeletedAt,
+		&link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy, &link.DeletedBy,
 	); err != nil {
 		return dmlink.Link{}, err
 	}

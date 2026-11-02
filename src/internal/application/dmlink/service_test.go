@@ -153,6 +153,28 @@ func TestActivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestDelete_SoftDeletesAndHides(t *testing.T) {
+	t.Parallel()
+	repo := &memDMLinks{}
+	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
+	created, err := svc.Create(context.Background(), testActor, "link-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(context.Background(), testActor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.rows) != 1 || repo.rows[0].link.DeletedAt == nil || repo.rows[0].link.DeletedBy == nil {
+		t.Fatalf("stored=%+v", repo.rows)
+	}
+	if _, err := repo.Get(context.Background(), created.ID); err != domain.ErrDMLinkNotFound {
+		t.Fatalf("get after delete: %v", err)
+	}
+	if err := svc.Delete(context.Background(), testActor, created.ID); err != domain.ErrDMLinkNotFound {
+		t.Fatalf("second delete: %v", err)
+	}
+}
+
 func newDMLinkService(t *testing.T, repo *memDMLinks, counters *memCounters) *appdmlink.Service {
 	t.Helper()
 	return appdmlink.NewService(
@@ -224,7 +246,7 @@ func (m *memDMLinks) Create(_ context.Context, link domdmlink.Link, materialEnc 
 
 func (m *memDMLinks) Update(_ context.Context, link domdmlink.Link) error {
 	for i, row := range m.rows {
-		if row.link.ID == link.ID {
+		if row.link.ID == link.ID && row.link.DeletedAt == nil {
 			m.rows[i].link = link
 			return nil
 		}
@@ -234,7 +256,7 @@ func (m *memDMLinks) Update(_ context.Context, link domdmlink.Link) error {
 
 func (m *memDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
 	for _, row := range m.rows {
-		if row.link.ID == id {
+		if row.link.ID == id && row.link.DeletedAt == nil {
 			return row.link, nil
 		}
 	}
@@ -245,6 +267,9 @@ func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]dom
 	m.last = filter
 	var out []domdmlink.Link
 	for _, row := range m.rows {
+		if row.link.DeletedAt != nil {
+			continue
+		}
 		if filter.Status != "" && row.link.Status != filter.Status {
 			continue
 		}

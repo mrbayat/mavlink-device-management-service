@@ -164,6 +164,27 @@ func TestDeactivateActivate_Lifecycle(t *testing.T) {
 	}
 }
 
+func TestDelete_SoftDeletes(t *testing.T) {
+	t.Parallel()
+	got := mustNew(t)
+	status := got.Status
+	if err := got.Delete(testActor); err != nil {
+		t.Fatal(err)
+	}
+	if got.DeletedAt == nil || got.DeletedBy == nil || *got.DeletedBy != testActor {
+		t.Fatalf("deleted=%+v", got)
+	}
+	if got.Status != status {
+		t.Fatalf("status changed=%+v", got)
+	}
+	if err := got.Delete(testActor); err != domain.ErrDMLinkNotFound {
+		t.Fatalf("got %v", err)
+	}
+	if err := got.Activate(testActor); err != domain.ErrDMLinkNotFound {
+		t.Fatalf("activate got %v", err)
+	}
+}
+
 func mustNew(t *testing.T) dmlink.Link {
 	t.Helper()
 	now := time.Now().UTC()

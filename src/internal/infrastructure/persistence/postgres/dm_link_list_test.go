@@ -15,6 +15,9 @@ func TestDMLinkListQuery_FiltersAndOrder(t *testing.T) {
 		Limit:        20,
 		Offset:       40,
 	})
+	if !strings.Contains(q, "deleted_at IS NULL") {
+		t.Fatalf("soft-delete filter: %s", q)
+	}
 	if !strings.Contains(q, "ORDER BY created_at ASC, id ASC") {
 		t.Fatalf("order: %s", q)
 	}
@@ -37,8 +40,8 @@ func TestDMLinkListQuery_FiltersAndOrder(t *testing.T) {
 
 func TestDMLinkListQuery_NoFilters(t *testing.T) {
 	q, args := dmLinkListQuery(dmlink.ListFilter{Limit: 10, Offset: 0})
-	if strings.Contains(q, "WHERE") {
-		t.Fatalf("unexpected where: %s", q)
+	if !strings.Contains(q, "WHERE deleted_at IS NULL") {
+		t.Fatalf("soft-delete filter: %s", q)
 	}
 	if args[0] != 10 || args[1] != 0 {
 		t.Fatalf("args=%v", args)

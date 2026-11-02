@@ -133,6 +133,14 @@ func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (domdmlink.
 	})
 }
 
+// Delete soft-deletes an existing DM Link.
+func (s *Service) Delete(ctx context.Context, actor, id uuid.UUID) error {
+	_, err := s.apply(ctx, id, func(got *domdmlink.Link) error {
+		return got.Delete(actor)
+	})
+	return err
+}
+
 func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domdmlink.Link) error) (domdmlink.Link, error) {
 	got, err := s.repo.Get(ctx, id)
 	if err != nil {

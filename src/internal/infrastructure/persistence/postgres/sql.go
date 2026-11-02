@@ -417,11 +417,11 @@ RETURNING value`
 
 const dmLinkColumns = `id, identifier_id, display_name, description, status,
 	material_enc, enc_key_id, fingerprint, not_before, not_after,
-	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
 const dmLinkListColumns = `id, identifier_id, display_name, description, status,
 	fingerprint, not_before, not_after,
-	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
 const (
 	sqlDMLinkInsert = `
@@ -430,22 +430,25 @@ INSERT INTO dm_links (
 ) VALUES (
 	$1, $2, $3, $4, $5,
 	$6, $7, $8, $9, $10,
-	$11, $12, $13, $14, $15, $16
+	$11, $12, $13, $14, $15, $16, $17, $18
 )`
 
 	sqlDMLinkList = `
 SELECT ` + dmLinkListColumns + `
-FROM dm_links`
+FROM dm_links
+WHERE deleted_at IS NULL`
 
 	sqlDMLinkUpdate = `
 UPDATE dm_links
 SET status = $2,
 	updated_at = $3,
 	deactivated_at = $4,
-	updated_by = $5,
-	deactivated_by = $6
-WHERE id = $1`
+	deleted_at = $5,
+	updated_by = $6,
+	deactivated_by = $7,
+	deleted_by = $8
+WHERE id = $1 AND deleted_at IS NULL`
 
 	sqlDMLinkGet = sqlDMLinkList + `
-WHERE id = $1`
+AND id = $1`
 )
