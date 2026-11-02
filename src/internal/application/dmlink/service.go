@@ -2,6 +2,7 @@ package dmlink
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -33,10 +34,11 @@ type CASource interface {
 	GetMaterial(ctx context.Context) (domsettings.Settings, error)
 }
 
-// MaterialCipher seals DM Link certificate PEM material.
+// MaterialCipher seals and opens DM Link certificate PEM material.
 type MaterialCipher interface {
 	KeyID() string
 	Encrypt(plaintext, aad []byte) ([]byte, error)
+	Decrypt(ciphertext []byte, keyID string, aad []byte) ([]byte, error)
 }
 
 // Service runs DM Link use cases.
@@ -113,6 +115,28 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 // Get returns one DM Link by id, or ErrDMLinkNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
 	return s.repo.Get(ctx, id)
+}
+
+// GetMaterial returns one DM Link with decrypted certificate PEM material.
+func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	got, materialEnc, encKeyID, err := s.repo.GetMaterial(ctx, id)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	plain, err := s.cipher.Decrypt(materialEnc, encKeyID, appcrypto.DMLinkMaterialAAD)
+	if err != nil {
+		if errors.Is(err, appcrypto.ErrSettingsUnavailable) {
+			return domdmlink.Link{}, domain.ErrSystemSettingsUnavailable
+		}
+		return domdmlink.Link{}, err
+	}
+	cert, key, err := domdmlink.MaterialFromSealJSON(plain)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	got.Certificate = cert
+	got.PrivateKey = key
+	return got, nil
 }
 
 // List returns one page of DM Links. page is 1-based; the repository still uses a row skip.

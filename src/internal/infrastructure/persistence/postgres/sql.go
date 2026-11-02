@@ -454,6 +454,11 @@ WHERE id = $1 AND deleted_at IS NULL`
 
 	sqlDMLinkGet = sqlDMLinkList + `
 AND id = $1`
+
+	sqlDMLinkGetMaterial = `
+SELECT ` + dmLinkListColumns + `, material_enc, enc_key_id
+FROM dm_links
+WHERE deleted_at IS NULL AND id = $1`
 )
 
 const gcsControllerColumns = `id, identifier_id, display_name, description, status,

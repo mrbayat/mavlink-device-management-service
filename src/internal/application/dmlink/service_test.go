@@ -178,6 +178,41 @@ func TestGet_NotFound(t *testing.T) {
 	}
 }
 
+func TestGetMaterial_DecryptsSeal(t *testing.T) {
+	t.Parallel()
+	repo := &memDMLinks{}
+	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
+	created, err := svc.Create(context.Background(), testActor, "link-1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetMaterial(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Certificate == "" || got.PrivateKey == "" {
+		t.Fatalf("material empty: %+v", got)
+	}
+	if got.Certificate != created.Certificate || got.PrivateKey != created.PrivateKey {
+		t.Fatalf("pem mismatch")
+	}
+	if got.Fingerprint != created.Fingerprint {
+		t.Fatalf("fingerprint=%s", got.Fingerprint)
+	}
+	if len(repo.rows) != 1 || len(repo.rows[0].materialEnc) == 0 {
+		t.Fatalf("seal missing: %+v", repo.rows)
+	}
+}
+
+func TestGetMaterial_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
+	_, err := svc.GetMaterial(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrDMLinkNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestUpdate_PersistsFields(t *testing.T) {
 	t.Parallel()
 	repo := &memDMLinks{}
@@ -319,6 +354,15 @@ func (m *memDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error
 		}
 	}
 	return domdmlink.Link{}, domain.ErrDMLinkNotFound
+}
+
+func (m *memDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	for _, row := range m.rows {
+		if row.link.ID == id && row.link.DeletedAt == nil {
+			return row.link, append([]byte(nil), row.materialEnc...), row.encKeyID, nil
+		}
+	}
+	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
 }
 
 func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {

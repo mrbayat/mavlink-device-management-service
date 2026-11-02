@@ -131,6 +131,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g := r.Group("/api/management/v1/dm-links", operator...)
 		g.GET("", h.DMLinks.List)
 		g.POST("", h.DMLinks.Create)
+		g.GET("/:id/material", h.DMLinks.GetMaterial)
 		g.GET("/:id", h.DMLinks.Get)
 		g.PUT("/:id", h.DMLinks.Update)
 		g.POST("/:id/deactivate", h.DMLinks.Deactivate)

@@ -83,6 +83,15 @@ func (r *DMLinkRepository) Get(ctx context.Context, id uuid.UUID) (dmlink.Link, 
 	return got, err
 }
 
+// GetMaterial returns one DM Link with sealed material bytes, or ErrDMLinkNotFound.
+func (r *DMLinkRepository) GetMaterial(ctx context.Context, id uuid.UUID) (dmlink.Link, []byte, string, error) {
+	link, materialEnc, encKeyID, err := scanDMLinkMaterial(r.pool.queryRow(ctx, sqlDMLinkGetMaterial, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+	}
+	return link, materialEnc, encKeyID, err
+}
+
 // List returns a page ordered by created_at then id. Sealed material is not loaded.
 func (r *DMLinkRepository) List(ctx context.Context, filter dmlink.ListFilter) ([]dmlink.Link, error) {
 	q, args := dmLinkListQuery(filter)
@@ -131,4 +140,20 @@ func scanDMLink(row rowScanner) (dmlink.Link, error) {
 		return dmlink.Link{}, err
 	}
 	return link, nil
+}
+
+func scanDMLinkMaterial(row rowScanner) (dmlink.Link, []byte, string, error) {
+	var link dmlink.Link
+	var materialEnc []byte
+	var encKeyID string
+	if err := row.Scan(
+		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,
+		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
+		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.DeletedAt,
+		&link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy, &link.DeletedBy,
+		&materialEnc, &encKeyID,
+	); err != nil {
+		return dmlink.Link{}, nil, "", err
+	}
+	return link, materialEnc, encKeyID, nil
 }

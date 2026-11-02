@@ -73,15 +73,17 @@ func TestDMLinksCreate_RejectsUnknownField(t *testing.T) {
 func TestDMLinksList_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
-	repo := &memDMLinksRepo{rows: []domdmlink.Link{{
-		DisplayName:  "link-1",
-		Status:       domdmlink.StatusActive,
-		IdentifierID: 1000,
-		Fingerprint:  strings.Repeat("ab", 32),
-		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.AddDate(0, 0, 10),
-		CreatedBy:    testActor,
-		UpdatedBy:    testActor,
+	repo := &memDMLinksRepo{rows: []storedDMLinkRow{{
+		link: domdmlink.Link{
+			DisplayName:  "link-1",
+			Status:       domdmlink.StatusActive,
+			IdentifierID: 1000,
+			Fingerprint:  strings.Repeat("ab", 32),
+			NotBefore:    now.Add(-time.Hour),
+			NotAfter:     now.AddDate(0, 0, 10),
+			CreatedBy:    testActor,
+			UpdatedBy:    testActor,
+		},
 	}}}
 	h := NewDMLinks(
 		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
@@ -170,6 +172,46 @@ func TestDMLinksGet_NotFound(t *testing.T) {
 	r := gin.New()
 	r.GET("/dm-links/:id", h.Get)
 	req := httptest.NewRequest(http.MethodGet, "/dm-links/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDMLinksGetMaterial_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.POST("/dm-links", h.Create)
+	r.GET("/dm-links/:id/material", h.GetMaterial)
+	id := mustCreateDMLinkID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links/"+id+"/material", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.DMLinkMaterialResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.Certificate == "" || got.PrivateKey == "" || got.Fingerprint == "" {
+		t.Fatalf("got=%+v", got)
+	}
+	if !strings.Contains(got.Certificate, "BEGIN CERTIFICATE") || !strings.Contains(got.PrivateKey, "BEGIN") {
+		t.Fatalf("pem=%+v", got)
+	}
+}
+
+func TestDMLinksGetMaterial_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	r := gin.New()
+	r.GET("/dm-links/:id/material", h.GetMaterial)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links/01900000-0000-7000-8000-0000000000ff/material", nil)
 	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -336,19 +378,29 @@ func mustSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
 	return cipher
 }
 
-type memDMLinksRepo struct {
-	rows []domdmlink.Link
+type storedDMLinkRow struct {
+	link        domdmlink.Link
+	materialEnc []byte
+	encKeyID    string
 }
 
-func (m *memDMLinksRepo) Create(_ context.Context, link domdmlink.Link, _ []byte, _ string) error {
-	m.rows = append(m.rows, link)
+type memDMLinksRepo struct {
+	rows []storedDMLinkRow
+}
+
+func (m *memDMLinksRepo) Create(_ context.Context, link domdmlink.Link, materialEnc []byte, encKeyID string) error {
+	m.rows = append(m.rows, storedDMLinkRow{
+		link:        link,
+		materialEnc: append([]byte(nil), materialEnc...),
+		encKeyID:    encKeyID,
+	})
 	return nil
 }
 
 func (m *memDMLinksRepo) Update(_ context.Context, link domdmlink.Link) error {
 	for i, row := range m.rows {
-		if row.ID == link.ID && row.DeletedAt == nil {
-			m.rows[i] = link
+		if row.link.ID == link.ID && row.link.DeletedAt == nil {
+			m.rows[i].link = link
 			return nil
 		}
 	}
@@ -357,29 +409,38 @@ func (m *memDMLinksRepo) Update(_ context.Context, link domdmlink.Link) error {
 
 func (m *memDMLinksRepo) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
 	for _, row := range m.rows {
-		if row.ID == id && row.DeletedAt == nil {
-			return row, nil
+		if row.link.ID == id && row.link.DeletedAt == nil {
+			return row.link, nil
 		}
 	}
 	return domdmlink.Link{}, domain.ErrDMLinkNotFound
 }
 
+func (m *memDMLinksRepo) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	for _, row := range m.rows {
+		if row.link.ID == id && row.link.DeletedAt == nil {
+			return row.link, append([]byte(nil), row.materialEnc...), row.encKeyID, nil
+		}
+	}
+	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+}
+
 func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	var out []domdmlink.Link
 	for _, row := range m.rows {
-		if row.DeletedAt != nil {
+		if row.link.DeletedAt != nil {
 			continue
 		}
-		if filter.Status != "" && row.Status != filter.Status {
+		if filter.Status != "" && row.link.Status != filter.Status {
 			continue
 		}
-		if filter.DisplayName != "" && !strings.Contains(row.DisplayName, filter.DisplayName) {
+		if filter.DisplayName != "" && !strings.Contains(row.link.DisplayName, filter.DisplayName) {
 			continue
 		}
-		if filter.IdentifierID > 0 && row.IdentifierID != filter.IdentifierID {
+		if filter.IdentifierID > 0 && row.link.IdentifierID != filter.IdentifierID {
 			continue
 		}
-		out = append(out, row)
+		out = append(out, row.link)
 	}
 	return out, nil
 }

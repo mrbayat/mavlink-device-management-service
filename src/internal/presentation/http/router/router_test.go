@@ -307,6 +307,13 @@ func TestDMLinksDelete_NoCookie(t *testing.T) {
 	}
 }
 
+func TestDMLinksGetMaterial_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/dm-links/01900000-0000-7000-8000-0000000000ff/material", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestGCSControllers_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/gcs-controllers", strings.NewReader(`{"display_name":"ctrl-1"}`), "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -623,6 +630,10 @@ func (memRouterDMLinks) Update(context.Context, domdmlink.Link) error {
 
 func (memRouterDMLinks) Get(context.Context, uuid.UUID) (domdmlink.Link, error) {
 	return domdmlink.Link{}, domain.ErrDMLinkNotFound
+}
+
+func (memRouterDMLinks) GetMaterial(context.Context, uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
 }
 
 func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {

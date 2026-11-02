@@ -44,6 +44,16 @@ type DMLinkListResponse struct {
 	Page  int              `json:"page"`
 }
 
+// DMLinkMaterialResponse is decrypted client-certificate material for one link.
+type DMLinkMaterialResponse struct {
+	ID          string `json:"id"`
+	Certificate string `json:"certificate"`
+	PrivateKey  string `json:"private_key"`
+	Fingerprint string `json:"fingerprint"`
+	NotBefore   string `json:"not_before"`
+	NotAfter    string `json:"not_after"`
+}
+
 // FromDMLink maps a domain DM Link to the HTTP body.
 func FromDMLink(l dmlink.Link) DMLinkResponse {
 	return DMLinkResponse{
@@ -72,6 +82,18 @@ func FromDMLinks(items []dmlink.Link) []DMLinkResponse {
 		out = append(out, FromDMLink(item))
 	}
 	return out
+}
+
+// FromDMLinkMaterial maps decrypted certificate material to the HTTP body.
+func FromDMLinkMaterial(l dmlink.Link) DMLinkMaterialResponse {
+	return DMLinkMaterialResponse{
+		ID:          l.ID.String(),
+		Certificate: l.Certificate,
+		PrivateKey:  l.PrivateKey,
+		Fingerprint: l.Fingerprint,
+		NotBefore:   rfc3339UTC(l.NotBefore),
+		NotAfter:    rfc3339UTC(l.NotAfter),
+	}
 }
 
 func daysUntilExpiry(notAfter time.Time) int {
