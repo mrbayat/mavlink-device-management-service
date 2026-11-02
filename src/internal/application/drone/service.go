@@ -60,6 +60,16 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, err
 	return s.repo.List(ctx, filter)
 }
 
+// Update replaces display_name, type, and description after validating the drone type exists.
+func (s *Service) Update(ctx context.Context, actor, id uuid.UUID, displayName, typeName, description string) (domdrone.Drone, error) {
+	return s.apply(ctx, id, func(got *domdrone.Drone) error {
+		if err := got.Update(actor, displayName, typeName, description); err != nil {
+			return err
+		}
+		return s.requireType(ctx, got.Type)
+	})
+}
+
 // Deactivate marks an existing drone inactive and stores the result.
 func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domdrone.Drone, error) {
 	return s.apply(ctx, id, func(got *domdrone.Drone) error {

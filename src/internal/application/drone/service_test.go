@@ -141,9 +141,55 @@ func TestActivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestUpdate_PersistsFields(t *testing.T) {
+	t.Parallel()
+	svc, repo := newCatalogService()
+	created := mustCreateDrone(t, svc)
+	got, err := svc.Update(context.Background(), testActor, created.ID, " beta-2 ", dronetype.NameFixedWing, "  note  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "beta-2" || got.Type != dronetype.NameFixedWing || got.Description != "note" {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Status != domdrone.StatusActive {
+		t.Fatalf("status=%s", got.Status)
+	}
+	stored, err := repo.Get(context.Background(), created.ID)
+	if err != nil || stored.DisplayName != "beta-2" || stored.Type != dronetype.NameFixedWing {
+		t.Fatalf("stored=%+v err=%v", stored, err)
+	}
+}
+
+func TestUpdate_RejectsUnknownType(t *testing.T) {
+	t.Parallel()
+	svc, _ := newVTOLService()
+	created := mustCreateDrone(t, svc)
+	_, err := svc.Update(context.Background(), testActor, created.ID, "alpha-1", "UNKNOWN", "")
+	if err != domain.ErrInvalidDroneType {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestUpdate_NotFound(t *testing.T) {
+	t.Parallel()
+	svc, _ := newVTOLService()
+	_, err := svc.Update(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"), "alpha-1", dronetype.NameVTOL, "")
+	if err != domain.ErrDroneNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func newVTOLService() (*appdrone.Service, *memDrones) {
 	repo := &memDrones{}
 	return appdrone.NewService(repo, &memDroneTypes{names: map[string]bool{dronetype.NameVTOL: true}}), repo
+}
+
+func newCatalogService() (*appdrone.Service, *memDrones) {
+	repo := &memDrones{}
+	return appdrone.NewService(repo, &memDroneTypes{names: map[string]bool{
+		dronetype.NameVTOL: true, dronetype.NameFixedWing: true, dronetype.NameMultirotor: true,
+	}}), repo
 }
 
 func mustCreateDrone(t *testing.T, svc *appdrone.Service) domdrone.Drone {

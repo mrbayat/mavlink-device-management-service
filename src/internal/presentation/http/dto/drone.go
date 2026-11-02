@@ -9,6 +9,13 @@ type CreateDroneRequest struct {
 	Description string `json:"description"`
 }
 
+// UpdateDroneRequest is the update body. Extra fields are rejected by binding.
+type UpdateDroneRequest struct {
+	DisplayName string `json:"display_name"`
+	Type        string `json:"type"`
+	Description string `json:"description"`
+}
+
 // DroneResponse is one drone on the wire.
 type DroneResponse struct {
 	ID            string  `json:"id"`

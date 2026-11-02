@@ -158,6 +158,51 @@ func TestDronesActivate_Conflict(t *testing.T) {
 	}
 }
 
+func TestDronesUpdate_OK(t *testing.T) {
+	r := newDroneUpdateRouter()
+	id := mustCreateDroneID(t, r)
+	w := putJSON(r, "/drones/"+id, `{"display_name":"beta-2","type":"FIXED_WING","description":"note"}`, testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got dto.DroneResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayName != "beta-2" || got.Type != dronetype.NameFixedWing || got.Description != "note" {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Status != string(domdrone.StatusActive) {
+		t.Fatalf("status=%s", got.Status)
+	}
+}
+
+func TestDronesUpdate_RejectsUnknownField(t *testing.T) {
+	r := newDroneUpdateRouter()
+	w := putJSON(r, "/drones/"+mustCreateDroneID(t, r), `{"display_name":"beta-2","type":"VTOL","status":"ACTIVE"}`, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestDronesUpdate_RejectsLongDisplayName(t *testing.T) {
+	r := newDroneUpdateRouter()
+	body := `{"display_name":"` + strings.Repeat("n", 51) + `","type":"VTOL"}`
+	w := putJSON(r, "/drones/"+mustCreateDroneID(t, r), body, testActor)
+	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func newDroneUpdateRouter() *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	h := newDronesHandler()
+	r := gin.New()
+	r.POST("/drones", h.Create)
+	r.PUT("/drones/:id", h.Update)
+	return r
+}
+
 func mustCreateDroneID(t *testing.T, r http.Handler) string {
 	t.Helper()
 	created := postJSON(r, "/drones", `{"display_name":"alpha-1","type":"VTOL"}`, testActor)

@@ -70,6 +70,18 @@ func (h *Drones) List(c *gin.Context) {
 	})
 }
 
+// Update handles PUT /api/management/v1/drones/:id.
+func (h *Drones) Update(c *gin.Context) {
+	var req dto.UpdateDroneRequest
+	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.mutate(c, func(ctx context.Context, actor, id uuid.UUID) (domdrone.Drone, error) {
+		return h.app.Update(ctx, actor, id, req.DisplayName, req.Type, req.Description)
+	})
+}
+
 // Deactivate handles POST /api/management/v1/drones/:id/deactivate.
 func (h *Drones) Deactivate(c *gin.Context) {
 	h.mutate(c, h.app.Deactivate)

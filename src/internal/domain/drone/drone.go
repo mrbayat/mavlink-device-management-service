@@ -54,15 +54,7 @@ func New(displayName, typeName, description string, actor uuid.UUID) (Drone, err
 	if err := requireActor(actor); err != nil {
 		return Drone{}, err
 	}
-	name, err := parseDisplayName(displayName)
-	if err != nil {
-		return Drone{}, err
-	}
-	typ, err := parseType(typeName)
-	if err != nil {
-		return Drone{}, err
-	}
-	desc, err := parseDescription(description)
+	name, typ, desc, err := parseFields(displayName, typeName, description)
 	if err != nil {
 		return Drone{}, err
 	}
@@ -82,6 +74,23 @@ func New(displayName, typeName, description string, actor uuid.UUID) (Drone, err
 		CreatedBy:   actor,
 		UpdatedBy:   actor,
 	}, nil
+}
+
+// Update replaces display_name, type, and description. Status is unchanged.
+func (d *Drone) Update(actor uuid.UUID, displayName, typeName, description string) error {
+	if err := requireActor(actor); err != nil {
+		return err
+	}
+	name, typ, desc, err := parseFields(displayName, typeName, description)
+	if err != nil {
+		return err
+	}
+	d.DisplayName = name
+	d.Type = typ
+	d.Description = desc
+	d.UpdatedBy = actor
+	d.UpdatedAt = time.Now().UTC()
+	return nil
 }
 
 // Deactivate marks an active drone inactive.
@@ -123,6 +132,22 @@ func requireActor(actor uuid.UUID) error {
 		return domain.ErrInvalidCreatedBy
 	}
 	return nil
+}
+
+func parseFields(displayName, typeName, description string) (string, string, string, error) {
+	name, err := parseDisplayName(displayName)
+	if err != nil {
+		return "", "", "", err
+	}
+	typ, err := parseType(typeName)
+	if err != nil {
+		return "", "", "", err
+	}
+	desc, err := parseDescription(description)
+	if err != nil {
+		return "", "", "", err
+	}
+	return name, typ, desc, nil
 }
 
 func parseType(s string) (string, error) {

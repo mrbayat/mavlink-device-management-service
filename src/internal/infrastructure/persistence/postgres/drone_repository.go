@@ -44,16 +44,22 @@ func (r *DroneRepository) Create(ctx context.Context, d drone.Drone) error {
 	return err
 }
 
-// Update stores activate or deactivate. It does not insert a new row.
+// Update stores field edits and activate/deactivate. It does not insert a new row.
 func (r *DroneRepository) Update(ctx context.Context, d drone.Drone) error {
 	tag, err := r.pool.exec(ctx, sqlDroneUpdate,
 		d.ID,
+		d.DisplayName,
+		d.Type,
+		d.Description,
 		string(d.Status),
 		d.UpdatedAt,
 		d.DeactivatedAt,
 		d.UpdatedBy,
 		d.DeactivatedBy,
 	)
+	if isForeignKeyViolation(err) {
+		return domain.ErrInvalidDroneType
+	}
 	if err != nil {
 		return err
 	}

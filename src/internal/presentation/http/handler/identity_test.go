@@ -197,7 +197,15 @@ func (memHandlerIdentityCerts) Create(context.Context, identitycertificate.Certi
 }
 
 func postJSON(r http.Handler, path, body string, actor uuid.UUID) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	return jsonRequest(r, http.MethodPost, path, body, actor)
+}
+
+func putJSON(r http.Handler, path, body string, actor uuid.UUID) *httptest.ResponseRecorder {
+	return jsonRequest(r, http.MethodPut, path, body, actor)
+}
+
+func jsonRequest(r http.Handler, method, path, body string, actor uuid.UUID) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{UserID: actor, Role: "ADMIN"}))
 	w := httptest.NewRecorder()

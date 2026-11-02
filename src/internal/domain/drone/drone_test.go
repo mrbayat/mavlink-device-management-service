@@ -97,6 +97,48 @@ func TestNew_RejectsInvalid(t *testing.T) {
 	}
 }
 
+func TestUpdate_ReplacesFields(t *testing.T) {
+	t.Parallel()
+	d, err := drone.New("alpha-1", dronetype.NameVTOL, "old", testActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := d.Status
+	other := uuid.MustParse("01900000-0000-7000-8000-0000000000bb")
+	if err := d.Update(other, " beta-2 ", "  "+dronetype.NameFixedWing+"  ", "  note  "); err != nil {
+		t.Fatal(err)
+	}
+	if d.DisplayName != "beta-2" || d.Type != dronetype.NameFixedWing || d.Description != "note" {
+		t.Fatalf("fields=%+v", d)
+	}
+	if d.Status != status || d.DeactivatedAt != nil || d.DeactivatedBy != nil {
+		t.Fatalf("status must be unchanged: %+v", d)
+	}
+	if d.UpdatedBy != other || d.UpdatedAt.Location() != time.UTC {
+		t.Fatalf("audit=%+v", d)
+	}
+}
+
+func TestUpdate_RejectsInvalid(t *testing.T) {
+	t.Parallel()
+	d, err := drone.New("alpha-1", dronetype.NameVTOL, "", testActor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Update(testActor, strings.Repeat("n", 51), dronetype.NameVTOL, ""); err != domain.ErrInvalidDisplayName {
+		t.Fatalf("got %v", err)
+	}
+	if err := d.Update(testActor, "alpha-1", "  ", ""); err != domain.ErrInvalidDroneType {
+		t.Fatalf("got %v", err)
+	}
+	if err := d.Update(testActor, "alpha-1", dronetype.NameVTOL, strings.Repeat("d", 501)); err != domain.ErrInvalidDescription {
+		t.Fatalf("got %v", err)
+	}
+	if d.DisplayName != "alpha-1" || d.Type != dronetype.NameVTOL || d.Description != "" {
+		t.Fatalf("fields must stay unchanged on error: %+v", d)
+	}
+}
+
 func TestDeactivate_RejectsSecondCall(t *testing.T) {
 	t.Parallel()
 	d, err := drone.New("alpha-1", dronetype.NameMultirotor, "", testActor)

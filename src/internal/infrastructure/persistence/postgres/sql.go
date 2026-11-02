@@ -387,11 +387,14 @@ INSERT INTO drones (
 
 	sqlDroneUpdate = `
 UPDATE drones
-SET status = $2,
-	updated_at = $3,
-	deactivated_at = $4,
-	updated_by = $5,
-	deactivated_by = $6
+SET display_name = $2,
+	drone_type = $3,
+	description = $4,
+	status = $5,
+	updated_at = $6,
+	deactivated_at = $7,
+	updated_by = $8,
+	deactivated_by = $9
 WHERE id = $1`
 
 	sqlDroneGet = `
