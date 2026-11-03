@@ -445,6 +445,17 @@ func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([
 	return out, nil
 }
 
+func (m *memDMLinksRepo) ListAll(context.Context) ([]domdmlink.Link, error) {
+	var out []domdmlink.Link
+	for _, row := range m.rows {
+		if row.link.DeletedAt != nil {
+			continue
+		}
+		out = append(out, row.link)
+	}
+	return out, nil
+}
+
 type memIdentifierCounters struct {
 	next int64
 }

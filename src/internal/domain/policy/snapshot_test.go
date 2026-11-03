@@ -4,47 +4,51 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/connection"
+	"mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/policy"
 )
 
 func TestBuildSnapshot(t *testing.T) {
 	t.Parallel()
-	devA := ident(mustUUID("0193b000-0000-7000-8000-000000000001"), identity.RoleDevice, identity.StatusActive, "aa")
-	devB := ident(mustUUID("0193b000-0000-7000-8000-000000000003"), identity.RoleDevice, identity.StatusActive, "bb")
-	gcsA := ident(mustUUID("0193b000-0000-7000-8000-000000000002"), identity.RoleGCS, identity.StatusActive, "cc")
-	inactiveDev := ident(mustUUID("0193b000-0000-7000-8000-000000000004"), identity.RoleDevice, identity.StatusInactive, "dd")
-	inactiveGCS := ident(mustUUID("0193b000-0000-7000-8000-000000000005"), identity.RoleGCS, identity.StatusInactive, "ee")
+	linkA := dmLink(mustUUID("0193b000-0000-7000-8000-000000000001"), dmlink.StatusActive, "aa")
+	linkB := dmLink(mustUUID("0193b000-0000-7000-8000-000000000003"), dmlink.StatusActive, "bb")
+	gcsA := gcs(mustUUID("0193b000-0000-7000-8000-000000000002"), gcscontroller.StatusActive, "cc")
+	inactiveLink := dmLink(mustUUID("0193b000-0000-7000-8000-000000000004"), dmlink.StatusInactive, "dd")
+	inactiveGCS := gcs(mustUUID("0193b000-0000-7000-8000-000000000005"), gcscontroller.StatusInactive, "ee")
 
-	activeGrant := gnt(devA.ID, gcsA.ID, grant.StatusActive)
-	inactiveGrant := gnt(devB.ID, gcsA.ID, grant.StatusInactive)
-	halfDead := gnt(inactiveDev.ID, gcsA.ID, grant.StatusActive)
-	otherHalf := gnt(devA.ID, inactiveGCS.ID, grant.StatusActive)
-	wrongRole := gnt(gcsA.ID, devA.ID, grant.StatusActive)
+	activeConn := conn(linkA.ID, gcsA.ID, connection.StatusActive)
+	inactiveConn := conn(linkB.ID, gcsA.ID, connection.StatusInactive)
+	halfDead := conn(inactiveLink.ID, gcsA.ID, connection.StatusActive)
+	otherHalf := conn(linkA.ID, inactiveGCS.ID, connection.StatusActive)
 
 	got := policy.BuildSnapshot(
-		[]identity.Identity{gcsA, inactiveDev, devB, inactiveGCS, devA},
-		[]grant.Grant{inactiveGrant, halfDead, activeGrant, otherHalf, wrongRole},
+		[]dmlink.Link{inactiveLink, linkB, linkA},
+		[]gcscontroller.Controller{inactiveGCS, gcsA},
+		[]connection.Connection{inactiveConn, halfDead, activeConn, otherHalf},
 	)
 
-	if len(got.Identities) != 3 {
-		t.Fatalf("identities=%d want 3", len(got.Identities))
+	if len(got.RouterConfig.DMLink) != 2 {
+		t.Fatalf("dm_link=%d want 2", len(got.RouterConfig.DMLink))
 	}
-	if got.Identities[0].ID != devA.ID.String() || got.Identities[1].ID != gcsA.ID.String() || got.Identities[2].ID != devB.ID.String() {
-		t.Fatalf("identity order: %+v", got.Identities)
+	if got.RouterConfig.DMLink[0].ID != linkA.ID.String() || got.RouterConfig.DMLink[1].ID != linkB.ID.String() {
+		t.Fatalf("dm_link order: %+v", got.RouterConfig.DMLink)
 	}
-	if got.Identities[0].Role != "device" || got.Identities[1].Role != "gcs" {
-		t.Fatalf("roles: %+v", got.Identities)
+	if len(got.RouterConfig.GCSController) != 1 || got.RouterConfig.GCSController[0].ID != gcsA.ID.String() {
+		t.Fatalf("gcs_controller=%+v", got.RouterConfig.GCSController)
 	}
-	if len(got.Grants) != 1 {
-		t.Fatalf("grants=%d want 1", len(got.Grants))
+	if len(got.RouterConfig.Connections) != 1 {
+		t.Fatalf("connections=%d want 1", len(got.RouterConfig.Connections))
 	}
-	if got.Grants[0].Device != devA.ID.String() || got.Grants[0].GCS != gcsA.ID.String() || got.Grants[0].Mode != grant.ModeFullDuplex {
-		t.Fatalf("grant: %+v", got.Grants[0])
+	if got.RouterConfig.Connections[0].DMLink != linkA.ID.String() ||
+		got.RouterConfig.Connections[0].GCS != gcsA.ID.String() ||
+		got.RouterConfig.Connections[0].Mode != policy.ConnectionModeFullDuplex {
+		t.Fatalf("connection: %+v", got.RouterConfig.Connections[0])
 	}
 
 	raw, err := json.Marshal(got)
@@ -52,85 +56,112 @@ func TestBuildSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, banned := range []string{"display_name", "description", "DEVICE", "GCS", "inactiveDev"} {
+	for _, banned := range []string{"display_name", "description", "identities", "grants", `"device"`} {
 		if strings.Contains(s, banned) {
-			t.Fatalf("snapshot must not contain %q", banned)
+			t.Fatalf("snapshot must not contain %q in %s", banned, s)
 		}
 	}
-	if strings.Contains(s, inactiveDev.ID.String()) || strings.Contains(s, inactiveGCS.ID.String()) || strings.Contains(s, devB.ID.String()+`","gcs"`) {
-		t.Fatal("inactive identity or grant leaked into snapshot json")
+	if strings.Contains(s, inactiveLink.ID.String()) || strings.Contains(s, inactiveGCS.ID.String()) {
+		t.Fatal("inactive endpoint leaked into snapshot json")
 	}
 }
 
 func TestBuildSnapshot_DropsEmptyFingerprint(t *testing.T) {
 	t.Parallel()
-	dev := ident(mustUUID("0193b000-0000-7000-8000-000000000021"), identity.RoleDevice, identity.StatusActive, "")
-	gcs := ident(mustUUID("0193b000-0000-7000-8000-000000000022"), identity.RoleGCS, identity.StatusActive, "cc")
+	link := dmLink(mustUUID("0193b000-0000-7000-8000-000000000021"), dmlink.StatusActive, "")
+	ctrl := gcs(mustUUID("0193b000-0000-7000-8000-000000000022"), gcscontroller.StatusActive, "cc")
 	got := policy.BuildSnapshot(
-		[]identity.Identity{dev, gcs},
-		[]grant.Grant{gnt(dev.ID, gcs.ID, grant.StatusActive)},
+		[]dmlink.Link{link},
+		[]gcscontroller.Controller{ctrl},
+		[]connection.Connection{conn(link.ID, ctrl.ID, connection.StatusActive)},
 	)
-	if len(got.Identities) != 1 || got.Identities[0].ID != gcs.ID.String() {
-		t.Fatalf("identities=%+v", got.Identities)
+	if len(got.RouterConfig.DMLink) != 0 || len(got.RouterConfig.GCSController) != 1 {
+		t.Fatalf("endpoints dm=%d gcs=%d", len(got.RouterConfig.DMLink), len(got.RouterConfig.GCSController))
 	}
-	if len(got.Grants) != 0 {
-		t.Fatalf("orphan grant leaked: %+v", got.Grants)
+	if len(got.RouterConfig.Connections) != 0 {
+		t.Fatalf("orphan connection leaked: %+v", got.RouterConfig.Connections)
 	}
-	dev.Fingerprint = "aa"
+	link.Fingerprint = "aa"
 	got = policy.BuildSnapshot(
-		[]identity.Identity{dev, gcs},
-		[]grant.Grant{gnt(dev.ID, gcs.ID, grant.StatusActive)},
+		[]dmlink.Link{link},
+		[]gcscontroller.Controller{ctrl},
+		[]connection.Connection{conn(link.ID, ctrl.ID, connection.StatusActive)},
 	)
-	if len(got.Identities) != 2 || len(got.Grants) != 1 {
-		t.Fatalf("after fingerprint: identities=%d grants=%d", len(got.Identities), len(got.Grants))
+	if len(got.RouterConfig.DMLink) != 1 || len(got.RouterConfig.Connections) != 1 {
+		t.Fatalf("after fingerprint: dm=%d connections=%d", len(got.RouterConfig.DMLink), len(got.RouterConfig.Connections))
 	}
 }
 
 func TestBuildSnapshot_Empty(t *testing.T) {
 	t.Parallel()
-	got := policy.BuildSnapshot(nil, nil)
-	if got.Identities == nil || got.Grants == nil {
+	got := policy.BuildSnapshot(nil, nil, nil)
+	if got.RouterConfig.DMLink == nil || got.RouterConfig.GCSController == nil || got.RouterConfig.Connections == nil {
 		t.Fatal("empty snapshot arrays must not be nil")
 	}
 	raw, err := json.Marshal(got)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(raw) != `{"identities":[],"grants":[]}` {
+	if string(raw) != `{"router_config":{"dm_link":[],"gcs_controller":[],"connections":[]}}` {
 		t.Fatalf("empty json: %s", raw)
 	}
 }
 
-func TestBuildSnapshot_GrantSort(t *testing.T) {
+func TestBuildSnapshot_ConnectionSort(t *testing.T) {
 	t.Parallel()
-	d1 := ident(mustUUID("0193b000-0000-7000-8000-000000000010"), identity.RoleDevice, identity.StatusActive, "a1")
-	d2 := ident(mustUUID("0193b000-0000-7000-8000-000000000011"), identity.RoleDevice, identity.StatusActive, "a2")
-	g1 := ident(mustUUID("0193b000-0000-7000-8000-000000000012"), identity.RoleGCS, identity.StatusActive, "b1")
-	g2 := ident(mustUUID("0193b000-0000-7000-8000-000000000013"), identity.RoleGCS, identity.StatusActive, "b2")
+	l1 := dmLink(mustUUID("0193b000-0000-7000-8000-000000000010"), dmlink.StatusActive, "a1")
+	l2 := dmLink(mustUUID("0193b000-0000-7000-8000-000000000011"), dmlink.StatusActive, "a2")
+	g1 := gcs(mustUUID("0193b000-0000-7000-8000-000000000012"), gcscontroller.StatusActive, "b1")
+	g2 := gcs(mustUUID("0193b000-0000-7000-8000-000000000013"), gcscontroller.StatusActive, "b2")
 	got := policy.BuildSnapshot(
-		[]identity.Identity{d2, d1, g2, g1},
-		[]grant.Grant{gnt(d2.ID, g1.ID, grant.StatusActive), gnt(d1.ID, g2.ID, grant.StatusActive), gnt(d1.ID, g1.ID, grant.StatusActive)},
+		[]dmlink.Link{l2, l1},
+		[]gcscontroller.Controller{g2, g1},
+		[]connection.Connection{
+			conn(l2.ID, g1.ID, connection.StatusActive),
+			conn(l1.ID, g2.ID, connection.StatusActive),
+			conn(l1.ID, g1.ID, connection.StatusActive),
+		},
 	)
-	if len(got.Grants) != 3 {
-		t.Fatalf("grants=%d", len(got.Grants))
+	if len(got.RouterConfig.Connections) != 3 {
+		t.Fatalf("connections=%d", len(got.RouterConfig.Connections))
 	}
-	if got.Grants[0].Device != d1.ID.String() || got.Grants[0].GCS != g1.ID.String() {
-		t.Fatalf("first %+v", got.Grants[0])
+	if got.RouterConfig.Connections[0].DMLink != l1.ID.String() || got.RouterConfig.Connections[0].GCS != g1.ID.String() {
+		t.Fatalf("first %+v", got.RouterConfig.Connections[0])
 	}
-	if got.Grants[1].Device != d1.ID.String() || got.Grants[1].GCS != g2.ID.String() {
-		t.Fatalf("second %+v", got.Grants[1])
+	if got.RouterConfig.Connections[1].DMLink != l1.ID.String() || got.RouterConfig.Connections[1].GCS != g2.ID.String() {
+		t.Fatalf("second %+v", got.RouterConfig.Connections[1])
 	}
-	if got.Grants[2].Device != d2.ID.String() {
-		t.Fatalf("third %+v", got.Grants[2])
+	if got.RouterConfig.Connections[2].DMLink != l2.ID.String() {
+		t.Fatalf("third %+v", got.RouterConfig.Connections[2])
 	}
 }
 
-func ident(id uuid.UUID, role identity.Role, status identity.Status, fp string) identity.Identity {
-	return identity.Identity{ID: id, Role: role, Status: status, Fingerprint: fp, DisplayName: "hidden", Description: "hidden"}
+func TestBuildSnapshot_DropsSoftDeleted(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	link := dmLink(mustUUID("0193b000-0000-7000-8000-000000000031"), dmlink.StatusActive, "aa")
+	link.DeletedAt = &now
+	ctrl := gcs(mustUUID("0193b000-0000-7000-8000-000000000032"), gcscontroller.StatusActive, "bb")
+	got := policy.BuildSnapshot(
+		[]dmlink.Link{link},
+		[]gcscontroller.Controller{ctrl},
+		[]connection.Connection{conn(link.ID, ctrl.ID, connection.StatusActive)},
+	)
+	if len(got.RouterConfig.DMLink) != 0 || len(got.RouterConfig.Connections) != 0 {
+		t.Fatalf("deleted link leaked: %+v", got.RouterConfig)
+	}
 }
 
-func gnt(device, gcs uuid.UUID, status grant.Status) grant.Grant {
-	return grant.Grant{DeviceID: device, GCSID: gcs, Mode: grant.ModeFullDuplex, Status: status}
+func dmLink(id uuid.UUID, status dmlink.Status, fp string) dmlink.Link {
+	return dmlink.Link{ID: id, Status: status, Fingerprint: fp, DisplayName: "hidden"}
+}
+
+func gcs(id uuid.UUID, status gcscontroller.Status, fp string) gcscontroller.Controller {
+	return gcscontroller.Controller{ID: id, Status: status, Fingerprint: fp, DisplayName: "hidden"}
+}
+
+func conn(dmLinkID, gcsID uuid.UUID, status connection.Status) connection.Connection {
+	return connection.Connection{DMLinkID: dmLinkID, GCSControllerID: gcsID, Status: status}
 }
 
 func mustUUID(s string) uuid.UUID {

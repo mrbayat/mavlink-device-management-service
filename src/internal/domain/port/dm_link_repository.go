@@ -15,4 +15,5 @@ type DMLinkRepository interface {
 	Get(ctx context.Context, id uuid.UUID) (dmlink.Link, error)
 	GetMaterial(ctx context.Context, id uuid.UUID) (link dmlink.Link, materialEnc []byte, encKeyID string, err error)
 	List(ctx context.Context, filter dmlink.ListFilter) ([]dmlink.Link, error)
+	ListAll(ctx context.Context) ([]dmlink.Link, error)
 }

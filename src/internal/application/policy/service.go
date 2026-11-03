@@ -25,35 +25,49 @@ type ListInput struct {
 
 // Service publishes one router policy revision.
 type Service struct {
-	identities port.IdentityRepository
-	grants     port.GrantRepository
-	pubs       port.PolicyRepository
-	outbox     port.OutboxRepository
-	tx         port.Tx
-	cfg        config.OutboxConfig
+	dmLinks        port.DMLinkRepository
+	gcsControllers port.GCSControllerRepository
+	connections    port.ConnectionRepository
+	pubs           port.PolicyRepository
+	outbox         port.OutboxRepository
+	tx             port.Tx
+	cfg            config.OutboxConfig
 }
 
 // NewService wires the repositories and optional outbox writer.
 func NewService(
-	identities port.IdentityRepository,
-	grants port.GrantRepository,
+	dmLinks port.DMLinkRepository,
+	gcsControllers port.GCSControllerRepository,
+	connections port.ConnectionRepository,
 	pubs port.PolicyRepository,
 	events port.OutboxRepository,
 	tx port.Tx,
 	cfg config.OutboxConfig,
 ) *Service {
-	return &Service{identities: identities, grants: grants, pubs: pubs, outbox: events, tx: tx, cfg: cfg}
+	return &Service{
+		dmLinks:        dmLinks,
+		gcsControllers: gcsControllers,
+		connections:    connections,
+		pubs:           pubs,
+		outbox:         events,
+		tx:             tx,
+		cfg:            cfg,
+	}
 }
 
 // Publish stores one snapshot and a pending outbox row in the same transaction.
 func (s *Service) Publish(ctx context.Context, actor uuid.UUID) (dompolicy.Publication, error) {
 	var pub dompolicy.Publication
 	err := s.tx.WithRepeatableRead(ctx, func(ctx context.Context) error {
-		identities, err := s.identities.ListAll(ctx)
+		links, err := s.dmLinks.ListAll(ctx)
 		if err != nil {
 			return err
 		}
-		grants, err := s.grants.ListAll(ctx)
+		controllers, err := s.gcsControllers.ListAll(ctx)
+		if err != nil {
+			return err
+		}
+		conns, err := s.connections.ListAll(ctx)
 		if err != nil {
 			return err
 		}
@@ -61,7 +75,12 @@ func (s *Service) Publish(ctx context.Context, actor uuid.UUID) (dompolicy.Publi
 		if err != nil {
 			return err
 		}
-		pub, err = dompolicy.NewPublication(rev, time.Now().UTC(), dompolicy.BuildSnapshot(identities, grants), actor)
+		pub, err = dompolicy.NewPublication(
+			rev,
+			time.Now().UTC(),
+			dompolicy.BuildSnapshot(links, controllers, conns),
+			actor,
+		)
 		if err != nil {
 			return err
 		}

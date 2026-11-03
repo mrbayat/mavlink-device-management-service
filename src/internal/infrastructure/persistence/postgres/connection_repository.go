@@ -89,6 +89,17 @@ func (r *ConnectionRepository) List(ctx context.Context, filter connection.ListF
 	})
 }
 
+// ListAll returns every connection ordered by dm_link then gcs for policy snapshots.
+func (r *ConnectionRepository) ListAll(ctx context.Context) ([]connection.Connection, error) {
+	rows, err := r.pool.query(ctx, sqlConnectionListAll)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (connection.Connection, error) {
+		return scanConnection(row)
+	})
+}
+
 func scanConnection(row rowScanner) (connection.Connection, error) {
 	var c connection.Connection
 	if err := row.Scan(

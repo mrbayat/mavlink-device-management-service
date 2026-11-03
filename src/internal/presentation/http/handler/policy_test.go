@@ -12,8 +12,9 @@ import (
 
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	"mavlink-device-management-service/internal/config"
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/connection"
+	"mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/policy"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -23,7 +24,15 @@ func TestPolicyPublish_SetsPublishedBy(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	pubs := &memPolicy{}
-	h := NewPolicy(apppolicy.NewService(&memIdentities{byID: map[uuid.UUID]identity.Identity{}}, &memGrants{byID: map[uuid.UUID]grant.Grant{}}, pubs, nil, memTx{}, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
+	h := NewPolicy(apppolicy.NewService(
+		&memPolicyDMLinks{},
+		&memPolicyGCSControllers{},
+		&memPolicyConnections{},
+		pubs,
+		nil,
+		memTx{},
+		config.OutboxConfig{},
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	r := gin.New()
 	r.POST("/publish", h.Publish)
 	req := httptest.NewRequest(http.MethodPost, "/publish", nil)
@@ -61,3 +70,53 @@ func (m *memPolicy) List(context.Context, policy.ListFilter) ([]policy.Publicati
 	return nil, nil
 }
 func (m *memPolicy) MarkStatus(context.Context, uuid.UUID, string) error { return nil }
+
+type memPolicyDMLinks struct{}
+
+func (memPolicyDMLinks) Create(context.Context, dmlink.Link, []byte, string) error { return nil }
+func (memPolicyDMLinks) Update(context.Context, dmlink.Link) error                 { return nil }
+func (memPolicyDMLinks) Get(context.Context, uuid.UUID) (dmlink.Link, error) {
+	return dmlink.Link{}, nil
+}
+func (memPolicyDMLinks) GetMaterial(context.Context, uuid.UUID) (dmlink.Link, []byte, string, error) {
+	return dmlink.Link{}, nil, "", nil
+}
+func (memPolicyDMLinks) List(context.Context, dmlink.ListFilter) ([]dmlink.Link, error) {
+	return nil, nil
+}
+func (memPolicyDMLinks) ListAll(context.Context) ([]dmlink.Link, error) { return nil, nil }
+
+type memPolicyGCSControllers struct{}
+
+func (memPolicyGCSControllers) Create(context.Context, gcscontroller.Controller, []byte, string) error {
+	return nil
+}
+func (memPolicyGCSControllers) Update(context.Context, gcscontroller.Controller) error {
+	return nil
+}
+func (memPolicyGCSControllers) Get(context.Context, uuid.UUID) (gcscontroller.Controller, error) {
+	return gcscontroller.Controller{}, nil
+}
+func (memPolicyGCSControllers) GetMaterial(context.Context, uuid.UUID) (gcscontroller.Controller, []byte, string, error) {
+	return gcscontroller.Controller{}, nil, "", nil
+}
+func (memPolicyGCSControllers) List(context.Context, gcscontroller.ListFilter) ([]gcscontroller.Controller, error) {
+	return nil, nil
+}
+func (memPolicyGCSControllers) ListAll(context.Context) ([]gcscontroller.Controller, error) {
+	return nil, nil
+}
+
+type memPolicyConnections struct{}
+
+func (memPolicyConnections) Create(context.Context, connection.Connection) error { return nil }
+func (memPolicyConnections) Update(context.Context, connection.Connection) error { return nil }
+func (memPolicyConnections) Get(context.Context, uuid.UUID) (connection.Connection, error) {
+	return connection.Connection{}, nil
+}
+func (memPolicyConnections) List(context.Context, connection.ListFilter) ([]connection.ListItem, error) {
+	return nil, nil
+}
+func (memPolicyConnections) ListAll(context.Context) ([]connection.Connection, error) {
+	return nil, nil
+}

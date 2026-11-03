@@ -89,7 +89,6 @@ func Build(cfg *config.Config) (*Root, error) {
 	identities := handler.NewIdentities(identitySvc, resp, cfg.List)
 	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
-	policy := handler.NewPolicy(apppolicy.NewService(idRepo, grantRepo, policyRepo, outboxRepo, r.pg, cfg.Outbox), resp, cfg.List)
 	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
 	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, r.pg, appsoftwarepackage.Policy{
 		MaxUploadBytes: cfg.SoftwarePackages.MaxUploadBytes,
@@ -125,6 +124,15 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.pg,
 	), resp, cfg.List)
 	connectionRepo := postgres.NewConnectionRepository(r.pg)
+	policy := handler.NewPolicy(apppolicy.NewService(
+		dmLinkRepo,
+		gcsControllerRepo,
+		connectionRepo,
+		policyRepo,
+		outboxRepo,
+		r.pg,
+		cfg.Outbox,
+	), resp, cfg.List)
 	connections := handler.NewConnections(appconnection.NewService(
 		connectionRepo,
 		postgres.NewConnectionPackageRepository(r.pg),

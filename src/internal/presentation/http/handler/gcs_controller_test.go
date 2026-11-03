@@ -432,3 +432,14 @@ func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.
 	}
 	return out, nil
 }
+
+func (m *memGCSControllersRepo) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
+	var out []domgcscontroller.Controller
+	for _, row := range m.rows {
+		if row.controller.DeletedAt != nil {
+			continue
+		}
+		out = append(out, row.controller)
+	}
+	return out, nil
+}

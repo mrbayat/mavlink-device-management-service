@@ -705,6 +705,10 @@ func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink
 	return nil, nil
 }
 
+func (memRouterDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
+	return nil, nil
+}
+
 type memRouterGCSControllers struct{}
 
 func (memRouterGCSControllers) Create(context.Context, domgcscontroller.Controller, []byte, string) error {
@@ -727,6 +731,10 @@ func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter
 	return nil, nil
 }
 
+func (memRouterGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
+	return nil, nil
+}
+
 type memRouterConnections struct{}
 
 func (memRouterConnections) Create(context.Context, domconnection.Connection) error {
@@ -742,6 +750,10 @@ func (memRouterConnections) Get(context.Context, uuid.UUID) (domconnection.Conne
 }
 
 func (memRouterConnections) List(context.Context, domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	return nil, nil
+}
+
+func (memRouterConnections) ListAll(context.Context) ([]domconnection.Connection, error) {
 	return nil, nil
 }
 

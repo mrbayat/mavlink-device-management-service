@@ -15,4 +15,5 @@ type GCSControllerRepository interface {
 	Get(ctx context.Context, id uuid.UUID) (gcscontroller.Controller, error)
 	GetMaterial(ctx context.Context, id uuid.UUID) (controller gcscontroller.Controller, materialEnc []byte, encKeyID string, err error)
 	List(ctx context.Context, filter gcscontroller.ListFilter) ([]gcscontroller.Controller, error)
+	ListAll(ctx context.Context) ([]gcscontroller.Controller, error)
 }

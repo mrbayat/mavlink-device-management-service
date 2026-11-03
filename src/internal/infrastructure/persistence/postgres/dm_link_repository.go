@@ -104,6 +104,17 @@ func (r *DMLinkRepository) List(ctx context.Context, filter dmlink.ListFilter) (
 	})
 }
 
+// ListAll returns every non-deleted DM Link ordered by id for policy snapshots.
+func (r *DMLinkRepository) ListAll(ctx context.Context) ([]dmlink.Link, error) {
+	rows, err := r.pool.query(ctx, sqlDMLinkListAll)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (dmlink.Link, error) {
+		return scanDMLink(row)
+	})
+}
+
 func dmLinkListQuery(filter dmlink.ListFilter) (string, []any) {
 	var b strings.Builder
 	b.WriteString(sqlDMLinkList)

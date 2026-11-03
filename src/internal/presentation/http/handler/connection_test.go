@@ -441,6 +441,10 @@ func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFi
 	return out, nil
 }
 
+func (m *memConnectionsRepo) ListAll(context.Context) ([]domconnection.Connection, error) {
+	return append([]domconnection.Connection(nil), m.rows...), nil
+}
+
 type connRefStore struct {
 	drones       map[uuid.UUID]domdrone.Drone
 	links        map[uuid.UUID]domdmlink.Link
@@ -559,6 +563,9 @@ func (m memConnDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.
 func (m memConnDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	return nil, nil
 }
+func (m memConnDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
+	return nil, nil
+}
 
 type memConnGCSControllers struct{ *connRefStore }
 
@@ -587,6 +594,9 @@ func (m memConnGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (dom
 	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
 func (m memConnGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+	return nil, nil
+}
+func (m memConnGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
 	return nil, nil
 }
 

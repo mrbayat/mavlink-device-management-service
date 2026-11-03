@@ -14,4 +14,5 @@ type ConnectionRepository interface {
 	Update(ctx context.Context, c connection.Connection) error
 	Get(ctx context.Context, id uuid.UUID) (connection.Connection, error)
 	List(ctx context.Context, filter connection.ListFilter) ([]connection.ListItem, error)
+	ListAll(ctx context.Context) ([]connection.Connection, error)
 }

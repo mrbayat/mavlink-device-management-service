@@ -393,6 +393,17 @@ func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]dom
 	return out[filter.Offset:end], nil
 }
 
+func (m *memDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
+	var out []domdmlink.Link
+	for _, row := range m.rows {
+		if row.link.DeletedAt != nil {
+			continue
+		}
+		out = append(out, row.link)
+	}
+	return out, nil
+}
+
 type memCounters struct {
 	next     int64
 	lastType string

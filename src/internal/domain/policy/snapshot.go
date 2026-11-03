@@ -5,101 +5,114 @@ import (
 
 	"github.com/google/uuid"
 
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/connection"
+	"mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/gcscontroller"
 )
 
 const (
 	EventPublished = "router.policy.published"
 
-	roleDevice = "device"
-	roleGCS    = "gcs"
+	// ConnectionModeFullDuplex is the only connection mode published to the router.
+	ConnectionModeFullDuplex = "full-duplex"
 )
 
-// SnapshotIdentity is one active identity in a policy snapshot.
-type SnapshotIdentity struct {
+// SnapshotEndpoint is one active DM Link or GCS Controller in the router config.
+type SnapshotEndpoint struct {
 	ID          string `json:"id"`
-	Role        string `json:"role"`
 	Fingerprint string `json:"fingerprint"`
 }
 
-// SnapshotGrant is one eligible grant in a policy snapshot.
-type SnapshotGrant struct {
-	Device string `json:"device"`
+// SnapshotConnection is one eligible connection in the router config.
+type SnapshotConnection struct {
+	DMLink string `json:"dm_link"`
 	GCS    string `json:"gcs"`
 	Mode   string `json:"mode"`
 }
 
+// RouterConfig is the router-facing policy payload under Message.router_config.
+type RouterConfig struct {
+	DMLink         []SnapshotEndpoint   `json:"dm_link"`
+	GCSController  []SnapshotEndpoint   `json:"gcs_controller"`
+	Connections    []SnapshotConnection `json:"connections"`
+}
+
 // Snapshot is the full policy view at one revision. Arrays are never null.
 type Snapshot struct {
-	Identities []SnapshotIdentity `json:"identities"`
-	Grants     []SnapshotGrant    `json:"grants"`
+	RouterConfig RouterConfig `json:"router_config"`
 }
 
 // Message is the Kafka body for router.policy.published. It is not wrapped.
 type Message struct {
-	EventType   string             `json:"event_type"`
-	Revision    int64              `json:"revision"`
-	PublishedAt string             `json:"published_at"`
-	Identities  []SnapshotIdentity `json:"identities"`
-	Grants      []SnapshotGrant    `json:"grants"`
+	EventType    string       `json:"event_type"`
+	Revision     int64        `json:"revision"`
+	PublishedAt  string       `json:"published_at"`
+	RouterConfig RouterConfig `json:"router_config"`
 }
 
-// BuildSnapshot keeps only active identities that have a fingerprint, and
-// grants whose endpoints are in that set and correctly roled. Identities are
-// sorted by id; grants by device then gcs.
-func BuildSnapshot(identities []identity.Identity, grants []grant.Grant) Snapshot {
-	active := make(map[uuid.UUID]identity.Identity)
-	outIDs := make([]SnapshotIdentity, 0)
-	for _, id := range identities {
-		if id.Status != identity.StatusActive || id.Fingerprint == "" {
+// BuildSnapshot keeps only active DM Links and GCS Controllers that have a
+// fingerprint, and active connections whose endpoints are in those sets.
+// Endpoints are sorted by id; connections by dm_link then gcs.
+func BuildSnapshot(
+	links []dmlink.Link,
+	controllers []gcscontroller.Controller,
+	connections []connection.Connection,
+) Snapshot {
+	activeLinks := make(map[uuid.UUID]struct{})
+	outLinks := make([]SnapshotEndpoint, 0)
+	for _, link := range links {
+		if link.Status != dmlink.StatusActive || link.Fingerprint == "" || link.DeletedAt != nil {
 			continue
 		}
-		role, ok := snapshotRole(id.Role)
-		if !ok {
-			continue
-		}
-		active[id.ID] = id
-		outIDs = append(outIDs, SnapshotIdentity{
-			ID:          id.ID.String(),
-			Role:        role,
-			Fingerprint: id.Fingerprint,
+		activeLinks[link.ID] = struct{}{}
+		outLinks = append(outLinks, SnapshotEndpoint{
+			ID:          link.ID.String(),
+			Fingerprint: link.Fingerprint,
 		})
 	}
-	sort.Slice(outIDs, func(i, j int) bool { return outIDs[i].ID < outIDs[j].ID })
+	sort.Slice(outLinks, func(i, j int) bool { return outLinks[i].ID < outLinks[j].ID })
 
-	outGrants := make([]SnapshotGrant, 0)
-	for _, g := range grants {
-		if g.Status != grant.StatusActive || g.Mode != grant.ModeFullDuplex {
+	activeGCS := make(map[uuid.UUID]struct{})
+	outGCS := make([]SnapshotEndpoint, 0)
+	for _, ctrl := range controllers {
+		if ctrl.Status != gcscontroller.StatusActive || ctrl.Fingerprint == "" || ctrl.DeletedAt != nil {
 			continue
 		}
-		dev, okDev := active[g.DeviceID]
-		gcs, okGCS := active[g.GCSID]
-		if !okDev || !okGCS || dev.Role != identity.RoleDevice || gcs.Role != identity.RoleGCS {
-			continue
-		}
-		outGrants = append(outGrants, SnapshotGrant{
-			Device: g.DeviceID.String(),
-			GCS:    g.GCSID.String(),
-			Mode:   grant.ModeFullDuplex,
+		activeGCS[ctrl.ID] = struct{}{}
+		outGCS = append(outGCS, SnapshotEndpoint{
+			ID:          ctrl.ID.String(),
+			Fingerprint: ctrl.Fingerprint,
 		})
 	}
-	sort.Slice(outGrants, func(i, j int) bool {
-		if outGrants[i].Device != outGrants[j].Device {
-			return outGrants[i].Device < outGrants[j].Device
+	sort.Slice(outGCS, func(i, j int) bool { return outGCS[i].ID < outGCS[j].ID })
+
+	outConns := make([]SnapshotConnection, 0)
+	for _, c := range connections {
+		if c.Status != connection.StatusActive {
+			continue
 		}
-		return outGrants[i].GCS < outGrants[j].GCS
+		if _, ok := activeLinks[c.DMLinkID]; !ok {
+			continue
+		}
+		if _, ok := activeGCS[c.GCSControllerID]; !ok {
+			continue
+		}
+		outConns = append(outConns, SnapshotConnection{
+			DMLink: c.DMLinkID.String(),
+			GCS:    c.GCSControllerID.String(),
+			Mode:   ConnectionModeFullDuplex,
+		})
+	}
+	sort.Slice(outConns, func(i, j int) bool {
+		if outConns[i].DMLink != outConns[j].DMLink {
+			return outConns[i].DMLink < outConns[j].DMLink
+		}
+		return outConns[i].GCS < outConns[j].GCS
 	})
-	return Snapshot{Identities: outIDs, Grants: outGrants}
-}
 
-func snapshotRole(role identity.Role) (string, bool) {
-	switch role {
-	case identity.RoleDevice:
-		return roleDevice, true
-	case identity.RoleGCS:
-		return roleGCS, true
-	default:
-		return "", false
-	}
+	return Snapshot{RouterConfig: RouterConfig{
+		DMLink:        outLinks,
+		GCSController: outGCS,
+		Connections:   outConns,
+	}}
 }

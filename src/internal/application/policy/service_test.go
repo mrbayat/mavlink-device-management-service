@@ -8,8 +8,9 @@ import (
 
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	"mavlink-device-management-service/internal/config"
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
+	"mavlink-device-management-service/internal/domain/connection"
+	"mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/outbox"
 	"mavlink-device-management-service/internal/domain/policy"
 )
@@ -19,7 +20,15 @@ func TestPublish_SetsPublishedByAndOutboxActor(t *testing.T) {
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	pubs := &memPolicy{}
 	events := &memOutbox{}
-	svc := apppolicy.NewService(&memIdentities{}, &memGrants{}, pubs, events, memTx{}, config.OutboxConfig{Enabled: true, EventVersion: 1})
+	svc := apppolicy.NewService(
+		&memDMLinks{},
+		&memGCSControllers{},
+		&memConnections{},
+		pubs,
+		events,
+		memTx{},
+		config.OutboxConfig{Enabled: true, EventVersion: 1},
+	)
 	got, err := svc.Publish(context.Background(), actor)
 	if err != nil {
 		t.Fatal(err)
@@ -33,33 +42,60 @@ func TestPublish_SetsPublishedByAndOutboxActor(t *testing.T) {
 	if events.last.Envelope.ActorID != actor.String() {
 		t.Fatalf("outbox actorId=%q", events.last.Envelope.ActorID)
 	}
+	cfg, ok := events.last.Envelope.Data.(policy.Message)
+	if !ok {
+		t.Fatalf("data type=%T", events.last.Envelope.Data)
+	}
+	if cfg.RouterConfig.DMLink == nil || cfg.RouterConfig.GCSController == nil || cfg.RouterConfig.Connections == nil {
+		t.Fatalf("router_config=%+v", cfg.RouterConfig)
+	}
 }
 
-type memIdentities struct{}
+type memDMLinks struct{}
 
-func (memIdentities) Create(context.Context, identity.Identity) error { return nil }
-func (memIdentities) Update(context.Context, identity.Identity) error { return nil }
-func (memIdentities) Get(context.Context, uuid.UUID) (identity.Identity, error) {
-	return identity.Identity{}, nil
+func (memDMLinks) Create(context.Context, dmlink.Link, []byte, string) error { return nil }
+func (memDMLinks) Update(context.Context, dmlink.Link) error                 { return nil }
+func (memDMLinks) Get(context.Context, uuid.UUID) (dmlink.Link, error) {
+	return dmlink.Link{}, nil
 }
-func (memIdentities) Delete(context.Context, uuid.UUID) error { return nil }
-func (memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
+func (memDMLinks) GetMaterial(context.Context, uuid.UUID) (dmlink.Link, []byte, string, error) {
+	return dmlink.Link{}, nil, "", nil
+}
+func (memDMLinks) List(context.Context, dmlink.ListFilter) ([]dmlink.Link, error) {
 	return nil, nil
 }
-func (memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
+func (memDMLinks) ListAll(context.Context) ([]dmlink.Link, error) { return nil, nil }
 
-type memGrants struct{}
+type memGCSControllers struct{}
 
-func (memGrants) Create(context.Context, grant.Grant) error { return nil }
-func (memGrants) Update(context.Context, grant.Grant) error { return nil }
-func (memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
-	return grant.Grant{}, nil
+func (memGCSControllers) Create(context.Context, gcscontroller.Controller, []byte, string) error {
+	return nil
 }
-func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
+func (memGCSControllers) Update(context.Context, gcscontroller.Controller) error { return nil }
+func (memGCSControllers) Get(context.Context, uuid.UUID) (gcscontroller.Controller, error) {
+	return gcscontroller.Controller{}, nil
+}
+func (memGCSControllers) GetMaterial(context.Context, uuid.UUID) (gcscontroller.Controller, []byte, string, error) {
+	return gcscontroller.Controller{}, nil, "", nil
+}
+func (memGCSControllers) List(context.Context, gcscontroller.ListFilter) ([]gcscontroller.Controller, error) {
 	return nil, nil
 }
-func (memGrants) ListAll(context.Context) ([]grant.Grant, error)            { return nil, nil }
-func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
+func (memGCSControllers) ListAll(context.Context) ([]gcscontroller.Controller, error) {
+	return nil, nil
+}
+
+type memConnections struct{}
+
+func (memConnections) Create(context.Context, connection.Connection) error { return nil }
+func (memConnections) Update(context.Context, connection.Connection) error { return nil }
+func (memConnections) Get(context.Context, uuid.UUID) (connection.Connection, error) {
+	return connection.Connection{}, nil
+}
+func (memConnections) List(context.Context, connection.ListFilter) ([]connection.ListItem, error) {
+	return nil, nil
+}
+func (memConnections) ListAll(context.Context) ([]connection.Connection, error) { return nil, nil }
 
 type memPolicy struct {
 	last policy.Publication

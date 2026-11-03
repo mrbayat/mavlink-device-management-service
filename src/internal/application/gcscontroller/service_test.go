@@ -393,6 +393,17 @@ func (m *memGCSControllers) List(_ context.Context, filter domgcscontroller.List
 	return out[filter.Offset:end], nil
 }
 
+func (m *memGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
+	var out []domgcscontroller.Controller
+	for _, row := range m.rows {
+		if row.controller.DeletedAt != nil {
+			continue
+		}
+		out = append(out, row.controller)
+	}
+	return out, nil
+}
+
 type memCounters struct {
 	next     int64
 	lastType string

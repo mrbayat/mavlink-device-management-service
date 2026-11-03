@@ -439,6 +439,12 @@ SELECT ` + dmLinkListColumns + `
 FROM dm_links
 WHERE deleted_at IS NULL`
 
+	sqlDMLinkListAll = `
+SELECT ` + dmLinkListColumns + `
+FROM dm_links
+WHERE deleted_at IS NULL
+ORDER BY id ASC`
+
 	sqlDMLinkUpdate = `
 UPDATE dm_links
 SET display_name = $2,
@@ -483,6 +489,12 @@ INSERT INTO gcs_controllers (
 SELECT ` + gcsControllerListColumns + `
 FROM gcs_controllers
 WHERE deleted_at IS NULL`
+
+	sqlGCSControllerListAll = `
+SELECT ` + gcsControllerListColumns + `
+FROM gcs_controllers
+WHERE deleted_at IS NULL
+ORDER BY id ASC`
 
 	sqlGCSControllerUpdate = `
 UPDATE gcs_controllers
@@ -548,6 +560,11 @@ LEFT JOIN dm_links l ON l.id = c.dm_link_id AND l.deleted_at IS NULL
 LEFT JOIN gcs_controllers g ON g.id = c.gcs_controller_id AND g.deleted_at IS NULL
 ORDER BY c.created_at ASC, c.id ASC
 LIMIT $1 OFFSET $2`
+
+	sqlConnectionListAll = `
+SELECT ` + connectionColumns + `
+FROM connections
+ORDER BY dm_link_id ASC, gcs_controller_id ASC, id ASC`
 )
 
 const connectionPackageColumns = `id, connection_id, name, binary_data, created_at, created_by, expires_at, used, used_at`

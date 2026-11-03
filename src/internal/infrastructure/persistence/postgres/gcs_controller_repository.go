@@ -104,6 +104,17 @@ func (r *GCSControllerRepository) List(ctx context.Context, filter gcscontroller
 	})
 }
 
+// ListAll returns every non-deleted GCS Controller ordered by id for policy snapshots.
+func (r *GCSControllerRepository) ListAll(ctx context.Context) ([]gcscontroller.Controller, error) {
+	rows, err := r.pool.query(ctx, sqlGCSControllerListAll)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (gcscontroller.Controller, error) {
+		return scanGCSController(row)
+	})
+}
+
 func gcsControllerListQuery(filter gcscontroller.ListFilter) (string, []any) {
 	var b strings.Builder
 	b.WriteString(sqlGCSControllerList)
