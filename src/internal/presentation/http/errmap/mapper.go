@@ -45,9 +45,7 @@ func Status(err error) int {
 		return http.StatusInternalServerError
 	case errors.Is(err, applogout.ErrSessionNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, domain.ErrIdentityNotFound),
-		errors.Is(err, domain.ErrGrantNotFound),
-		errors.Is(err, domain.ErrPublicationNotFound),
+	case errors.Is(err, domain.ErrPublicationNotFound),
 		errors.Is(err, domain.ErrUserNotFound),
 		errors.Is(err, domain.ErrSoftwarePackageNotFound),
 		errors.Is(err, domain.ErrSystemSettingsNotFound),
@@ -59,10 +57,7 @@ func Status(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrSystemSettingsUnavailable):
 		return http.StatusServiceUnavailable
-	case errors.Is(err, domain.ErrFingerprintConflict),
-		errors.Is(err, domain.ErrIdentityHasGrants),
-		errors.Is(err, domain.ErrGrantConflict),
-		errors.Is(err, domain.ErrAlreadyInactive),
+	case errors.Is(err, domain.ErrAlreadyInactive),
 		errors.Is(err, domain.ErrAlreadyActive),
 		errors.Is(err, domain.ErrUserAlreadyInactive),
 		errors.Is(err, domain.ErrUserAlreadyActive),

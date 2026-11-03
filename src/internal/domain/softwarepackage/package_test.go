@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain"
-	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/softwarepackage"
 )
 
@@ -61,7 +60,7 @@ func TestNew_ActivePackage(t *testing.T) {
 	if got.CreatedBy != testActor || got.UpdatedBy != testActor {
 		t.Fatalf("actors: created=%s updated=%s", got.CreatedBy, got.UpdatedBy)
 	}
-	if got.CreatedBy == identity.SystemActorID {
+	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
 }

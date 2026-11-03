@@ -10,7 +10,6 @@ import (
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
-	"mavlink-device-management-service/internal/domain/identity"
 )
 
 var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
@@ -39,7 +38,7 @@ func TestNew_ActiveDrone(t *testing.T) {
 	if got.CreatedBy != testActor || got.UpdatedBy != testActor {
 		t.Fatalf("actors: %+v", got)
 	}
-	if got.CreatedBy == identity.SystemActorID {
+	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
 }

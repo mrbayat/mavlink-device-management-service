@@ -9,7 +9,6 @@ import (
 
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/connection"
-	"mavlink-device-management-service/internal/domain/identity"
 )
 
 var (
@@ -46,7 +45,7 @@ func TestNew_BuildsConnection(t *testing.T) {
 	if got.CreatedBy != testActor || got.UpdatedBy != testActor {
 		t.Fatalf("actors: %+v", got)
 	}
-	if got.CreatedBy == identity.SystemActorID {
+	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
 }

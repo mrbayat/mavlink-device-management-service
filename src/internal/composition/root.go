@@ -16,8 +16,6 @@ import (
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
-	appgrant "mavlink-device-management-service/internal/application/grant"
-	appidentity "mavlink-device-management-service/internal/application/identity"
 	applistusers "mavlink-device-management-service/internal/application/listusers"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
@@ -66,8 +64,6 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, err
 	}
 	resp := response.New()
-	idRepo := postgres.NewIdentityRepository(r.pg)
-	grantRepo := postgres.NewGrantRepository(r.pg)
 	outboxRepo := postgres.NewOutboxRepository(r.pg)
 	policyRepo := postgres.NewPolicyRepository(r.pg)
 	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
@@ -77,17 +73,6 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, r.fail("system settings cipher", err)
 	}
 	settingsSvc := appsystemsettings.NewService(settingsRepo, settingsCipher)
-	identitySvc := appidentity.NewService(
-		idRepo,
-		grantRepo,
-		postgres.NewIdentityCertificateRepository(r.pg),
-		settingsSvc,
-		appcert.NewIssuer(),
-		settingsCipher,
-		r.pg,
-	)
-	identities := handler.NewIdentities(identitySvc, resp, cfg.List)
-	grants := handler.NewGrants(appgrant.NewService(idRepo, grantRepo), resp, cfg.List)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
 	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
 	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, r.pg, appsoftwarepackage.Policy{
@@ -160,8 +145,6 @@ func Build(cfg *config.Config) (*Root, error) {
 		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
 		Handler: router.New(router.Handlers{
 			Health:           handler.NewHealth(r.pg.Ping, resp),
-			Identities:       identities,
-			Grants:           grants,
 			Certs:            certs,
 			Policy:           policy,
 			Auth:             authHandler,

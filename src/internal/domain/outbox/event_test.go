@@ -1,12 +1,12 @@
 package outbox_test
 
 import (
+	"mavlink-device-management-service/internal/domain"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
-	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/outbox"
 	"mavlink-device-management-service/internal/domain/policy"
 )
@@ -26,7 +26,7 @@ func TestFromPolicy_UsesActor(t *testing.T) {
 	if ev.Envelope.ActorID != testActor.String() {
 		t.Fatalf("actorId=%q", ev.Envelope.ActorID)
 	}
-	if ev.Envelope.ActorID == identity.SystemActorID.String() {
+	if ev.Envelope.ActorID == domain.LegacySystemActorID.String() {
 		t.Fatal("actorId must not be SystemActorID")
 	}
 }

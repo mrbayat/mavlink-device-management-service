@@ -3,21 +3,12 @@ package domain
 import "errors"
 
 var (
-	ErrInvalidRole        = errors.New("identity role is invalid")
-	ErrInvalidFingerprint = errors.New("identity fingerprint is invalid")
-	ErrInvalidDisplayName = errors.New("identity display name is invalid")
-	ErrInvalidDescription = errors.New("identity description is invalid")
-	ErrInvalidStatus      = errors.New("identity status is invalid")
+	ErrInvalidDisplayName = errors.New("display name is invalid")
+	ErrInvalidDescription = errors.New("description is invalid")
+	ErrInvalidStatus      = errors.New("status is invalid")
 
-	ErrAlreadyInactive     = errors.New("identity is already inactive")
-	ErrAlreadyActive       = errors.New("identity is already active")
-	ErrIdentityNotFound    = errors.New("identity not found")
-	ErrIdentityHasGrants   = errors.New("identity still has grants")
-	ErrFingerprintConflict = errors.New("identity fingerprint already exists")
-
-	ErrGrantNotFound         = errors.New("grant not found")
-	ErrGrantConflict         = errors.New("grant already exists")
-	ErrInvalidGrantEndpoints = errors.New("grant endpoints are invalid")
+	ErrAlreadyInactive = errors.New("resource is already inactive")
+	ErrAlreadyActive   = errors.New("resource is already active")
 
 	ErrPublicationNotFound = errors.New("router publication not found")
 
@@ -25,11 +16,6 @@ var (
 	ErrInvalidCertID       = errors.New("certificate id is invalid")
 	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")
 	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
-
-	ErrInvalidIdentityCertificate         = errors.New("identity certificate is invalid")
-	ErrInvalidIdentityCertificateIdentity = errors.New("identity certificate identity is invalid")
-	ErrIdentityCertificateNotFound        = errors.New("identity certificate not found")
-	ErrIdentityCertificateConflict        = errors.New("identity certificate already exists")
 
 	ErrInvalidSystemSettingsCA            = errors.New("system settings ca is invalid")
 	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
@@ -97,18 +83,13 @@ var (
 // IsValidation reports input errors, not not-found or already-inactive.
 func IsValidation(err error) bool {
 	switch {
-	case errors.Is(err, ErrInvalidRole),
-		errors.Is(err, ErrInvalidFingerprint),
-		errors.Is(err, ErrInvalidDisplayName),
+	case errors.Is(err, ErrInvalidDisplayName),
 		errors.Is(err, ErrInvalidDescription),
 		errors.Is(err, ErrInvalidStatus),
-		errors.Is(err, ErrInvalidGrantEndpoints),
 		errors.Is(err, ErrInvalidCertRole),
 		errors.Is(err, ErrInvalidCertID),
 		errors.Is(err, ErrInvalidCertDNS),
 		errors.Is(err, ErrInvalidCertMaterial),
-		errors.Is(err, ErrInvalidIdentityCertificate),
-		errors.Is(err, ErrInvalidIdentityCertificateIdentity),
 		errors.Is(err, ErrInvalidSystemSettingsCA),
 		errors.Is(err, ErrInvalidSystemSettingsServer),
 		errors.Is(err, ErrInvalidSystemSettingsRouterAddress),

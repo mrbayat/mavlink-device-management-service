@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain"
-	"mavlink-device-management-service/internal/domain/identity"
 	"mavlink-device-management-service/internal/domain/policy"
 )
 
@@ -21,7 +20,7 @@ func TestNewPublication_SetsPublishedBy(t *testing.T) {
 	if got.PublishedBy == nil || *got.PublishedBy != actor {
 		t.Fatalf("published_by=%v", got.PublishedBy)
 	}
-	if *got.PublishedBy == identity.SystemActorID {
+	if *got.PublishedBy == domain.LegacySystemActorID {
 		t.Fatal("published_by must not be SystemActorID")
 	}
 }

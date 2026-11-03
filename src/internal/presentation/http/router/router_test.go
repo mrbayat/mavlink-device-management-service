@@ -19,7 +19,6 @@ import (
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
-	appidentity "mavlink-device-management-service/internal/application/identity"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
@@ -29,9 +28,6 @@ import (
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
-	"mavlink-device-management-service/internal/domain/grant"
-	"mavlink-device-management-service/internal/domain/identity"
-	"mavlink-device-management-service/internal/domain/identitycertificate"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	"mavlink-device-management-service/internal/domain/user"
@@ -41,8 +37,7 @@ import (
 )
 
 const (
-	validFP                   = "311167ae99fb06e79c06ebd255811de17a698bad60993e2dacbfe1cfb7ac5b40"
-	routerIdentitySettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
+	routerSettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
 )
 
 func TestHealth_NoCookie(t *testing.T) {
@@ -52,40 +47,16 @@ func TestHealth_NoCookie(t *testing.T) {
 	}
 }
 
-func TestIdentities_NoCookie(t *testing.T) {
-	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/identities", nil, "")
-	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
-		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
-	}
-}
-
-func TestIdentities_AdminAllowed(t *testing.T) {
-	body := `{"role":"DEVICE","display_name":"device-a"}`
-	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities", strings.NewReader(body), "ok")
+func TestDrones_AdminAllowed(t *testing.T) {
+	body := `{"display_name":"drone-a","type":"VTOL"}`
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/drones", strings.NewReader(body), "ok")
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }
 
-func TestIdentitiesFingerprint_NoCookie(t *testing.T) {
-	id := uuid.MustParse("0193b000-0000-7000-8000-000000000001")
-	body := strings.NewReader(`{"fingerprint":"` + validFP + `"}`)
-	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/identities/"+id.String()+"/fingerprint", body, "")
-	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
-		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
-	}
-}
-
-func TestIdentitiesDelete_NoCookie(t *testing.T) {
-	id := uuid.MustParse("0193b000-0000-7000-8000-000000000001")
-	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodDelete, "/api/management/v1/identities/"+id.String(), nil, "")
-	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
-		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
-	}
-}
-
-func TestIdentities_ForbiddenRole(t *testing.T) {
-	w := serve(t, testEngine(t, user.Role("OPERATOR")), http.MethodGet, "/api/management/v1/identities", nil, "ok")
+func TestDrones_ForbiddenRole(t *testing.T) {
+	w := serve(t, testEngine(t, user.Role("OPERATOR")), http.MethodGet, "/api/management/v1/drones", nil, "ok")
 	if w.Code != http.StatusForbidden || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -430,23 +401,12 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	cipher := mustRouterCipher(t)
 	counters := memRouterIdentifierCounters{}
 	listCfg := config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}
-	repo := &memIdentities{byID: map[uuid.UUID]identity.Identity{}}
-	identities := handler.NewIdentities(appidentity.NewService(
-		repo,
-		memGrants{},
-		memRouterIdentityCerts{},
-		caSource,
-		clientIssuer,
-		cipher,
-		memTx{},
-	), response.New(), listCfg)
 	pkgSvc, err := appsoftwarepackage.NewService(&memPackages{}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return New(Handlers{
 		Health:           handler.NewHealth(nil, response.New()),
-		Identities:       identities,
 		Auth:             handler.NewAuth(nil, nil, nil, nil, response.New(), config.AuthCookieConfig{AccessName: "management_access", RefreshName: "management_refresh"}),
 		Users:            handler.NewUsers(nil, nil, nil, nil, response.New(), listCfg),
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), listCfg),
@@ -526,43 +486,6 @@ func (s *stubCodec) ParseAccess(compact string, _ time.Time) (auth.TokenClaims, 
 	return s.claims, nil
 }
 
-type memIdentities struct {
-	byID map[uuid.UUID]identity.Identity
-}
-
-func (m *memIdentities) Create(_ context.Context, id identity.Identity) error {
-	m.byID[id.ID] = id
-	return nil
-}
-func (m *memIdentities) Update(_ context.Context, id identity.Identity) error {
-	m.byID[id.ID] = id
-	return nil
-}
-func (m *memIdentities) Get(_ context.Context, id uuid.UUID) (identity.Identity, error) {
-	return m.byID[id], nil
-}
-func (m *memIdentities) Delete(_ context.Context, id uuid.UUID) error {
-	delete(m.byID, id)
-	return nil
-}
-func (m *memIdentities) List(context.Context, identity.ListFilter) ([]identity.Identity, error) {
-	return nil, nil
-}
-func (m *memIdentities) ListAll(context.Context) ([]identity.Identity, error) { return nil, nil }
-
-type memGrants struct{}
-
-func (memGrants) Create(context.Context, grant.Grant) error { return nil }
-func (memGrants) Update(context.Context, grant.Grant) error { return nil }
-func (memGrants) Get(context.Context, uuid.UUID) (grant.Grant, error) {
-	return grant.Grant{}, domain.ErrGrantNotFound
-}
-func (memGrants) List(context.Context, grant.ListFilter) ([]grant.Grant, error) {
-	return nil, nil
-}
-func (memGrants) ListAll(context.Context) ([]grant.Grant, error)            { return nil, nil }
-func (memGrants) ExistsByIdentity(context.Context, uuid.UUID) (bool, error) { return false, nil }
-
 type memSystemSettings struct{}
 
 func (memSystemSettings) Get(context.Context) (domsettings.Record, error) {
@@ -614,7 +537,7 @@ func (memPackages) Delete(context.Context, uuid.UUID) error {
 
 func mustRouterCipher(t *testing.T) *appcrypto.SettingsCipher {
 	t.Helper()
-	cipher, err := appcrypto.NewSettingsCipher(routerIdentitySettingsKey, "v1")
+	cipher, err := appcrypto.NewSettingsCipher(routerSettingsKey, "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,12 +570,6 @@ type memRouterCASource struct {
 
 func (m *memRouterCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
 	return m.settings, nil
-}
-
-type memRouterIdentityCerts struct{}
-
-func (memRouterIdentityCerts) Create(context.Context, identitycertificate.Certificate, []byte, string) error {
-	return nil
 }
 
 type memRouterDroneTypes struct{}

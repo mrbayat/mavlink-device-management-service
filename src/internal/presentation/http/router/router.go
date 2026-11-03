@@ -12,8 +12,6 @@ import (
 // Handlers are the HTTP endpoints registered in this phase.
 type Handlers struct {
 	Health           *handler.Health
-	Identities       *handler.Identities
-	Grants           *handler.Grants
 	Certs            *handler.Certs
 	Policy           *handler.Policy
 	Auth             *handler.Auth
@@ -67,24 +65,6 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.POST("/:userId/password", h.Users.SetPassword)
 		g.POST("/:userId/deactivate", h.Users.Deactivate)
 		g.POST("/:userId/activate", h.Users.Activate)
-	}
-	if h.Identities != nil {
-		g := r.Group("/api/management/v1/identities", operator...)
-		g.POST("", h.Identities.Create)
-		g.GET("", h.Identities.List)
-		g.GET("/:id", h.Identities.Get)
-		g.POST("/:id/deactivate", h.Identities.Deactivate)
-		g.POST("/:id/activate", h.Identities.Activate)
-		g.POST("/:id/fingerprint", h.Identities.SetFingerprint)
-		g.DELETE("/:id", h.Identities.Delete)
-	}
-	if h.Grants != nil {
-		g := r.Group("/api/management/v1/grants", operator...)
-		g.POST("", h.Grants.Create)
-		g.GET("", h.Grants.List)
-		g.GET("/:id", h.Grants.Get)
-		g.POST("/:id/deactivate", h.Grants.Deactivate)
-		g.POST("/:id/activate", h.Grants.Activate)
 	}
 	if h.Certs != nil {
 		g := r.Group("/api/management/v1/certs", operator...)

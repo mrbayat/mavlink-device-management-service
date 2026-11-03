@@ -15,7 +15,6 @@ const settingsKeyBytes = 32
 var (
 	SettingsCAAD             = []byte("system_settings.ca_config")
 	SettingsServerAAD        = []byte("system_settings.server_config")
-	IdentityCertificateAAD   = []byte("identity_certificates.material")
 	DMLinkMaterialAAD        = []byte("dm_links.material")
 	GCSControllerMaterialAAD = []byte("gcs_controllers.material")
 )

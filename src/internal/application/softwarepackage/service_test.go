@@ -10,7 +10,6 @@ import (
 
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	"mavlink-device-management-service/internal/domain"
-	"mavlink-device-management-service/internal/domain/identity"
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 )
 
@@ -45,7 +44,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	if got.CreatedBy != actor || got.UpdatedBy != actor {
 		t.Fatalf("actors: %+v", got)
 	}
-	if got.CreatedBy == identity.SystemActorID {
+	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
 	stored, ok := repo.byKey["AGENT|LINUX|1.2.3"]
