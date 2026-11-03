@@ -82,6 +82,11 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListI
 	})
 }
 
+// Get returns one connection by id without joining endpoint rows, or ErrConnectionNotFound.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (domconnection.Connection, error) {
+	return s.repo.Get(ctx, id)
+}
+
 // Deactivate marks an existing connection inactive and stores the result.
 func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domconnection.Connection, error) {
 	return s.apply(ctx, id, func(got *domconnection.Connection) error {

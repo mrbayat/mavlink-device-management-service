@@ -90,6 +90,34 @@ func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
 	}
 }
 
+func TestGet_ReturnsConnection(t *testing.T) {
+	t.Parallel()
+	svc := newService(&memConnections{}, activeRefs())
+	created, err := svc.Create(context.Background(), testActor, "note", testDrone.String(), testLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != created.ID || got.Description != "note" || got.Status != domconnection.StatusActive {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.DroneID != testDrone || got.DMLinkID != testLink || got.GCSControllerID != testGCS {
+		t.Fatalf("refs=%+v", got)
+	}
+}
+
+func TestGet_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newService(&memConnections{}, activeRefs())
+	_, err := svc.Get(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrConnectionNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestList_PagesItems(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}

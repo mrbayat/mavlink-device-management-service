@@ -90,6 +90,42 @@ func TestConnectionsCreate_MissingRef_NotFound(t *testing.T) {
 	}
 }
 
+func TestConnectionsGet_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	r := connectionsRouter(h)
+	id := mustCreateConnectionID(t, r)
+	req := httptest.NewRequest(http.MethodGet, "/connections/"+id, nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.ConnectionResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != id || got.Status != string(domconnection.StatusActive) {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.DroneID != connTestDrone.String() || got.DMLinkID != connTestLink.String() || got.GCSControllerID != connTestGCS.String() {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestConnectionsGet_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/connections/01900000-0000-7000-8000-0000000000ff", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	connectionsRouter(h).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestConnectionsList_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
@@ -205,6 +241,7 @@ func connectionsRouter(h *Connections) *gin.Engine {
 	r := gin.New()
 	r.GET("/connections", h.List)
 	r.POST("/connections", h.Create)
+	r.GET("/connections/:id", h.Get)
 	r.POST("/connections/:id/deactivate", h.Deactivate)
 	r.POST("/connections/:id/activate", h.Activate)
 	return r
