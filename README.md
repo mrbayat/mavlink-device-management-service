@@ -1,5 +1,17 @@
 # mavlink-device-management-service
 
+## Integration tests
+
+Black-box Node.js suites live under [`tests/integration/`](tests/integration/). With the service already running and migrations applied:
+
+```bash
+cd tests/integration && npm install && cp .env.example .env
+# set TEST_PASSWORD to SUPERADMIN_PASSWORD
+make test-integration   # from repo root
+```
+
+See [`tests/integration/README.md`](tests/integration/README.md) for env vars, layout, and filtered scripts.
+
 Auth routes:
 
 - `POST /api/management/v1/auth/login` — writes HttpOnly cookies `management_access` (`Path=/`) and `management_refresh` (`Path=/api/management/v1/auth/refresh`). JSON has `session_id`, `role`, and expiry timestamps. Raw JWTs are never in the body.

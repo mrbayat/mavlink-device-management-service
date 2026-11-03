@@ -1,0 +1,28 @@
+{
+  "name": "mavlink-device-management-service-integration-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/*.test.js",
+    "test:migrations": "node --env-file-if-exists=.env --test --test-reporter=spec tests/migrations.test.js",
+    "test:health": "node --env-file-if-exists=.env --test --test-reporter=spec tests/health.test.js",
+    "test:auth": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/auth-*.test.js",
+    "test:user": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/user-*.test.js",
+    "test:cert": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/cert-*.test.js",
+    "test:policy": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/policy-*.test.js",
+    "test:software-package": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/software-package-*.test.js",
+    "test:system-settings": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/system-settings-*.test.js",
+    "test:drone-type": "node --env-file-if-exists=.env --test --test-reporter=spec tests/drone-type-*.test.js",
+    "test:drone": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/drone-*.test.js",
+    "test:dm-link": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/dm-link-*.test.js",
+    "test:gcs-controller": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/gcs-controller-*.test.js",
+    "test:connection": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/connection-*.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}
