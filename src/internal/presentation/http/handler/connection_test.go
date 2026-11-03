@@ -86,10 +86,75 @@ func TestConnectionsCreate_MissingRef_NotFound(t *testing.T) {
 	}
 }
 
+func TestConnectionsDeactivateActivate_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	r := connectionsRouter(h)
+	id := mustCreateConnectionID(t, r)
+
+	w := postJSON(r, "/connections/"+id+"/deactivate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("deactivate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var inactive dto.ConnectionResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &inactive); err != nil {
+		t.Fatal(err)
+	}
+	if inactive.Status != string(domconnection.StatusInactive) || inactive.DeactivatedAt == nil || inactive.DeactivatedBy == nil {
+		t.Fatalf("inactive=%+v", inactive)
+	}
+
+	w = postJSON(r, "/connections/"+id+"/activate", "", testActor)
+	if w.Code != http.StatusOK {
+		t.Fatalf("activate status=%d body=%s", w.Code, w.Body.String())
+	}
+	var active dto.ConnectionResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &active); err != nil {
+		t.Fatal(err)
+	}
+	if active.Status != string(domconnection.StatusActive) || active.DeactivatedAt != nil || active.DeactivatedBy != nil {
+		t.Fatalf("active=%+v", active)
+	}
+}
+
+func TestConnectionsActivate_Conflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	r := connectionsRouter(h)
+	w := postJSON(r, "/connections/"+mustCreateConnectionID(t, r)+"/activate", "", testActor)
+	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestConnectionsDeactivate_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	w := postJSON(connectionsRouter(h), "/connections/01900000-0000-7000-8000-0000000000ff/deactivate", "", testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func connectionsRouter(h *Connections) *gin.Engine {
 	r := gin.New()
 	r.POST("/connections", h.Create)
+	r.POST("/connections/:id/deactivate", h.Deactivate)
+	r.POST("/connections/:id/activate", h.Activate)
 	return r
+}
+
+func mustCreateConnectionID(t *testing.T, r *gin.Engine) string {
+	t.Helper()
+	w := postJSON(r, "/connections", connectionCreateJSON(), testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
+	}
+	var body dto.ConnectionResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.ID
 }
 
 func connectionCreateJSON(extra ...string) string {
@@ -124,6 +189,25 @@ func (m *memConnectionsRepo) Create(_ context.Context, c domconnection.Connectio
 	}
 	m.rows = append(m.rows, c)
 	return nil
+}
+
+func (m *memConnectionsRepo) Update(_ context.Context, c domconnection.Connection) error {
+	for i, row := range m.rows {
+		if row.ID == c.ID {
+			m.rows[i] = c
+			return nil
+		}
+	}
+	return domain.ErrConnectionNotFound
+}
+
+func (m *memConnectionsRepo) Get(_ context.Context, id uuid.UUID) (domconnection.Connection, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			return row, nil
+		}
+	}
+	return domconnection.Connection{}, domain.ErrConnectionNotFound
 }
 
 type connRefStore struct {

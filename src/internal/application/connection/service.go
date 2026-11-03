@@ -68,6 +68,34 @@ func (s *Service) Create(
 	return got, nil
 }
 
+// Deactivate marks an existing connection inactive and stores the result.
+func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domconnection.Connection, error) {
+	return s.apply(ctx, id, func(got *domconnection.Connection) error {
+		return got.Deactivate(actor)
+	})
+}
+
+// Activate marks an existing connection active and stores the result.
+func (s *Service) Activate(ctx context.Context, actor, id uuid.UUID) (domconnection.Connection, error) {
+	return s.apply(ctx, id, func(got *domconnection.Connection) error {
+		return got.Activate(actor)
+	})
+}
+
+func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domconnection.Connection) error) (domconnection.Connection, error) {
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return domconnection.Connection{}, err
+	}
+	if err := fn(&got); err != nil {
+		return domconnection.Connection{}, err
+	}
+	if err := s.repo.Update(ctx, got); err != nil {
+		return domconnection.Connection{}, err
+	}
+	return got, nil
+}
+
 func (s *Service) requireActiveEndpoints(ctx context.Context, droneID, dmLinkID, gcsControllerID uuid.UUID) error {
 	if err := s.requireActiveDrone(ctx, droneID); err != nil {
 		return err

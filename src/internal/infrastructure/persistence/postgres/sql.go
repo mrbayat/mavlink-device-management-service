@@ -517,4 +517,22 @@ INSERT INTO connections (
 	$1, $2, $3, $4, $5, $6,
 	$7, $8, $9, $10, $11, $12
 )`
+
+	sqlConnectionGet = `
+SELECT ` + connectionColumns + `
+FROM connections
+WHERE id = $1`
+
+	sqlConnectionUpdate = `
+UPDATE connections
+SET description = $2,
+	drone_id = $3,
+	dm_link_id = $4,
+	gcs_controller_id = $5,
+	status = $6,
+	updated_at = $7,
+	deactivated_at = $8,
+	updated_by = $9,
+	deactivated_by = $10
+WHERE id = $1`
 )

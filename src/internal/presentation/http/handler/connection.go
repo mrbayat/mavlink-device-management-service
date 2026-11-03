@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	appconnection "mavlink-device-management-service/internal/application/connection"
+	domconnection "mavlink-device-management-service/internal/domain/connection"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -42,6 +45,34 @@ func (h *Connections) Create(c *gin.Context) {
 		return
 	}
 	h.resp.JSON(c, http.StatusCreated, dto.FromConnection(got))
+}
+
+// Deactivate handles POST /api/management/v1/connections/:id/deactivate.
+func (h *Connections) Deactivate(c *gin.Context) {
+	h.mutate(c, h.app.Deactivate)
+}
+
+// Activate handles POST /api/management/v1/connections/:id/activate.
+func (h *Connections) Activate(c *gin.Context) {
+	h.mutate(c, h.app.Activate)
+}
+
+func (h *Connections) mutate(c *gin.Context, fn func(context.Context, uuid.UUID, uuid.UUID) (domconnection.Connection, error)) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	got, err := fn(c.Request.Context(), actor, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.FromConnection(got))
 }
 
 func (h *Connections) fail(c *gin.Context, err error) {

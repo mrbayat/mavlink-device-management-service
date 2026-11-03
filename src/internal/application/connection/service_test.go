@@ -90,6 +90,45 @@ func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
 	}
 }
 
+func TestDeactivateActivate_TogglesStatus(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactive, err := svc.Deactivate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inactive.Status != domconnection.StatusInactive || inactive.DeactivatedAt == nil || inactive.DeactivatedBy == nil {
+		t.Fatalf("inactive=%+v", inactive)
+	}
+	if _, err := svc.Deactivate(context.Background(), testActor, created.ID); err != domain.ErrConnectionAlreadyInactive {
+		t.Fatalf("second deactivate: %v", err)
+	}
+	active, err := svc.Activate(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active.Status != domconnection.StatusActive || active.DeactivatedAt != nil || active.DeactivatedBy != nil {
+		t.Fatalf("active=%+v", active)
+	}
+	if _, err := svc.Activate(context.Background(), testActor, created.ID); err != domain.ErrConnectionAlreadyActive {
+		t.Fatalf("second activate: %v", err)
+	}
+}
+
+func TestDeactivate_NotFound(t *testing.T) {
+	t.Parallel()
+	svc := newService(&memConnections{}, activeRefs())
+	_, err := svc.Deactivate(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrConnectionNotFound {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func newService(repo *memConnections, refs *refStore) *appconnection.Service {
 	return appconnection.NewService(repo, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs})
 }
@@ -159,6 +198,30 @@ func (m *memConnections) Create(_ context.Context, c domconnection.Connection) e
 	}
 	m.rows = append(m.rows, c)
 	return nil
+}
+
+func (m *memConnections) Update(_ context.Context, c domconnection.Connection) error {
+	for i, row := range m.rows {
+		if row.ID == c.ID {
+			for j, other := range m.rows {
+				if j != i && other.DMLinkID == c.DMLinkID {
+					return domain.ErrConnectionConflict
+				}
+			}
+			m.rows[i] = c
+			return nil
+		}
+	}
+	return domain.ErrConnectionNotFound
+}
+
+func (m *memConnections) Get(_ context.Context, id uuid.UUID) (domconnection.Connection, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			return row, nil
+		}
+	}
+	return domconnection.Connection{}, domain.ErrConnectionNotFound
 }
 
 type memDrones struct{ *refStore }
