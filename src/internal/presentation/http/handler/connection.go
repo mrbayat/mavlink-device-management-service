@@ -103,6 +103,23 @@ func (h *Connections) CreatePackage(c *gin.Context) {
 	h.resp.JSON(c, http.StatusCreated, dto.ConnectionPackageResponse{URL: url})
 }
 
+// DownloadPackage handles GET /api/management/v1/connection-packages/:token (unauthenticated).
+func (h *Connections) DownloadPackage(c *gin.Context) {
+	token, err := uuid.Parse(c.Param("token"))
+	if err != nil || token == uuid.Nil {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	pkg, err := h.app.DownloadPackage(c.Request.Context(), token)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Header("Content-Disposition", contentDispositionAttachment(pkg.Name))
+	c.Header("Content-Length", strconv.Itoa(len(pkg.BinaryData)))
+	c.Data(http.StatusOK, "application/zip", pkg.BinaryData)
+}
+
 // Deactivate handles POST /api/management/v1/connections/:id/deactivate.
 func (h *Connections) Deactivate(c *gin.Context) {
 	h.mutate(c, h.app.Deactivate)

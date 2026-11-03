@@ -151,6 +151,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.DELETE("/:id", h.GCSControllers.Delete)
 	}
 	if h.Connections != nil {
+		r.GET("/api/management/v1/connection-packages/:token", h.Connections.DownloadPackage)
 		g := r.Group("/api/management/v1/connections", operator...)
 		g.GET("", h.Connections.List)
 		g.POST("", h.Connections.Create)

@@ -24,3 +24,22 @@ func NewConnectionPackageDownloadCache(client *Client) *ConnectionPackageDownloa
 func (c *ConnectionPackageDownloadCache) Save(ctx context.Context, token, packageID uuid.UUID, ttl time.Duration) error {
 	return c.redis.Set(ctx, connection.DownloadTokenCacheKey(token), packageID.String(), ttl).Err()
 }
+
+// Get reads the package id for a download token without deleting the key.
+func (c *ConnectionPackageDownloadCache) Get(ctx context.Context, token uuid.UUID) (uuid.UUID, bool, error) {
+	raw, err := c.redis.Get(ctx, connection.DownloadTokenCacheKey(token)).Result()
+	if err == goredis.Nil {
+		return uuid.Nil, false, nil
+	}
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	if raw == "" {
+		return uuid.Nil, false, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, false, nil
+	}
+	return id, true, nil
+}

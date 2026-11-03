@@ -35,7 +35,7 @@ var (
 
 func TestConnectionsCreate_UsesPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, repo := newConnectionsHandler(t)
+	h, repo, _ := newConnectionsHandler(t)
 	body := connectionCreateJSON(`"description":"note"`)
 	w := postJSON(connectionsRouter(h), "/connections", body, testActor)
 	if w.Code != http.StatusCreated {
@@ -61,7 +61,7 @@ func TestConnectionsCreate_UsesPrincipal(t *testing.T) {
 
 func TestConnectionsCreate_RejectsUnknownField(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	body := connectionCreateJSON(`"description":"note"`, `"status":"ACTIVE"`)
 	w := postJSON(connectionsRouter(h), "/connections", body, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
@@ -71,7 +71,7 @@ func TestConnectionsCreate_RejectsUnknownField(t *testing.T) {
 
 func TestConnectionsCreate_DuplicateDMLink_BadRequest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	r := connectionsRouter(h)
 	body := connectionCreateJSON()
 	if w := postJSON(r, "/connections", body, testActor); w.Code != http.StatusCreated {
@@ -85,7 +85,7 @@ func TestConnectionsCreate_DuplicateDMLink_BadRequest(t *testing.T) {
 
 func TestConnectionsCreate_MissingRef_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	missing := uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
 	body := `{"drone_id":"` + missing.String() + `","dm_link_id":"` + connTestLink.String() + `","gcs_controller_id":"` + connTestGCS.String() + `"}`
 	w := postJSON(connectionsRouter(h), "/connections", body, testActor)
@@ -96,7 +96,7 @@ func TestConnectionsCreate_MissingRef_NotFound(t *testing.T) {
 
 func TestConnectionsGet_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	r := connectionsRouter(h)
 	id := mustCreateConnectionID(t, r)
 	req := httptest.NewRequest(http.MethodGet, "/connections/"+id, nil)
@@ -120,7 +120,7 @@ func TestConnectionsGet_OK(t *testing.T) {
 
 func TestConnectionsGet_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/connections/01900000-0000-7000-8000-0000000000ff", nil)
 	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
 	rec := httptest.NewRecorder()
@@ -180,7 +180,7 @@ func TestConnectionsList_OK(t *testing.T) {
 
 func TestConnectionsList_RejectsBadPage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/connections?page=0", nil)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -193,7 +193,7 @@ func TestConnectionsList_RejectsBadPage(t *testing.T) {
 
 func TestConnectionsDeactivateActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	r := connectionsRouter(h)
 	id := mustCreateConnectionID(t, r)
 
@@ -224,7 +224,7 @@ func TestConnectionsDeactivateActivate_OK(t *testing.T) {
 
 func TestConnectionsActivate_Conflict(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	r := connectionsRouter(h)
 	w := postJSON(r, "/connections/"+mustCreateConnectionID(t, r)+"/activate", "", testActor)
 	if w.Code != http.StatusConflict || w.Body.Len() != 0 {
@@ -234,7 +234,7 @@ func TestConnectionsActivate_Conflict(t *testing.T) {
 
 func TestConnectionsDeactivate_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	w := postJSON(connectionsRouter(h), "/connections/01900000-0000-7000-8000-0000000000ff/deactivate", "", testActor)
 	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
@@ -243,7 +243,7 @@ func TestConnectionsDeactivate_NotFound(t *testing.T) {
 
 func TestConnectionsCreatePackage_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsPackageHandler(t)
+	h, pkgs, tokens := newConnectionsPackageHandler(t)
 	r := connectionsRouter(h)
 	id := mustCreateConnectionID(t, r)
 	w := postJSON(r, "/connections/"+id+"/packages", "", testActor)
@@ -254,15 +254,50 @@ func TestConnectionsCreatePackage_OK(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(got.URL, "http://localhost:8080/api/management/v1/connection-packages/") {
+	prefix := "http://localhost:8080/api/management/v1/connection-packages/"
+	if !strings.HasPrefix(got.URL, prefix) {
 		t.Fatalf("got=%+v", got)
+	}
+	token := strings.TrimPrefix(got.URL, prefix)
+	dw := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/connection-packages/"+token, nil)
+	r.ServeHTTP(dw, req)
+	if dw.Code != http.StatusOK {
+		t.Fatalf("download status=%d body=%s", dw.Code, dw.Body.String())
+	}
+	if dw.Header().Get("Content-Type") != "application/zip" || dw.Body.Len() == 0 {
+		t.Fatalf("headers=%v len=%d", dw.Header(), dw.Body.Len())
+	}
+	if !strings.Contains(dw.Header().Get("Content-Disposition"), "alpha-1 link-1(1000) ctrl-1(1001).zip") {
+		t.Fatalf("disposition=%q", dw.Header().Get("Content-Disposition"))
+	}
+	if len(pkgs.rows) != 1 || !pkgs.rows[0].Used || pkgs.rows[0].UsedAt == nil {
+		t.Fatalf("pkgs=%+v", pkgs.rows)
+	}
+	if len(tokens.rows) != 1 {
+		t.Fatalf("tokens=%+v", tokens.rows)
+	}
+	dw2 := httptest.NewRecorder()
+	r.ServeHTTP(dw2, httptest.NewRequest(http.MethodGet, "/connection-packages/"+token, nil))
+	if dw2.Code != http.StatusNotFound || dw2.Body.Len() != 0 {
+		t.Fatalf("second status=%d body=%q", dw2.Code, dw2.Body.String())
 	}
 }
 
 func TestConnectionsCreatePackage_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, _ := newConnectionsHandler(t)
+	h, _, _ := newConnectionsHandler(t)
 	w := postJSON(connectionsRouter(h), "/connections/01900000-0000-7000-8000-0000000000ff/packages", "", testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestConnectionsDownloadPackage_MissingToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _, _ := newConnectionsHandler(t)
+	w := httptest.NewRecorder()
+	connectionsRouter(h).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/connection-packages/01900000-0000-7000-8000-0000000000ff", nil))
 	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -276,6 +311,7 @@ func connectionsRouter(h *Connections) *gin.Engine {
 	r.GET("/connections/:id", h.Get)
 	r.POST("/connections/:id/deactivate", h.Deactivate)
 	r.POST("/connections/:id/activate", h.Activate)
+	r.GET("/connection-packages/:token", h.DownloadPackage)
 	return r
 }
 
@@ -300,10 +336,11 @@ func connectionCreateJSON(extra ...string) string {
 	return body + `}`
 }
 
-func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
+func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo, *memConnDownloadTokens) {
 	t.Helper()
 	repo := &memConnectionsRepo{}
 	refs := newConnRefStore()
+	tokens := &memConnDownloadTokens{}
 	return NewConnections(appconnection.NewService(
 		repo,
 		&memConnPackages{},
@@ -312,26 +349,28 @@ func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
 		memConnGCSControllers{refs},
 		&memConnCASource{},
 		mustSettingsCipher(t),
-		&memConnDownloadTokens{},
+		tokens,
 		testConnPackagePolicy(),
-	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo, tokens
 }
 
-func newConnectionsPackageHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
+func newConnectionsPackageHandler(t *testing.T) (*Connections, *memConnPackages, *memConnDownloadTokens) {
 	t.Helper()
 	repo := &memConnectionsRepo{}
+	pkgs := &memConnPackages{}
+	tokens := &memConnDownloadTokens{}
 	refs := newConnPackageRefStore(t)
 	return NewConnections(appconnection.NewService(
 		repo,
-		&memConnPackages{},
+		pkgs,
 		memConnDrones{refs.connRefStore},
 		memConnDMLinks{refs.connRefStore},
 		memConnGCSControllers{refs.connRefStore},
 		&memConnCASource{settings: refs.settings},
 		mustSettingsCipher(t),
-		&memConnDownloadTokens{},
+		tokens,
 		testConnPackagePolicy(),
-	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), pkgs, tokens
 }
 
 func testConnPackagePolicy() appconnection.Policy {
@@ -422,9 +461,15 @@ type connPackageRefs struct {
 
 func newConnRefStore() *connRefStore {
 	return &connRefStore{
-		drones:       map[uuid.UUID]domdrone.Drone{connTestDrone: {ID: connTestDrone, Status: domdrone.StatusActive}},
-		links:        map[uuid.UUID]domdmlink.Link{connTestLink: {ID: connTestLink, Status: domdmlink.StatusActive}},
-		gcs:          map[uuid.UUID]domgcscontroller.Controller{connTestGCS: {ID: connTestGCS, Status: domgcscontroller.StatusActive}},
+		drones: map[uuid.UUID]domdrone.Drone{
+			connTestDrone: {ID: connTestDrone, DisplayName: "alpha-1", Status: domdrone.StatusActive},
+		},
+		links: map[uuid.UUID]domdmlink.Link{
+			connTestLink: {ID: connTestLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
+		},
+		gcs: map[uuid.UUID]domgcscontroller.Controller{
+			connTestGCS: {ID: connTestGCS, DisplayName: "ctrl-1", IdentifierID: 1001, Status: domgcscontroller.StatusActive},
+		},
 		linkMaterial: map[uuid.UUID]connSealed{},
 		gcsMaterial:  map[uuid.UUID]connSealed{},
 	}
@@ -554,10 +599,52 @@ func (m *memConnPackages) Create(_ context.Context, pkg domconnection.Package) e
 	return nil
 }
 
-type memConnDownloadTokens struct{}
+func (m *memConnPackages) GetWithBinary(_ context.Context, id uuid.UUID) (domconnection.Package, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			out := row
+			out.BinaryData = append([]byte(nil), row.BinaryData...)
+			return out, nil
+		}
+	}
+	return domconnection.Package{}, domain.ErrConnectionPackageNotFound
+}
 
-func (memConnDownloadTokens) Save(context.Context, uuid.UUID, uuid.UUID, time.Duration) error {
+func (m *memConnPackages) MarkUsed(_ context.Context, pkg domconnection.Package) error {
+	for i, row := range m.rows {
+		if row.ID == pkg.ID {
+			if row.Used {
+				return domain.ErrConnectionPackageNotFound
+			}
+			m.rows[i] = pkg
+			return nil
+		}
+	}
+	return domain.ErrConnectionPackageNotFound
+}
+
+type memConnDownloadTokens struct {
+	rows []struct {
+		token     uuid.UUID
+		packageID uuid.UUID
+	}
+}
+
+func (m *memConnDownloadTokens) Save(_ context.Context, token, packageID uuid.UUID, _ time.Duration) error {
+	m.rows = append(m.rows, struct {
+		token     uuid.UUID
+		packageID uuid.UUID
+	}{token: token, packageID: packageID})
 	return nil
+}
+
+func (m *memConnDownloadTokens) Get(_ context.Context, token uuid.UUID) (uuid.UUID, bool, error) {
+	for _, row := range m.rows {
+		if row.token == token {
+			return row.packageID, true, nil
+		}
+	}
+	return uuid.Nil, false, nil
 }
 
 type memConnCASource struct {

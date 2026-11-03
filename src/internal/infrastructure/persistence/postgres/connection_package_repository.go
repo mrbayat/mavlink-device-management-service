@@ -2,7 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/connection"
 )
 
@@ -21,6 +26,7 @@ func (r *ConnectionPackageRepository) Create(ctx context.Context, pkg connection
 	_, err := r.pool.exec(ctx, sqlConnectionPackageInsert,
 		pkg.ID,
 		pkg.ConnectionID,
+		pkg.Name,
 		pkg.BinaryData,
 		pkg.CreatedAt,
 		pkg.CreatedBy,
@@ -29,4 +35,41 @@ func (r *ConnectionPackageRepository) Create(ctx context.Context, pkg connection
 		pkg.UsedAt,
 	)
 	return err
+}
+
+// GetWithBinary returns one package including binary_data, or ErrConnectionPackageNotFound.
+func (r *ConnectionPackageRepository) GetWithBinary(ctx context.Context, id uuid.UUID) (connection.Package, error) {
+	got, err := scanConnectionPackage(r.pool.queryRow(ctx, sqlConnectionPackageGetWithBinary, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return connection.Package{}, domain.ErrConnectionPackageNotFound
+	}
+	return got, err
+}
+
+// MarkUsed flips used only when the row is still unused, or ErrConnectionPackageNotFound.
+func (r *ConnectionPackageRepository) MarkUsed(ctx context.Context, pkg connection.Package) error {
+	tag, err := r.pool.exec(ctx, sqlConnectionPackageMarkUsed, pkg.ID, pkg.UsedAt)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrConnectionPackageNotFound
+	}
+	return nil
+}
+
+func scanConnectionPackage(row rowScanner) (connection.Package, error) {
+	var got connection.Package
+	err := row.Scan(
+		&got.ID,
+		&got.ConnectionID,
+		&got.Name,
+		&got.BinaryData,
+		&got.CreatedAt,
+		&got.CreatedBy,
+		&got.ExpiresAt,
+		&got.Used,
+		&got.UsedAt,
+	)
+	return got, err
 }

@@ -43,6 +43,7 @@ type MaterialCipher interface {
 // DownloadTokenCache stores a short-lived token → package id mapping in Redis.
 type DownloadTokenCache interface {
 	Save(ctx context.Context, token, packageID uuid.UUID, ttl time.Duration) error
+	Get(ctx context.Context, token uuid.UUID) (packageID uuid.UUID, ok bool, err error)
 }
 
 // Service runs connection use cases.
@@ -141,11 +142,23 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	if err != nil {
 		return "", err
 	}
+	drone, err := s.drones.Get(ctx, conn.DroneID)
+	if err != nil {
+		return "", err
+	}
 	dmLink, err := s.openActiveDMLinkMaterial(ctx, conn.DMLinkID)
 	if err != nil {
 		return "", err
 	}
 	gcs, err := s.openActiveGCSControllerMaterial(ctx, conn.GCSControllerID)
+	if err != nil {
+		return "", err
+	}
+	name, err := domconnection.BuildPackageName(
+		drone.DisplayName,
+		dmLink.DisplayName, dmLink.IdentifierID,
+		gcs.DisplayName, gcs.IdentifierID,
+	)
 	if err != nil {
 		return "", err
 	}
@@ -156,7 +169,7 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
 	}
-	pkg, err := domconnection.NewPackage(conn.ID, zipBytes, actor, s.policy.DownloadTokenTTL)
+	pkg, err := domconnection.NewPackage(conn.ID, name, zipBytes, actor, s.policy.DownloadTokenTTL)
 	if err != nil {
 		return "", err
 	}
@@ -171,6 +184,28 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 		return "", err
 	}
 	return downloadURL(s.policy.DownloadURLBase, token), nil
+}
+
+// DownloadPackage resolves a one-time download token and returns the zip bytes after marking used.
+func (s *Service) DownloadPackage(ctx context.Context, token uuid.UUID) (domconnection.Package, error) {
+	packageID, ok, err := s.tokens.Get(ctx, token)
+	if err != nil {
+		return domconnection.Package{}, err
+	}
+	if !ok {
+		return domconnection.Package{}, domain.ErrConnectionPackageNotFound
+	}
+	pkg, err := s.packages.GetWithBinary(ctx, packageID)
+	if err != nil {
+		return domconnection.Package{}, err
+	}
+	if err := pkg.MarkUsed(); err != nil {
+		return domconnection.Package{}, err
+	}
+	if err := s.packages.MarkUsed(ctx, pkg); err != nil {
+		return domconnection.Package{}, err
+	}
+	return pkg, nil
 }
 
 func downloadURL(base string, token uuid.UUID) string {

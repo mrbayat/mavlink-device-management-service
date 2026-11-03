@@ -221,6 +221,9 @@ func TestCreatePackage_StoresUnusedZip(t *testing.T) {
 	if pkg.Used || pkg.UsedAt != nil || pkg.ConnectionID != created.ID {
 		t.Fatalf("pkg=%+v", pkg)
 	}
+	if pkg.Name != "alpha-1 link-1(1000) ctrl-1(1001).zip" {
+		t.Fatalf("name=%q", pkg.Name)
+	}
 	if !pkg.ExpiresAt.Equal(pkg.CreatedAt.Add(time.Hour)) {
 		t.Fatalf("expires_at=%v created_at=%v", pkg.ExpiresAt, pkg.CreatedAt)
 	}
@@ -236,6 +239,29 @@ func TestCreatePackage_StoresUnusedZip(t *testing.T) {
 		t.Fatalf("url=%q token=%+v", url, tokens.rows[0])
 	}
 	assertZipHasCerts(t, pkg.BinaryData, refs.settings.CA.Certificate)
+
+	downloaded, err := svc.DownloadPackage(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !downloaded.Used || downloaded.UsedAt == nil || len(downloaded.BinaryData) == 0 {
+		t.Fatalf("downloaded=%+v", downloaded)
+	}
+	if !pkgRepo.rows[0].Used || pkgRepo.rows[0].UsedAt == nil {
+		t.Fatalf("stored=%+v", pkgRepo.rows[0])
+	}
+	if _, err := svc.DownloadPackage(context.Background(), token); err != domain.ErrConnectionPackageNotFound {
+		t.Fatalf("second download: %v", err)
+	}
+}
+
+func TestDownloadPackage_MissingToken(t *testing.T) {
+	t.Parallel()
+	svc := newPackageService(t, &memConnections{}, &memPackages{}, &memDownloadTokens{}, packageRefs(t))
+	_, err := svc.DownloadPackage(context.Background(), uuid.MustParse("01900000-0000-7000-8000-0000000000ff"))
+	if err != domain.ErrConnectionPackageNotFound {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
@@ -329,9 +355,15 @@ type sealedMaterial struct {
 
 func activeRefs() *refStore {
 	return &refStore{
-		drones:       map[uuid.UUID]domdrone.Drone{testDrone: {ID: testDrone, Status: domdrone.StatusActive}},
-		links:        map[uuid.UUID]domdmlink.Link{testLink: {ID: testLink, Status: domdmlink.StatusActive}},
-		gcs:          map[uuid.UUID]domgcscontroller.Controller{testGCS: {ID: testGCS, Status: domgcscontroller.StatusActive}},
+		drones: map[uuid.UUID]domdrone.Drone{
+			testDrone: {ID: testDrone, DisplayName: "alpha-1", Status: domdrone.StatusActive},
+		},
+		links: map[uuid.UUID]domdmlink.Link{
+			testLink: {ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
+		},
+		gcs: map[uuid.UUID]domgcscontroller.Controller{
+			testGCS: {ID: testGCS, DisplayName: "ctrl-1", IdentifierID: 1001, Status: domgcscontroller.StatusActive},
+		},
 		linkMaterial: map[uuid.UUID]sealedMaterial{},
 		gcsMaterial:  map[uuid.UUID]sealedMaterial{},
 	}
@@ -602,6 +634,30 @@ func (m *memPackages) Create(_ context.Context, pkg domconnection.Package) error
 	return nil
 }
 
+func (m *memPackages) GetWithBinary(_ context.Context, id uuid.UUID) (domconnection.Package, error) {
+	for _, row := range m.rows {
+		if row.ID == id {
+			out := row
+			out.BinaryData = append([]byte(nil), row.BinaryData...)
+			return out, nil
+		}
+	}
+	return domconnection.Package{}, domain.ErrConnectionPackageNotFound
+}
+
+func (m *memPackages) MarkUsed(_ context.Context, pkg domconnection.Package) error {
+	for i, row := range m.rows {
+		if row.ID == pkg.ID {
+			if row.Used {
+				return domain.ErrConnectionPackageNotFound
+			}
+			m.rows[i] = pkg
+			return nil
+		}
+	}
+	return domain.ErrConnectionPackageNotFound
+}
+
 type memDownloadTokens struct {
 	rows []memDownloadToken
 }
@@ -615,6 +671,15 @@ type memDownloadToken struct {
 func (m *memDownloadTokens) Save(_ context.Context, token, packageID uuid.UUID, ttl time.Duration) error {
 	m.rows = append(m.rows, memDownloadToken{token: token, packageID: packageID, ttl: ttl})
 	return nil
+}
+
+func (m *memDownloadTokens) Get(_ context.Context, token uuid.UUID) (uuid.UUID, bool, error) {
+	for _, row := range m.rows {
+		if row.token == token {
+			return row.packageID, true, nil
+		}
+	}
+	return uuid.Nil, false, nil
 }
 
 type memCASource struct {
