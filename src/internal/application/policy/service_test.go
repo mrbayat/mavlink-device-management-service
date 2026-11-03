@@ -20,7 +20,7 @@ func TestPublish_SetsPublishedByAndOutboxActor(t *testing.T) {
 	pubs := &memPolicy{}
 	events := &memOutbox{}
 	svc := apppolicy.NewService(&memIdentities{}, &memGrants{}, pubs, events, memTx{}, config.OutboxConfig{Enabled: true, EventVersion: 1})
-	got, err := svc.Publish(context.Background(), actor, "first publish")
+	got, err := svc.Publish(context.Background(), actor)
 	if err != nil {
 		t.Fatal(err)
 	}

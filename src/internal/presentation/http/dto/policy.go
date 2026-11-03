@@ -6,11 +6,6 @@ import (
 	"mavlink-device-management-service/internal/domain/policy"
 )
 
-// PublishRouterRequest is the publish body. Extra fields are rejected by binding.
-type PublishRouterRequest struct {
-	Description string `json:"description"`
-}
-
 // RouterPublicationResponse is the 202 body for one publication.
 type RouterPublicationResponse struct {
 	ID          string `json:"id"`
@@ -23,7 +18,6 @@ type RouterPublicationResponse struct {
 type RouterPublicationItemResponse struct {
 	ID          string  `json:"id"`
 	Revision    int64   `json:"revision"`
-	Description string  `json:"description"`
 	Status      string  `json:"status"`
 	PublishedBy *string `json:"published_by"`
 	PublishedAt string  `json:"published_at"`
@@ -59,7 +53,6 @@ func FromPublicationItem(p policy.Publication) RouterPublicationItemResponse {
 	return RouterPublicationItemResponse{
 		ID:          p.ID.String(),
 		Revision:    p.Revision,
-		Description: p.Description,
 		Status:      p.Status,
 		PublishedBy: uuidStringPtr(p.PublishedBy),
 		PublishedAt: rfc3339UTC(p.PublishedAt),

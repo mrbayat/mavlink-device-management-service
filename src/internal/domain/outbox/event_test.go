@@ -15,7 +15,7 @@ var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
 func TestFromPolicy_UsesActor(t *testing.T) {
 	t.Parallel()
-	pub, err := policy.NewPublication(1, "note", time.Now().UTC(), policy.Snapshot{}, testActor)
+	pub, err := policy.NewPublication(1, time.Now().UTC(), policy.Snapshot{}, testActor)
 	if err != nil {
 		t.Fatal(err)
 	}

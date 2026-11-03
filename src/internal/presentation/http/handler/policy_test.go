@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -27,8 +26,7 @@ func TestPolicyPublish_SetsPublishedBy(t *testing.T) {
 	h := NewPolicy(apppolicy.NewService(&memIdentities{byID: map[uuid.UUID]identity.Identity{}}, &memGrants{byID: map[uuid.UUID]grant.Grant{}}, pubs, nil, memTx{}, config.OutboxConfig{}), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 	r := gin.New()
 	r.POST("/publish", h.Publish)
-	req := httptest.NewRequest(http.MethodPost, "/publish", strings.NewReader(`{"description":"first publish"}`))
-	req.Header.Set("Content-Type", "application/json")
+	req := httptest.NewRequest(http.MethodPost, "/publish", nil)
 	req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{UserID: actor}))
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)

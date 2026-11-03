@@ -8,7 +8,6 @@ INSERT INTO router_policy_counter (revision) VALUES (0);
 CREATE TABLE IF NOT EXISTS router_policy_publications (
     id            UUID PRIMARY KEY,
     revision      BIGINT NOT NULL UNIQUE,
-    description   TEXT NOT NULL,
     published_by  UUID NULL,
     published_at  TIMESTAMPTZ NOT NULL,
     snapshot      JSONB NOT NULL,

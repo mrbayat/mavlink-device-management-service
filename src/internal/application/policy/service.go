@@ -46,13 +46,9 @@ func NewService(
 }
 
 // Publish stores one snapshot and a pending outbox row in the same transaction.
-func (s *Service) Publish(ctx context.Context, actor uuid.UUID, description string) (dompolicy.Publication, error) {
-	desc, err := dompolicy.ParseDescription(description)
-	if err != nil {
-		return dompolicy.Publication{}, err
-	}
+func (s *Service) Publish(ctx context.Context, actor uuid.UUID) (dompolicy.Publication, error) {
 	var pub dompolicy.Publication
-	err = s.tx.WithRepeatableRead(ctx, func(ctx context.Context) error {
+	err := s.tx.WithRepeatableRead(ctx, func(ctx context.Context) error {
 		identities, err := s.identities.ListAll(ctx)
 		if err != nil {
 			return err
@@ -65,7 +61,7 @@ func (s *Service) Publish(ctx context.Context, actor uuid.UUID, description stri
 		if err != nil {
 			return err
 		}
-		pub, err = dompolicy.NewPublication(rev, desc, time.Now().UTC(), dompolicy.BuildSnapshot(identities, grants), actor)
+		pub, err = dompolicy.NewPublication(rev, time.Now().UTC(), dompolicy.BuildSnapshot(identities, grants), actor)
 		if err != nil {
 			return err
 		}

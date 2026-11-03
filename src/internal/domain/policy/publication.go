@@ -28,7 +28,6 @@ type ListFilter struct {
 type Publication struct {
 	ID           uuid.UUID
 	Revision     int64
-	Description  string
 	PublishedBy  *uuid.UUID
 	PublishedAt  time.Time
 	Message      Message
@@ -48,7 +47,7 @@ func ValidStatus(s string) bool {
 }
 
 // NewPublication builds a pending row with the operator who published it.
-func NewPublication(revision int64, description string, at time.Time, snap Snapshot, publishedBy uuid.UUID) (Publication, error) {
+func NewPublication(revision int64, at time.Time, snap Snapshot, publishedBy uuid.UUID) (Publication, error) {
 	if publishedBy == uuid.Nil {
 		return Publication{}, domain.ErrInvalidCreatedBy
 	}
@@ -60,7 +59,6 @@ func NewPublication(revision int64, description string, at time.Time, snap Snaps
 	return Publication{
 		ID:          id,
 		Revision:    revision,
-		Description: description,
 		PublishedBy: &publishedBy,
 		PublishedAt: at,
 		Message: Message{

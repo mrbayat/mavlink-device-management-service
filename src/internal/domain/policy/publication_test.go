@@ -14,7 +14,7 @@ import (
 func TestNewPublication_SetsPublishedBy(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
-	got, err := policy.NewPublication(3, "note", time.Now().UTC(), policy.Snapshot{}, actor)
+	got, err := policy.NewPublication(3, time.Now().UTC(), policy.Snapshot{}, actor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestNewPublication_SetsPublishedBy(t *testing.T) {
 
 func TestNewPublication_RejectsNilActor(t *testing.T) {
 	t.Parallel()
-	_, err := policy.NewPublication(1, "note", time.Now().UTC(), policy.Snapshot{}, uuid.Nil)
+	_, err := policy.NewPublication(1, time.Now().UTC(), policy.Snapshot{}, uuid.Nil)
 	if err != domain.ErrInvalidCreatedBy {
 		t.Fatalf("got %v", err)
 	}

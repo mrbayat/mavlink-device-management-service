@@ -11,7 +11,6 @@ import (
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/infrastructure/logging"
-	"mavlink-device-management-service/internal/presentation/http/binding"
 	"mavlink-device-management-service/internal/presentation/http/dto"
 	"mavlink-device-management-service/internal/presentation/http/errmap"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -31,16 +30,11 @@ func NewPolicy(app *apppolicy.Service, resp response.Responder, list config.List
 
 // Publish handles POST /api/management/v1/router/publish.
 func (h *Policy) Publish(c *gin.Context) {
-	var req dto.PublishRouterRequest
-	if err := binding.StrictDecode(c.Request.Body, &req); err != nil {
-		h.fail(c, err)
-		return
-	}
 	actor, ok := actorFrom(c, h.resp)
 	if !ok {
 		return
 	}
-	pub, err := h.app.Publish(c.Request.Context(), actor, req.Description)
+	pub, err := h.app.Publish(c.Request.Context(), actor)
 	if err != nil {
 		h.fail(c, err)
 		return

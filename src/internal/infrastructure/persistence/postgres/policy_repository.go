@@ -42,7 +42,6 @@ func (r *PolicyRepository) Create(ctx context.Context, p policy.Publication) err
 	_, err = r.pool.exec(ctx, sqlPolicyInsert,
 		p.ID,
 		p.Revision,
-		p.Description,
 		p.PublishedBy,
 		p.PublishedAt.UTC(),
 		snap,
@@ -102,7 +101,7 @@ func policyListQuery(filter policy.ListFilter) (string, []any) {
 func scanPublication(row rowScanner) (policy.Publication, error) {
 	var p policy.Publication
 	if err := row.Scan(
-		&p.ID, &p.Revision, &p.Description, &p.PublishedBy, &p.PublishedAt,
+		&p.ID, &p.Revision, &p.PublishedBy, &p.PublishedAt,
 		&p.Status, &p.CreatedAt, &p.UpdatedAt,
 	); err != nil {
 		return policy.Publication{}, err
@@ -113,7 +112,7 @@ func scanPublication(row rowScanner) (policy.Publication, error) {
 func scanPublicationDetail(row rowScanner) (policy.Publication, error) {
 	var p policy.Publication
 	if err := row.Scan(
-		&p.ID, &p.Revision, &p.Description, &p.PublishedBy, &p.PublishedAt,
+		&p.ID, &p.Revision, &p.PublishedBy, &p.PublishedAt,
 		&p.SnapshotJSON, &p.Status, &p.CreatedAt, &p.UpdatedAt,
 	); err != nil {
 		return policy.Publication{}, err
