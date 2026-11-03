@@ -20,8 +20,6 @@ import (
 )
 
 const (
-	RoleDevice        = "device"
-	RoleGCS           = "gcs"
 	RoleDMLink        = "dm_link"
 	RoleGCSController = "gcs_controller"
 	caCommonName      = "mavlink-ops-ca"
@@ -30,8 +28,6 @@ const (
 )
 
 var clientRoles = map[string]struct{}{
-	RoleDevice:        {},
-	RoleGCS:           {},
 	RoleDMLink:        {},
 	RoleGCSController: {},
 }

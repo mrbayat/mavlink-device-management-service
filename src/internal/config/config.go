@@ -148,7 +148,7 @@ type PostgresConfig struct {
 	EnablePoolStats           bool     `yaml:"enable_pool_stats"`
 }
 
-// ListConfig is list pagination for Identity and Grant.
+// ListConfig is list pagination for management collection endpoints.
 type ListConfig struct {
 	DefaultLimit int `yaml:"default_limit"`
 	MaxLimit     int `yaml:"max_limit"`

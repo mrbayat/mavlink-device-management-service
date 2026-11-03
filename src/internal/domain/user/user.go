@@ -25,7 +25,7 @@ const (
 // SuperadminID is the seeded SUPERADMIN row. It is not domain.LegacySystemActorID.
 var SuperadminID = uuid.MustParse("01900000-0000-7000-8000-000000000002")
 
-// Role is SUPERADMIN or ADMIN. It is not an identity DEVICE/GCS role.
+// Role is SUPERADMIN or ADMIN.
 type Role string
 
 const (

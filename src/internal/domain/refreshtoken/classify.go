@@ -27,21 +27,6 @@ const (
 	OutcomeStale
 )
 
-func (o Outcome) String() string {
-	switch o {
-	case OutcomeRotated:
-		return "rotated"
-	case OutcomeGrace:
-		return "grace"
-	case OutcomeLegacyGrace:
-		return "legacy_grace"
-	case OutcomeStale:
-		return "stale"
-	default:
-		return "unknown"
-	}
-}
-
 // ClassifyInput is everything the pure classifier needs. Now is supplied so
 // every decision in one request shares a single instant.
 type ClassifyInput struct {

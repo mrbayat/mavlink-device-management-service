@@ -16,14 +16,6 @@ const (
 	CodeRefreshTemporarilyUnavailable = "REFRESH_TEMPORARILY_UNAVAILABLE"
 )
 
-// The only two messages ever sent to a client. They are coarse on purpose: a
-// finer message would tell an attacker which token was once valid. The precise
-// reason stays in the server log, keyed by the same code.
-const (
-	MessageTerminal    = "Session is no longer valid. Please sign in again."
-	MessageNonTerminal = "Could not refresh the session. Please retry."
-)
-
 // CodedError is an error that knows how it should be presented to a client.
 type CodedError interface {
 	error
@@ -55,12 +47,4 @@ func ErrorCode(err error) (code string, terminal bool, ok bool) {
 		return "", false, false
 	}
 	return coded.ErrorCode(), coded.IsTerminal(), true
-}
-
-// ClientMessage returns the user-facing text for a terminal flag.
-func ClientMessage(terminal bool) string {
-	if terminal {
-		return MessageTerminal
-	}
-	return MessageNonTerminal
 }
