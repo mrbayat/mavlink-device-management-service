@@ -83,6 +83,12 @@ var (
 	ErrGCSControllerConflict          = errors.New("gcs controller already exists")
 	ErrGCSControllerAlreadyInactive   = errors.New("gcs controller is already inactive")
 	ErrGCSControllerAlreadyActive     = errors.New("gcs controller is already active")
+
+	ErrInvalidConnection         = errors.New("connection is invalid")
+	ErrConnectionNotFound        = errors.New("connection not found")
+	ErrConnectionConflict        = errors.New("connection already exists")
+	ErrConnectionAlreadyInactive = errors.New("connection is already inactive")
+	ErrConnectionAlreadyActive   = errors.New("connection is already active")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -126,7 +132,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidDMLink),
 		errors.Is(err, ErrInvalidDMLinkIdentifier),
 		errors.Is(err, ErrInvalidGCSController),
-		errors.Is(err, ErrInvalidGCSControllerIdentifier):
+		errors.Is(err, ErrInvalidGCSControllerIdentifier),
+		errors.Is(err, ErrInvalidConnection):
 		return true
 	}
 	return false
