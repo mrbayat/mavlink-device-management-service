@@ -393,6 +393,13 @@ func TestConnectionsGet_NoCookie(t *testing.T) {
 	}
 }
 
+func TestConnectionsCreatePackage_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/connections/01900000-0000-7000-8000-0000000000ff/packages", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestConnectionsActivate_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/connections/01900000-0000-7000-8000-0000000000ff/activate", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -457,9 +464,17 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		), response.New(), listCfg),
 		Connections: handler.NewConnections(appconnection.NewService(
 			memRouterConnections{},
+			memRouterConnectionPackages{},
 			memRouterDrones{},
 			memRouterDMLinks{},
 			memRouterGCSControllers{},
+			caSource,
+			cipher,
+			memRouterConnectionPackageTokens{},
+			appconnection.Policy{
+				DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
+				DownloadTokenTTL: time.Hour,
+			},
 		), response.New(), listCfg),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
@@ -721,6 +736,18 @@ func (memRouterConnections) Get(context.Context, uuid.UUID) (domconnection.Conne
 
 func (memRouterConnections) List(context.Context, domconnection.ListFilter) ([]domconnection.ListItem, error) {
 	return nil, nil
+}
+
+type memRouterConnectionPackages struct{}
+
+func (memRouterConnectionPackages) Create(context.Context, domconnection.Package) error {
+	return nil
+}
+
+type memRouterConnectionPackageTokens struct{}
+
+func (memRouterConnectionPackageTokens) Save(context.Context, uuid.UUID, uuid.UUID, time.Duration) error {
+	return nil
 }
 
 type memRouterIdentifierCounters struct{}

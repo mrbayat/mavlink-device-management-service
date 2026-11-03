@@ -549,3 +549,14 @@ LEFT JOIN gcs_controllers g ON g.id = c.gcs_controller_id AND g.deleted_at IS NU
 ORDER BY c.created_at ASC, c.id ASC
 LIMIT $1 OFFSET $2`
 )
+
+const connectionPackageColumns = `id, connection_id, binary_data, created_at, created_by, expires_at, used, used_at`
+
+const (
+	sqlConnectionPackageInsert = `
+INSERT INTO connection_packages (
+	` + connectionPackageColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5, $6, $7, $8
+)`
+)

@@ -37,6 +37,10 @@ postgres:
 software_packages:
   max_upload_bytes: 10485760
 
+connection_packages:
+  download_url_base: http://localhost/api/management/v1/connection-packages
+  download_token_ttl: 1h
+
 list:
   default_limit: 50
   max_limit: 100

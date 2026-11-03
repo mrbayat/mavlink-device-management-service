@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,23 +14,30 @@ const maxSoftwarePackageUploadBytes = 10 * 1024 * 1024
 
 // Config is non-secret YAML plus secrets from the environment.
 type Config struct {
-	YAMLPath         string                 `yaml:"-"`
-	Server           ServerConfig           `yaml:"server"`
-	Identity         IdentityConfig         `yaml:"identity"`
-	Redis            RedisConfig            `yaml:"redis"`
-	Kafka            KafkaConfig            `yaml:"kafka"`
-	Postgres         PostgresConfig         `yaml:"postgres"`
-	List             ListConfig             `yaml:"list"`
-	Log              LogConfig              `yaml:"log"`
-	Outbox           OutboxConfig           `yaml:"outbox"`
-	Auth             AuthConfig             `yaml:"auth"`
-	SoftwarePackages SoftwarePackagesConfig `yaml:"software_packages"`
-	Secrets          Secrets                `yaml:"-"`
+	YAMLPath           string                   `yaml:"-"`
+	Server             ServerConfig             `yaml:"server"`
+	Identity           IdentityConfig           `yaml:"identity"`
+	Redis              RedisConfig              `yaml:"redis"`
+	Kafka              KafkaConfig              `yaml:"kafka"`
+	Postgres           PostgresConfig           `yaml:"postgres"`
+	List               ListConfig               `yaml:"list"`
+	Log                LogConfig                `yaml:"log"`
+	Outbox             OutboxConfig             `yaml:"outbox"`
+	Auth               AuthConfig               `yaml:"auth"`
+	SoftwarePackages   SoftwarePackagesConfig   `yaml:"software_packages"`
+	ConnectionPackages ConnectionPackagesConfig `yaml:"connection_packages"`
+	Secrets            Secrets                  `yaml:"-"`
 }
 
 // SoftwarePackagesConfig is upload limits for installable Agent/GCS packages.
 type SoftwarePackagesConfig struct {
 	MaxUploadBytes int64 `yaml:"max_upload_bytes"`
+}
+
+// ConnectionPackagesConfig is download-link base URL and Redis token TTL.
+type ConnectionPackagesConfig struct {
+	DownloadURLBase  string   `yaml:"download_url_base"`
+	DownloadTokenTTL Duration `yaml:"download_token_ttl"`
 }
 
 // AuthConfig is login password, lockout, JWT, cookie, and refresh policy.
@@ -268,6 +276,8 @@ func (c *Config) Validate(env string) error {
 		v.add("software_packages.max_upload_bytes must be <= %d, got %d",
 			maxSoftwarePackageUploadBytes, c.SoftwarePackages.MaxUploadBytes)
 	}
+	v.requireAbsoluteHTTPURL("connection_packages.download_url_base", c.ConnectionPackages.DownloadURLBase)
+	v.requireDuration("connection_packages.download_token_ttl", c.ConnectionPackages.DownloadTokenTTL)
 
 	if c.List.DefaultPage < 1 {
 		v.add("list.default_page must be >= 1, got %d", c.List.DefaultPage)
@@ -393,6 +403,18 @@ func (p *problems) add(format string, args ...any) {
 func (p *problems) requireString(name, value string) {
 	if strings.TrimSpace(value) == "" {
 		p.add("%s must not be empty", name)
+	}
+}
+
+func (p *problems) requireAbsoluteHTTPURL(name, value string) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		p.add("%s must not be empty", name)
+		return
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		p.add("%s must be an absolute http(s) URL", name)
 	}
 }
 

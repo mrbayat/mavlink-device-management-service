@@ -127,9 +127,17 @@ func Build(cfg *config.Config) (*Root, error) {
 	connectionRepo := postgres.NewConnectionRepository(r.pg)
 	connections := handler.NewConnections(appconnection.NewService(
 		connectionRepo,
+		postgres.NewConnectionPackageRepository(r.pg),
 		droneRepo,
 		dmLinkRepo,
 		gcsControllerRepo,
+		settingsSvc,
+		settingsCipher,
+		redis.NewConnectionPackageDownloadCache(r.redis),
+		appconnection.Policy{
+			DownloadURLBase:  cfg.ConnectionPackages.DownloadURLBase,
+			DownloadTokenTTL: cfg.ConnectionPackages.DownloadTokenTTL.Duration(),
+		},
 	), resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {

@@ -54,7 +54,8 @@ func Status(err error) int {
 		errors.Is(err, domain.ErrDroneNotFound),
 		errors.Is(err, domain.ErrDMLinkNotFound),
 		errors.Is(err, domain.ErrGCSControllerNotFound),
-		errors.Is(err, domain.ErrConnectionNotFound):
+		errors.Is(err, domain.ErrConnectionNotFound),
+		errors.Is(err, domain.ErrConnectionPackageNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrSystemSettingsUnavailable):
 		return http.StatusServiceUnavailable

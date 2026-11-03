@@ -2,7 +2,9 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,28 +14,72 @@ import (
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/port"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
+
+// ListInput is one page of connections.
+type ListInput struct {
+	Limit int
+	Page  int
+}
+
+// Policy is download-link settings from YAML.
+type Policy struct {
+	DownloadURLBase  string
+	DownloadTokenTTL time.Duration
+}
+
+// CASource loads decrypted system settings CA material.
+type CASource interface {
+	GetMaterial(ctx context.Context) (domsettings.Settings, error)
+}
+
+// MaterialCipher opens sealed DM Link and GCS Controller certificate PEM material.
+type MaterialCipher interface {
+	Decrypt(ciphertext []byte, keyID string, aad []byte) ([]byte, error)
+}
+
+// DownloadTokenCache stores a short-lived token → package id mapping in Redis.
+type DownloadTokenCache interface {
+	Save(ctx context.Context, token, packageID uuid.UUID, ttl time.Duration) error
+}
 
 // Service runs connection use cases.
 type Service struct {
 	repo           port.ConnectionRepository
+	packages       port.ConnectionPackageRepository
 	drones         port.DroneRepository
 	dmLinks        port.DMLinkRepository
 	gcsControllers port.GCSControllerRepository
+	settings       CASource
+	cipher         MaterialCipher
+	tokens         DownloadTokenCache
+	policy         Policy
 }
 
-// NewService wires the repositories supplied by composition.
+// NewService wires the repositories and certificate dependencies supplied by composition.
 func NewService(
 	repo port.ConnectionRepository,
+	packages port.ConnectionPackageRepository,
 	drones port.DroneRepository,
 	dmLinks port.DMLinkRepository,
 	gcsControllers port.GCSControllerRepository,
+	settings CASource,
+	cipher MaterialCipher,
+	tokens DownloadTokenCache,
+	policy Policy,
 ) *Service {
 	return &Service{
 		repo:           repo,
+		packages:       packages,
 		drones:         drones,
 		dmLinks:        dmLinks,
 		gcsControllers: gcsControllers,
+		settings:       settings,
+		cipher:         cipher,
+		tokens:         tokens,
+		policy:         policy,
 	}
 }
 
@@ -68,12 +114,6 @@ func (s *Service) Create(
 	return got, nil
 }
 
-// ListInput is one page of connections.
-type ListInput struct {
-	Limit int
-	Page  int
-}
-
 // List returns one page of connections with endpoint display fields.
 func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListItem, error) {
 	return s.repo.List(ctx, domconnection.ListFilter{
@@ -85,6 +125,56 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListI
 // Get returns one connection by id without joining endpoint rows, or ErrConnectionNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domconnection.Connection, error) {
 	return s.repo.Get(ctx, id)
+}
+
+// CreatePackage builds a zip of DM Link and GCS Controller certs, stores it unused,
+// then returns a short-lived download URL whose token maps to the package id in Redis.
+func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UUID) (string, error) {
+	conn, err := s.repo.Get(ctx, connectionID)
+	if err != nil {
+		return "", err
+	}
+	if conn.Status != domconnection.StatusActive {
+		return "", domain.ErrInvalidConnection
+	}
+	settings, err := s.settings.GetMaterial(ctx)
+	if err != nil {
+		return "", err
+	}
+	dmLink, err := s.openActiveDMLinkMaterial(ctx, conn.DMLinkID)
+	if err != nil {
+		return "", err
+	}
+	gcs, err := s.openActiveGCSControllerMaterial(ctx, conn.GCSControllerID)
+	if err != nil {
+		return "", err
+	}
+	zipBytes, err := buildConnectionPackageZip(
+		certBundle{caPEM: settings.CA.Certificate, clientPEM: dmLink.Certificate, clientKey: dmLink.PrivateKey},
+		certBundle{caPEM: settings.CA.Certificate, clientPEM: gcs.Certificate, clientKey: gcs.PrivateKey},
+	)
+	if err != nil {
+		return "", domain.ErrInvalidConnectionPackage
+	}
+	pkg, err := domconnection.NewPackage(conn.ID, zipBytes, actor, s.policy.DownloadTokenTTL)
+	if err != nil {
+		return "", err
+	}
+	if err := s.packages.Create(ctx, pkg); err != nil {
+		return "", err
+	}
+	token, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	if err := s.tokens.Save(ctx, token, pkg.ID, s.policy.DownloadTokenTTL); err != nil {
+		return "", err
+	}
+	return downloadURL(s.policy.DownloadURLBase, token), nil
+}
+
+func downloadURL(base string, token uuid.UUID) string {
+	return strings.TrimRight(strings.TrimSpace(base), "/") + "/" + token.String()
 }
 
 // Deactivate marks an existing connection inactive and stores the result.
@@ -113,6 +203,59 @@ func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domconnectio
 		return domconnection.Connection{}, err
 	}
 	return got, nil
+}
+
+func (s *Service) openActiveDMLinkMaterial(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	got, materialEnc, encKeyID, err := s.dmLinks.GetMaterial(ctx, id)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	if got.Status != domdmlink.StatusActive {
+		return domdmlink.Link{}, domain.ErrInvalidConnection
+	}
+	plain, err := s.decryptMaterial(materialEnc, encKeyID, appcrypto.DMLinkMaterialAAD)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	cert, key, err := domdmlink.MaterialFromSealJSON(plain)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	got.Certificate = cert
+	got.PrivateKey = key
+	return got, nil
+}
+
+func (s *Service) openActiveGCSControllerMaterial(ctx context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
+	got, materialEnc, encKeyID, err := s.gcsControllers.GetMaterial(ctx, id)
+	if err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	if got.Status != domgcscontroller.StatusActive {
+		return domgcscontroller.Controller{}, domain.ErrInvalidConnection
+	}
+	plain, err := s.decryptMaterial(materialEnc, encKeyID, appcrypto.GCSControllerMaterialAAD)
+	if err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	cert, key, err := domgcscontroller.MaterialFromSealJSON(plain)
+	if err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	got.Certificate = cert
+	got.PrivateKey = key
+	return got, nil
+}
+
+func (s *Service) decryptMaterial(materialEnc []byte, encKeyID string, aad []byte) ([]byte, error) {
+	plain, err := s.cipher.Decrypt(materialEnc, encKeyID, aad)
+	if err != nil {
+		if errors.Is(err, appcrypto.ErrSettingsUnavailable) {
+			return nil, domain.ErrSystemSettingsUnavailable
+		}
+		return nil, err
+	}
+	return plain, nil
 }
 
 func (s *Service) requireActiveEndpoints(ctx context.Context, droneID, dmLinkID, gcsControllerID uuid.UUID) error {

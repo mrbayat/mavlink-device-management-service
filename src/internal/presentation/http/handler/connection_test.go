@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	appcert "mavlink-device-management-service/internal/application/cert"
 	appconnection "mavlink-device-management-service/internal/application/connection"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
@@ -18,6 +20,8 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/dto"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -145,7 +149,7 @@ func TestConnectionsList_OK(t *testing.T) {
 		GCSControllerIdentifierID: 1000,
 	}}}
 	h := NewConnections(
-		appconnection.NewService(repo, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}),
+		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -237,10 +241,38 @@ func TestConnectionsDeactivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestConnectionsCreatePackage_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsPackageHandler(t)
+	r := connectionsRouter(h)
+	id := mustCreateConnectionID(t, r)
+	w := postJSON(r, "/connections/"+id+"/packages", "", testActor)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got dto.ConnectionPackageResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got.URL, "http://localhost:8080/api/management/v1/connection-packages/") {
+		t.Fatalf("got=%+v", got)
+	}
+}
+
+func TestConnectionsCreatePackage_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	w := postJSON(connectionsRouter(h), "/connections/01900000-0000-7000-8000-0000000000ff/packages", "", testActor)
+	if w.Code != http.StatusNotFound || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func connectionsRouter(h *Connections) *gin.Engine {
 	r := gin.New()
 	r.GET("/connections", h.List)
 	r.POST("/connections", h.Create)
+	r.POST("/connections/:id/packages", h.CreatePackage)
 	r.GET("/connections/:id", h.Get)
 	r.POST("/connections/:id/deactivate", h.Deactivate)
 	r.POST("/connections/:id/activate", h.Activate)
@@ -274,10 +306,39 @@ func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
 	refs := newConnRefStore()
 	return NewConnections(appconnection.NewService(
 		repo,
+		&memConnPackages{},
 		memConnDrones{refs},
 		memConnDMLinks{refs},
 		memConnGCSControllers{refs},
+		&memConnCASource{},
+		mustSettingsCipher(t),
+		&memConnDownloadTokens{},
+		testConnPackagePolicy(),
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo
+}
+
+func newConnectionsPackageHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
+	t.Helper()
+	repo := &memConnectionsRepo{}
+	refs := newConnPackageRefStore(t)
+	return NewConnections(appconnection.NewService(
+		repo,
+		&memConnPackages{},
+		memConnDrones{refs.connRefStore},
+		memConnDMLinks{refs.connRefStore},
+		memConnGCSControllers{refs.connRefStore},
+		&memConnCASource{settings: refs.settings},
+		mustSettingsCipher(t),
+		&memConnDownloadTokens{},
+		testConnPackagePolicy(),
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo
+}
+
+func testConnPackagePolicy() appconnection.Policy {
+	return appconnection.Policy{
+		DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
+		DownloadTokenTTL: time.Hour,
+	}
 }
 
 type memConnectionsRepo struct {
@@ -342,17 +403,71 @@ func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFi
 }
 
 type connRefStore struct {
-	drones map[uuid.UUID]domdrone.Drone
-	links  map[uuid.UUID]domdmlink.Link
-	gcs    map[uuid.UUID]domgcscontroller.Controller
+	drones       map[uuid.UUID]domdrone.Drone
+	links        map[uuid.UUID]domdmlink.Link
+	gcs          map[uuid.UUID]domgcscontroller.Controller
+	linkMaterial map[uuid.UUID]connSealed
+	gcsMaterial  map[uuid.UUID]connSealed
+}
+
+type connSealed struct {
+	enc   []byte
+	keyID string
+}
+
+type connPackageRefs struct {
+	*connRefStore
+	settings domsettings.Settings
 }
 
 func newConnRefStore() *connRefStore {
 	return &connRefStore{
-		drones: map[uuid.UUID]domdrone.Drone{connTestDrone: {ID: connTestDrone, Status: domdrone.StatusActive}},
-		links:  map[uuid.UUID]domdmlink.Link{connTestLink: {ID: connTestLink, Status: domdmlink.StatusActive}},
-		gcs:    map[uuid.UUID]domgcscontroller.Controller{connTestGCS: {ID: connTestGCS, Status: domgcscontroller.StatusActive}},
+		drones:       map[uuid.UUID]domdrone.Drone{connTestDrone: {ID: connTestDrone, Status: domdrone.StatusActive}},
+		links:        map[uuid.UUID]domdmlink.Link{connTestLink: {ID: connTestLink, Status: domdmlink.StatusActive}},
+		gcs:          map[uuid.UUID]domgcscontroller.Controller{connTestGCS: {ID: connTestGCS, Status: domgcscontroller.StatusActive}},
+		linkMaterial: map[uuid.UUID]connSealed{},
+		gcsMaterial:  map[uuid.UUID]connSealed{},
 	}
+}
+
+func newConnPackageRefStore(t *testing.T) *connPackageRefs {
+	t.Helper()
+	cipher := mustSettingsCipher(t)
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	refs := newConnRefStore()
+	refs.linkMaterial[connTestLink] = mustSealConnMaterial(t, cipher, appcrypto.DMLinkMaterialAAD, "dm-cert", "dm-key")
+	refs.gcsMaterial[connTestGCS] = mustSealConnMaterial(t, cipher, appcrypto.GCSControllerMaterialAAD, "gcs-cert", "gcs-key")
+	return &connPackageRefs{
+		connRefStore: refs,
+		settings: domsettings.Settings{
+			CA: domsettings.CAConfig{
+				Certificate: issued.Certificate,
+				PrivateKey:  issued.PrivateKey,
+				Fingerprint: issued.Fingerprint,
+				NotBefore:   issued.NotBefore,
+				NotAfter:    issued.NotAfter,
+			},
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+}
+
+func mustSealConnMaterial(t *testing.T, cipher *appcrypto.SettingsCipher, aad []byte, cert, key string) connSealed {
+	t.Helper()
+	plain, err := json.Marshal(map[string]string{"certificate": cert, "private_key": key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := cipher.Encrypt(plain, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return connSealed{enc: enc, keyID: cipher.KeyID()}
 }
 
 type memConnDrones struct{ *connRefStore }
@@ -385,8 +500,16 @@ func (m memConnDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, er
 	}
 	return got, nil
 }
-func (m memConnDMLinks) GetMaterial(context.Context, uuid.UUID) (domdmlink.Link, []byte, string, error) {
-	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+func (m memConnDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	got, ok := m.links[id]
+	if !ok || got.DeletedAt != nil {
+		return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+	}
+	mat, ok := m.linkMaterial[id]
+	if !ok {
+		return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+	}
+	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
 func (m memConnDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	return nil, nil
@@ -407,9 +530,40 @@ func (m memConnGCSControllers) Get(_ context.Context, id uuid.UUID) (domgcscontr
 	}
 	return got, nil
 }
-func (m memConnGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
-	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+func (m memConnGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
+	got, ok := m.gcs[id]
+	if !ok || got.DeletedAt != nil {
+		return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+	}
+	mat, ok := m.gcsMaterial[id]
+	if !ok {
+		return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+	}
+	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
 func (m memConnGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	return nil, nil
+}
+
+type memConnPackages struct {
+	rows []domconnection.Package
+}
+
+func (m *memConnPackages) Create(_ context.Context, pkg domconnection.Package) error {
+	m.rows = append(m.rows, pkg)
+	return nil
+}
+
+type memConnDownloadTokens struct{}
+
+func (memConnDownloadTokens) Save(context.Context, uuid.UUID, uuid.UUID, time.Duration) error {
+	return nil
+}
+
+type memConnCASource struct {
+	settings domsettings.Settings
+}
+
+func (m *memConnCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+	return m.settings, nil
 }

@@ -154,6 +154,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g := r.Group("/api/management/v1/connections", operator...)
 		g.GET("", h.Connections.List)
 		g.POST("", h.Connections.Create)
+		g.POST("/:id/packages", h.Connections.CreatePackage)
 		g.GET("/:id", h.Connections.Get)
 		g.POST("/:id/deactivate", h.Connections.Deactivate)
 		g.POST("/:id/activate", h.Connections.Activate)

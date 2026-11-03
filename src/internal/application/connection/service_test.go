@@ -1,19 +1,29 @@
 package connection_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	appcert "mavlink-device-management-service/internal/application/cert"
 	appconnection "mavlink-device-management-service/internal/application/connection"
 	"mavlink-device-management-service/internal/domain"
 	domconnection "mavlink-device-management-service/internal/domain/connection"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
+	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
+
+const testSettingsKey = "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw="
 
 var (
 	testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
@@ -189,21 +199,222 @@ func TestDeactivate_NotFound(t *testing.T) {
 	}
 }
 
+func TestCreatePackage_StoresUnusedZip(t *testing.T) {
+	t.Parallel()
+	connRepo := &memConnections{}
+	pkgRepo := &memPackages{}
+	tokens := &memDownloadTokens{}
+	refs := packageRefs(t)
+	svc := newPackageService(t, connRepo, pkgRepo, tokens, refs)
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := svc.CreatePackage(context.Background(), testActor, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pkgRepo.rows) != 1 || len(pkgRepo.rows[0].BinaryData) == 0 {
+		t.Fatalf("stored=%+v", pkgRepo.rows)
+	}
+	pkg := pkgRepo.rows[0]
+	if pkg.Used || pkg.UsedAt != nil || pkg.ConnectionID != created.ID {
+		t.Fatalf("pkg=%+v", pkg)
+	}
+	if !pkg.ExpiresAt.Equal(pkg.CreatedAt.Add(time.Hour)) {
+		t.Fatalf("expires_at=%v created_at=%v", pkg.ExpiresAt, pkg.CreatedAt)
+	}
+	if len(tokens.rows) != 1 || tokens.rows[0].packageID != pkg.ID || tokens.rows[0].ttl != time.Hour {
+		t.Fatalf("tokens=%+v", tokens.rows)
+	}
+	wantPrefix := testDownloadURLBase + "/"
+	if !strings.HasPrefix(url, wantPrefix) {
+		t.Fatalf("url=%q", url)
+	}
+	token, err := uuid.Parse(strings.TrimPrefix(url, wantPrefix))
+	if err != nil || token != tokens.rows[0].token {
+		t.Fatalf("url=%q token=%+v", url, tokens.rows[0])
+	}
+	assertZipHasCerts(t, pkg.BinaryData, refs.settings.CA.Certificate)
+}
+
+func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		prep func(*testing.T, *memConnections, *refStore) uuid.UUID
+		want error
+	}{
+		{"connection_missing", func(t *testing.T, _ *memConnections, _ *refStore) uuid.UUID {
+			return uuid.MustParse("01900000-0000-7000-8000-0000000000ff")
+		}, domain.ErrConnectionNotFound},
+		{"connection_inactive", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
+			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Deactivate(context.Background(), testActor, created.ID); err != nil {
+				t.Fatal(err)
+			}
+			return created.ID
+		}, domain.ErrInvalidConnection},
+		{"link_inactive", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
+			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			link := refs.links[testLink]
+			link.Status = domdmlink.StatusInactive
+			refs.links[testLink] = link
+			return created.ID
+		}, domain.ErrInvalidConnection},
+		{"link_missing", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
+			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			delete(refs.links, testLink)
+			delete(refs.linkMaterial, testLink)
+			return created.ID
+		}, domain.ErrDMLinkNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			connRepo := &memConnections{}
+			refs := packageRefs(t)
+			id := tc.prep(t, connRepo, refs)
+			_, err := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs).CreatePackage(context.Background(), testActor, id)
+			if err != tc.want {
+				t.Fatalf("got %v want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+const testDownloadURLBase = "http://localhost:8080/api/management/v1/connection-packages"
+
 func newService(repo *memConnections, refs *refStore) *appconnection.Service {
-	return appconnection.NewService(repo, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs})
+	return appconnection.NewService(repo, &memPackages{}, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{}, &stubCipher{}, &memDownloadTokens{}, testPackagePolicy())
+}
+
+func newPackageService(t *testing.T, repo *memConnections, packages *memPackages, tokens *memDownloadTokens, refs *refStore) *appconnection.Service {
+	t.Helper()
+	return appconnection.NewService(repo, packages, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{settings: refs.settings}, mustCipher(t), tokens, testPackagePolicy())
+}
+
+func testPackagePolicy() appconnection.Policy {
+	return appconnection.Policy{
+		DownloadURLBase:  testDownloadURLBase,
+		DownloadTokenTTL: time.Hour,
+	}
 }
 
 type refStore struct {
-	drones map[uuid.UUID]domdrone.Drone
-	links  map[uuid.UUID]domdmlink.Link
-	gcs    map[uuid.UUID]domgcscontroller.Controller
+	drones       map[uuid.UUID]domdrone.Drone
+	links        map[uuid.UUID]domdmlink.Link
+	gcs          map[uuid.UUID]domgcscontroller.Controller
+	linkMaterial map[uuid.UUID]sealedMaterial
+	gcsMaterial  map[uuid.UUID]sealedMaterial
+	settings     domsettings.Settings
+}
+
+type sealedMaterial struct {
+	enc   []byte
+	keyID string
 }
 
 func activeRefs() *refStore {
 	return &refStore{
-		drones: map[uuid.UUID]domdrone.Drone{testDrone: {ID: testDrone, Status: domdrone.StatusActive}},
-		links:  map[uuid.UUID]domdmlink.Link{testLink: {ID: testLink, Status: domdmlink.StatusActive}},
-		gcs:    map[uuid.UUID]domgcscontroller.Controller{testGCS: {ID: testGCS, Status: domgcscontroller.StatusActive}},
+		drones:       map[uuid.UUID]domdrone.Drone{testDrone: {ID: testDrone, Status: domdrone.StatusActive}},
+		links:        map[uuid.UUID]domdmlink.Link{testLink: {ID: testLink, Status: domdmlink.StatusActive}},
+		gcs:          map[uuid.UUID]domgcscontroller.Controller{testGCS: {ID: testGCS, Status: domgcscontroller.StatusActive}},
+		linkMaterial: map[uuid.UUID]sealedMaterial{},
+		gcsMaterial:  map[uuid.UUID]sealedMaterial{},
+	}
+}
+
+func packageRefs(t *testing.T) *refStore {
+	t.Helper()
+	cipher := mustCipher(t)
+	issued, err := appcert.NewIssuer().IssueCA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	refs := activeRefs()
+	refs.settings = domsettings.Settings{
+		CA: domsettings.CAConfig{
+			Certificate: issued.Certificate,
+			PrivateKey:  issued.PrivateKey,
+			Fingerprint: issued.Fingerprint,
+			NotBefore:   issued.NotBefore,
+			NotAfter:    issued.NotAfter,
+		},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	refs.linkMaterial[testLink] = mustSealClient(t, cipher, appcrypto.DMLinkMaterialAAD, "dm-cert", "dm-key")
+	refs.gcsMaterial[testGCS] = mustSealClient(t, cipher, appcrypto.GCSControllerMaterialAAD, "gcs-cert", "gcs-key")
+	return refs
+}
+
+func mustSealClient(t *testing.T, cipher *appcrypto.SettingsCipher, aad []byte, cert, key string) sealedMaterial {
+	t.Helper()
+	plain, err := json.Marshal(map[string]string{"certificate": cert, "private_key": key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := cipher.Encrypt(plain, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sealedMaterial{enc: enc, keyID: cipher.KeyID()}
+}
+
+func mustCipher(t *testing.T) *appcrypto.SettingsCipher {
+	t.Helper()
+	cipher, err := appcrypto.NewSettingsCipher(testSettingsKey, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
+func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[f.Name] = string(body)
+	}
+	want := map[string]string{
+		"dm_link/ca.pem":             caPEM,
+		"dm_link/client.pem":         "dm-cert",
+		"dm_link/client.key":         "dm-key",
+		"gcs_controller/ca.pem":      caPEM,
+		"gcs_controller/client.pem":  "gcs-cert",
+		"gcs_controller/client.key":  "gcs-key",
+	}
+	for path, content := range want {
+		if got[path] != content {
+			t.Fatalf("%s=%q want %q", path, got[path], content)
+		}
 	}
 }
 
@@ -337,8 +548,16 @@ func (m memDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error)
 	}
 	return got, nil
 }
-func (m memDMLinks) GetMaterial(context.Context, uuid.UUID) (domdmlink.Link, []byte, string, error) {
-	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+func (m memDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	got, ok := m.links[id]
+	if !ok || got.DeletedAt != nil {
+		return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+	}
+	mat, ok := m.linkMaterial[id]
+	if !ok {
+		return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+	}
+	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
 func (m memDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	return nil, nil
@@ -359,9 +578,55 @@ func (m memGCSControllers) Get(_ context.Context, id uuid.UUID) (domgcscontrolle
 	}
 	return got, nil
 }
-func (m memGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
-	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+func (m memGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
+	got, ok := m.gcs[id]
+	if !ok || got.DeletedAt != nil {
+		return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+	}
+	mat, ok := m.gcsMaterial[id]
+	if !ok {
+		return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+	}
+	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
 func (m memGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	return nil, nil
+}
+
+type memPackages struct {
+	rows []domconnection.Package
+}
+
+func (m *memPackages) Create(_ context.Context, pkg domconnection.Package) error {
+	m.rows = append(m.rows, pkg)
+	return nil
+}
+
+type memDownloadTokens struct {
+	rows []memDownloadToken
+}
+
+type memDownloadToken struct {
+	token     uuid.UUID
+	packageID uuid.UUID
+	ttl       time.Duration
+}
+
+func (m *memDownloadTokens) Save(_ context.Context, token, packageID uuid.UUID, ttl time.Duration) error {
+	m.rows = append(m.rows, memDownloadToken{token: token, packageID: packageID, ttl: ttl})
+	return nil
+}
+
+type memCASource struct {
+	settings domsettings.Settings
+}
+
+func (m *memCASource) GetMaterial(context.Context) (domsettings.Settings, error) {
+	return m.settings, nil
+}
+
+type stubCipher struct{}
+
+func (stubCipher) Decrypt([]byte, string, []byte) ([]byte, error) {
+	return nil, appcrypto.ErrSettingsUnavailable
 }

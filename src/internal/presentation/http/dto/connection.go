@@ -10,6 +10,11 @@ type CreateConnectionRequest struct {
 	GCSControllerID string `json:"gcs_controller_id"`
 }
 
+// ConnectionPackageResponse is the create-package body (download URL only).
+type ConnectionPackageResponse struct {
+	URL string `json:"url"`
+}
+
 // ConnectionResponse is one connection on the wire.
 type ConnectionResponse struct {
 	ID              string  `json:"id"`

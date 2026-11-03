@@ -84,6 +84,25 @@ func (h *Connections) Get(c *gin.Context) {
 	h.resp.JSON(c, http.StatusOK, dto.FromConnection(got))
 }
 
+// CreatePackage handles POST /api/management/v1/connections/:id/packages.
+func (h *Connections) CreatePackage(c *gin.Context) {
+	id, ok := parsePathID(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	actor, ok := actorFrom(c, h.resp)
+	if !ok {
+		return
+	}
+	url, err := h.app.CreatePackage(c.Request.Context(), actor, id)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusCreated, dto.ConnectionPackageResponse{URL: url})
+}
+
 // Deactivate handles POST /api/management/v1/connections/:id/deactivate.
 func (h *Connections) Deactivate(c *gin.Context) {
 	h.mutate(c, h.app.Deactivate)

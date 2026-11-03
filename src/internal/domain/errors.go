@@ -89,6 +89,9 @@ var (
 	ErrConnectionConflict        = errors.New("connection already exists")
 	ErrConnectionAlreadyInactive = errors.New("connection is already inactive")
 	ErrConnectionAlreadyActive   = errors.New("connection is already active")
+
+	ErrInvalidConnectionPackage  = errors.New("connection package is invalid")
+	ErrConnectionPackageNotFound = errors.New("connection package not found")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -133,7 +136,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidDMLinkIdentifier),
 		errors.Is(err, ErrInvalidGCSController),
 		errors.Is(err, ErrInvalidGCSControllerIdentifier),
-		errors.Is(err, ErrInvalidConnection):
+		errors.Is(err, ErrInvalidConnection),
+		errors.Is(err, ErrInvalidConnectionPackage):
 		return true
 	}
 	return false
