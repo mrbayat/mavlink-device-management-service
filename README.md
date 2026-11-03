@@ -13,10 +13,6 @@ Required environment variables (see `.env.example`; do not commit real values):
 - `JWT_SUCCESSOR_KEY` — standard base64 of exactly 32 bytes (AES-256-GCM for the durable successor)
 - `SUPERADMIN_PASSWORD` — required only for `migrate up` when the superadmin seed (migration `000009`) is applied; the committed SQL keeps the `{{SUPERADMIN_PASSWORD_HASH}}` placeholder
 
-Access middleware on identity/grant/cert/publish routes is not in this phase.
-
-
-
 ## Getting started
 
 To make it easy for you to get started with GitLab, here's a list of recommended next steps.

@@ -89,7 +89,7 @@ func TestLogin_UnauthorizedOnBadCredentials(t *testing.T) {
 	svc := mustLoginService(t, users, &authHasher{password: "secret", stored: "stored"}, &authSigner{})
 	h := newAuthHandler(t, svc, nil, nil, config.AuthCookieConfig{
 		AccessName: "management_access", RefreshName: "management_refresh",
-		AccessPath: "/", RefreshPath: "/refresh", HTTPOnly: true, SameSite: "strict",
+		AccessPath: "/", RefreshPath: "/refresh",
 	})
 	r := gin.New()
 	r.POST("/login", h.Login)
@@ -248,8 +248,6 @@ func testCookies() config.AuthCookieConfig {
 		RefreshName: "management_refresh",
 		AccessPath:  "/",
 		RefreshPath: "/api/management/v1/auth/refresh",
-		HTTPOnly:    true,
-		SameSite:    "strict",
 	}
 }
 

@@ -85,12 +85,12 @@ type AuthLockoutConfig struct {
 type AuthJWTConfig struct {
 	Issuer     string   `yaml:"issuer"`
 	Audience   string   `yaml:"audience"`
-	Algorithm  string   `yaml:"algorithm"`
 	AccessTTL  Duration `yaml:"access_ttl"`
 	RefreshTTL Duration `yaml:"refresh_ttl"`
 }
 
 // AuthCookieConfig is the browser cookies that carry the JWTs.
+// HttpOnly and SameSite=Strict are fixed in the cookie writer, not configured here.
 type AuthCookieConfig struct {
 	AccessName  string `yaml:"access_name"`
 	RefreshName string `yaml:"refresh_name"`
@@ -98,8 +98,6 @@ type AuthCookieConfig struct {
 	RefreshPath string `yaml:"refresh_path"`
 	Domain      string `yaml:"domain"`
 	Secure      bool   `yaml:"secure"`
-	HTTPOnly    bool   `yaml:"http_only"`
-	SameSite    string `yaml:"same_site"`
 }
 
 // ServerConfig is the HTTP listen port and gin run mode.
@@ -132,20 +130,15 @@ type KafkaConfig struct {
 
 // PostgresConfig is a single pool. It has no primary/replica split.
 type PostgresConfig struct {
-	Database                  string   `yaml:"database"`
-	SSLMode                   string   `yaml:"sslmode"`
-	MaxConns                  int      `yaml:"max_conns"`
-	MinConns                  int      `yaml:"min_conns"`
-	MaxConnLifetime           Duration `yaml:"max_conn_lifetime"`
-	MaxConnIdleTime           Duration `yaml:"max_conn_idle_time"`
-	HealthCheckPeriod         Duration `yaml:"health_check_period"`
-	ConnectTimeout            Duration `yaml:"connect_timeout"`
-	ApplicationName           string   `yaml:"application_name"`
-	DefaultQueryTimeout       Duration `yaml:"default_query_timeout"`
-	DefaultTransactionTimeout Duration `yaml:"default_transaction_timeout"`
-	LogSlowQueryDuration      Duration `yaml:"log_slow_query_duration"`
-	EnableQueryLogging        bool     `yaml:"enable_query_logging"`
-	EnablePoolStats           bool     `yaml:"enable_pool_stats"`
+	Database          string   `yaml:"database"`
+	SSLMode           string   `yaml:"sslmode"`
+	MaxConns          int      `yaml:"max_conns"`
+	MinConns          int      `yaml:"min_conns"`
+	MaxConnLifetime   Duration `yaml:"max_conn_lifetime"`
+	MaxConnIdleTime   Duration `yaml:"max_conn_idle_time"`
+	HealthCheckPeriod Duration `yaml:"health_check_period"`
+	ConnectTimeout    Duration `yaml:"connect_timeout"`
+	ApplicationName   string   `yaml:"application_name"`
 }
 
 // ListConfig is list pagination for management collection endpoints.
@@ -265,9 +258,6 @@ func (c *Config) Validate(env string) error {
 	v.requireDuration("postgres.max_conn_idle_time", c.Postgres.MaxConnIdleTime)
 	v.requireDuration("postgres.health_check_period", c.Postgres.HealthCheckPeriod)
 	v.requireDuration("postgres.connect_timeout", c.Postgres.ConnectTimeout)
-	v.requireDuration("postgres.default_query_timeout", c.Postgres.DefaultQueryTimeout)
-	v.requireDuration("postgres.default_transaction_timeout", c.Postgres.DefaultTransactionTimeout)
-	v.requireDuration("postgres.log_slow_query_duration", c.Postgres.LogSlowQueryDuration)
 
 	if c.SoftwarePackages.MaxUploadBytes < 1 {
 		v.add("software_packages.max_upload_bytes must be >= 1, got %d", c.SoftwarePackages.MaxUploadBytes)
@@ -330,9 +320,6 @@ func (c *Config) Validate(env string) error {
 	v.requireDuration("auth.lockout.duration", c.Auth.Lockout.Duration)
 	v.requireString("auth.jwt.issuer", c.Auth.JWT.Issuer)
 	v.requireString("auth.jwt.audience", c.Auth.JWT.Audience)
-	if strings.TrimSpace(c.Auth.JWT.Algorithm) != "ES256" {
-		v.add("auth.jwt.algorithm must be ES256")
-	}
 	v.requireDuration("auth.jwt.access_ttl", c.Auth.JWT.AccessTTL)
 	if c.Auth.JWT.RefreshTTL.Duration() <= c.Auth.JWT.AccessTTL.Duration() {
 		v.add("auth.jwt.refresh_ttl must be greater than access_ttl")
@@ -345,12 +332,6 @@ func (c *Config) Validate(env string) error {
 	}
 	v.requireString("auth.cookie.access_path", c.Auth.Cookie.AccessPath)
 	v.requireString("auth.cookie.refresh_path", c.Auth.Cookie.RefreshPath)
-	if !c.Auth.Cookie.HTTPOnly {
-		v.add("auth.cookie.http_only must be true")
-	}
-	if strings.ToLower(strings.TrimSpace(c.Auth.Cookie.SameSite)) != "strict" {
-		v.add("auth.cookie.same_site must be strict")
-	}
 	if env != "local" && !c.Auth.Cookie.Secure {
 		v.add("auth.cookie.secure must be true when APP_ENV is not local")
 	}
