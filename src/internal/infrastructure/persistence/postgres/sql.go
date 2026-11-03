@@ -505,3 +505,16 @@ SELECT ` + gcsControllerListColumns + `, material_enc, enc_key_id
 FROM gcs_controllers
 WHERE deleted_at IS NULL AND id = $1`
 )
+
+const connectionColumns = `id, description, drone_id, dm_link_id, gcs_controller_id, status,
+	created_at, updated_at, deactivated_at, created_by, updated_by, deactivated_by`
+
+const (
+	sqlConnectionInsert = `
+INSERT INTO connections (
+	` + connectionColumns + `
+) VALUES (
+	$1, $2, $3, $4, $5, $6,
+	$7, $8, $9, $10, $11, $12
+)`
+)

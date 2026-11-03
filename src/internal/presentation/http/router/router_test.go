@@ -14,6 +14,7 @@ import (
 
 	"mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
+	appconnection "mavlink-device-management-service/internal/application/connection"
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
@@ -23,6 +24,7 @@ import (
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
+	domconnection "mavlink-device-management-service/internal/domain/connection"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	"mavlink-device-management-service/internal/domain/dronetype"
@@ -370,6 +372,13 @@ func TestGCSControllersGetMaterial_NoCookie(t *testing.T) {
 	}
 }
 
+func TestConnections_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/connections", strings.NewReader(`{"drone_id":"01900000-0000-7000-8000-0000000000b1","dm_link_id":"01900000-0000-7000-8000-0000000000b2","gcs_controller_id":"01900000-0000-7000-8000-0000000000b3"}`), "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -418,6 +427,12 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			cipher,
 			memTx{},
 		), response.New(), listCfg),
+		Connections: handler.NewConnections(appconnection.NewService(
+			memRouterConnections{},
+			memRouterDrones{},
+			memRouterDMLinks{},
+			memRouterGCSControllers{},
+		), response.New()),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -660,6 +675,12 @@ func (memRouterGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcsco
 
 func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	return nil, nil
+}
+
+type memRouterConnections struct{}
+
+func (memRouterConnections) Create(context.Context, domconnection.Connection) error {
+	return nil
 }
 
 type memRouterIdentifierCounters struct{}

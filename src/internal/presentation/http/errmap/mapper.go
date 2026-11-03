@@ -53,7 +53,8 @@ func Status(err error) int {
 		errors.Is(err, domain.ErrSystemSettingsNotFound),
 		errors.Is(err, domain.ErrDroneNotFound),
 		errors.Is(err, domain.ErrDMLinkNotFound),
-		errors.Is(err, domain.ErrGCSControllerNotFound):
+		errors.Is(err, domain.ErrGCSControllerNotFound),
+		errors.Is(err, domain.ErrConnectionNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrSystemSettingsUnavailable):
 		return http.StatusServiceUnavailable
@@ -74,9 +75,12 @@ func Status(err error) int {
 		errors.Is(err, domain.ErrDMLinkAlreadyActive),
 		errors.Is(err, domain.ErrGCSControllerConflict),
 		errors.Is(err, domain.ErrGCSControllerAlreadyInactive),
-		errors.Is(err, domain.ErrGCSControllerAlreadyActive):
+		errors.Is(err, domain.ErrGCSControllerAlreadyActive),
+		errors.Is(err, domain.ErrConnectionAlreadyInactive),
+		errors.Is(err, domain.ErrConnectionAlreadyActive):
 		return http.StatusConflict
-	case errors.Is(err, binding.ErrInvalidJSON),
+	case errors.Is(err, domain.ErrConnectionConflict),
+		errors.Is(err, binding.ErrInvalidJSON),
 		errors.Is(err, binding.ErrUnknownField),
 		errors.Is(err, binding.ErrTrailingData),
 		errors.Is(err, binding.ErrInvalidFieldType),

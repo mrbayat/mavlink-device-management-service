@@ -10,6 +10,7 @@ import (
 	appauth "mavlink-device-management-service/internal/application/auth"
 	appcert "mavlink-device-management-service/internal/application/cert"
 	appchangepassword "mavlink-device-management-service/internal/application/changepassword"
+	appconnection "mavlink-device-management-service/internal/application/connection"
 	appcreateuser "mavlink-device-management-service/internal/application/createuser"
 	appdmlink "mavlink-device-management-service/internal/application/dmlink"
 	appdrone "mavlink-device-management-service/internal/application/drone"
@@ -101,25 +102,35 @@ func Build(cfg *config.Config) (*Root, error) {
 	systemSettings := handler.NewSystemSettings(settingsSvc, resp)
 	droneTypeRepo := postgres.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
-	drones := handler.NewDrones(appdrone.NewService(postgres.NewDroneRepository(r.pg), droneTypeRepo), resp, cfg.List)
+	droneRepo := postgres.NewDroneRepository(r.pg)
+	drones := handler.NewDrones(appdrone.NewService(droneRepo, droneTypeRepo), resp, cfg.List)
 	identifierCounters := postgres.NewIdentifierCounterRepository(r.pg)
 	clientIssuer := appcert.NewIssuer()
+	dmLinkRepo := postgres.NewDMLinkRepository(r.pg)
 	dmLinks := handler.NewDMLinks(appdmlink.NewService(
-		postgres.NewDMLinkRepository(r.pg),
+		dmLinkRepo,
 		identifierCounters,
 		settingsSvc,
 		clientIssuer,
 		settingsCipher,
 		r.pg,
 	), resp, cfg.List)
+	gcsControllerRepo := postgres.NewGCSControllerRepository(r.pg)
 	gcsControllers := handler.NewGCSControllers(appgcscontroller.NewService(
-		postgres.NewGCSControllerRepository(r.pg),
+		gcsControllerRepo,
 		identifierCounters,
 		settingsSvc,
 		clientIssuer,
 		settingsCipher,
 		r.pg,
 	), resp, cfg.List)
+	connectionRepo := postgres.NewConnectionRepository(r.pg)
+	connections := handler.NewConnections(appconnection.NewService(
+		connectionRepo,
+		droneRepo,
+		dmLinkRepo,
+		gcsControllerRepo,
+	), resp)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
@@ -145,6 +156,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Drones:           drones,
 			DMLinks:          dmLinks,
 			GCSControllers:   gcsControllers,
+			Connections:      connections,
 		}, cfg.Server.RunMode, router.Access{
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,

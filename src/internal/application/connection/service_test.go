@@ -1,0 +1,221 @@
+package connection_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	appconnection "mavlink-device-management-service/internal/application/connection"
+	"mavlink-device-management-service/internal/domain"
+	domconnection "mavlink-device-management-service/internal/domain/connection"
+	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
+	domdrone "mavlink-device-management-service/internal/domain/drone"
+	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+)
+
+var (
+	testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	testDrone = uuid.MustParse("01900000-0000-7000-8000-0000000000b1")
+	testLink  = uuid.MustParse("01900000-0000-7000-8000-0000000000b2")
+	testGCS   = uuid.MustParse("01900000-0000-7000-8000-0000000000b3")
+)
+
+func TestCreate_PersistsActiveConnection(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	got, err := svc.Create(context.Background(), testActor, " note ", testDrone.String(), testLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID == uuid.Nil || got.Status != domconnection.StatusActive {
+		t.Fatalf("got=%+v", got)
+	}
+	if got.Description != "note" || got.DroneID != testDrone || got.DMLinkID != testLink || got.GCSControllerID != testGCS {
+		t.Fatalf("got=%+v", got)
+	}
+	if len(repo.rows) != 1 || repo.rows[0].ID != got.ID {
+		t.Fatalf("stored=%+v", repo.rows)
+	}
+}
+
+func TestCreate_RejectsDuplicateDMLink(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	if _, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	if err != domain.ErrConnectionConflict {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
+	t.Parallel()
+	missingDrone := uuid.MustParse("01900000-0000-7000-8000-0000000000ff").String()
+	missingLink := uuid.MustParse("01900000-0000-7000-8000-0000000000fe").String()
+	missingGCS := uuid.MustParse("01900000-0000-7000-8000-0000000000fd").String()
+	cases := []struct {
+		name  string
+		refs  *refStore
+		drone string
+		link  string
+		gcs   string
+		want  error
+	}{
+		{"drone_missing", activeRefs(), missingDrone, testLink.String(), testGCS.String(), domain.ErrDroneNotFound},
+		{"link_missing", activeRefs(), testDrone.String(), missingLink, testGCS.String(), domain.ErrDMLinkNotFound},
+		{"gcs_missing", activeRefs(), testDrone.String(), testLink.String(), missingGCS, domain.ErrGCSControllerNotFound},
+		{"drone_inactive", withInactiveDrone(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrInvalidConnection},
+		{"link_inactive", withInactiveLink(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrInvalidConnection},
+		{"gcs_inactive", withInactiveGCS(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrInvalidConnection},
+		{"drone_deleted", withDeletedDrone(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrDroneNotFound},
+		{"link_deleted", withDeletedLink(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrDMLinkNotFound},
+		{"gcs_deleted", withDeletedGCS(), testDrone.String(), testLink.String(), testGCS.String(), domain.ErrGCSControllerNotFound},
+		{"bad_uuid", activeRefs(), "not-a-uuid", testLink.String(), testGCS.String(), domain.ErrInvalidConnection},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			svc := newService(&memConnections{}, tc.refs)
+			_, err := svc.Create(context.Background(), testActor, "", tc.drone, tc.link, tc.gcs)
+			if err != tc.want {
+				t.Fatalf("got %v want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func newService(repo *memConnections, refs *refStore) *appconnection.Service {
+	return appconnection.NewService(repo, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs})
+}
+
+type refStore struct {
+	drones map[uuid.UUID]domdrone.Drone
+	links  map[uuid.UUID]domdmlink.Link
+	gcs    map[uuid.UUID]domgcscontroller.Controller
+}
+
+func activeRefs() *refStore {
+	return &refStore{
+		drones: map[uuid.UUID]domdrone.Drone{testDrone: {ID: testDrone, Status: domdrone.StatusActive}},
+		links:  map[uuid.UUID]domdmlink.Link{testLink: {ID: testLink, Status: domdmlink.StatusActive}},
+		gcs:    map[uuid.UUID]domgcscontroller.Controller{testGCS: {ID: testGCS, Status: domgcscontroller.StatusActive}},
+	}
+}
+
+func withInactiveDrone() *refStore {
+	refs := activeRefs()
+	refs.drones[testDrone] = domdrone.Drone{ID: testDrone, Status: domdrone.StatusInactive}
+	return refs
+}
+
+func withInactiveLink() *refStore {
+	refs := activeRefs()
+	refs.links[testLink] = domdmlink.Link{ID: testLink, Status: domdmlink.StatusInactive}
+	return refs
+}
+
+func withInactiveGCS() *refStore {
+	refs := activeRefs()
+	refs.gcs[testGCS] = domgcscontroller.Controller{ID: testGCS, Status: domgcscontroller.StatusInactive}
+	return refs
+}
+
+func withDeletedDrone() *refStore {
+	now := time.Now().UTC()
+	refs := activeRefs()
+	refs.drones[testDrone] = domdrone.Drone{ID: testDrone, Status: domdrone.StatusActive, DeletedAt: &now}
+	return refs
+}
+
+func withDeletedLink() *refStore {
+	now := time.Now().UTC()
+	refs := activeRefs()
+	refs.links[testLink] = domdmlink.Link{ID: testLink, Status: domdmlink.StatusActive, DeletedAt: &now}
+	return refs
+}
+
+func withDeletedGCS() *refStore {
+	now := time.Now().UTC()
+	refs := activeRefs()
+	refs.gcs[testGCS] = domgcscontroller.Controller{ID: testGCS, Status: domgcscontroller.StatusActive, DeletedAt: &now}
+	return refs
+}
+
+type memConnections struct {
+	rows []domconnection.Connection
+}
+
+func (m *memConnections) Create(_ context.Context, c domconnection.Connection) error {
+	for _, row := range m.rows {
+		if row.DMLinkID == c.DMLinkID {
+			return domain.ErrConnectionConflict
+		}
+	}
+	m.rows = append(m.rows, c)
+	return nil
+}
+
+type memDrones struct{ *refStore }
+
+func (m memDrones) Create(context.Context, domdrone.Drone) error { return nil }
+func (m memDrones) Update(context.Context, domdrone.Drone) error {
+	return domain.ErrDroneNotFound
+}
+func (m memDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) {
+	got, ok := m.drones[id]
+	if !ok || got.DeletedAt != nil {
+		return domdrone.Drone{}, domain.ErrDroneNotFound
+	}
+	return got, nil
+}
+func (m memDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
+	return nil, nil
+}
+
+type memDMLinks struct{ *refStore }
+
+func (m memDMLinks) Create(context.Context, domdmlink.Link, []byte, string) error { return nil }
+func (m memDMLinks) Update(context.Context, domdmlink.Link) error {
+	return domain.ErrDMLinkNotFound
+}
+func (m memDMLinks) Get(_ context.Context, id uuid.UUID) (domdmlink.Link, error) {
+	got, ok := m.links[id]
+	if !ok || got.DeletedAt != nil {
+		return domdmlink.Link{}, domain.ErrDMLinkNotFound
+	}
+	return got, nil
+}
+func (m memDMLinks) GetMaterial(context.Context, uuid.UUID) (domdmlink.Link, []byte, string, error) {
+	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
+}
+func (m memDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
+	return nil, nil
+}
+
+type memGCSControllers struct{ *refStore }
+
+func (m memGCSControllers) Create(context.Context, domgcscontroller.Controller, []byte, string) error {
+	return nil
+}
+func (m memGCSControllers) Update(context.Context, domgcscontroller.Controller) error {
+	return domain.ErrGCSControllerNotFound
+}
+func (m memGCSControllers) Get(_ context.Context, id uuid.UUID) (domgcscontroller.Controller, error) {
+	got, ok := m.gcs[id]
+	if !ok || got.DeletedAt != nil {
+		return domgcscontroller.Controller{}, domain.ErrGCSControllerNotFound
+	}
+	return got, nil
+}
+func (m memGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcscontroller.Controller, []byte, string, error) {
+	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
+}
+func (m memGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+	return nil, nil
+}

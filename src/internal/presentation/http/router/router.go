@@ -24,6 +24,7 @@ type Handlers struct {
 	Drones           *handler.Drones
 	DMLinks          *handler.DMLinks
 	GCSControllers   *handler.GCSControllers
+	Connections      *handler.Connections
 }
 
 // Access is the access-cookie authenticator for protected management routes.
@@ -148,6 +149,10 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 		g.POST("/:id/deactivate", h.GCSControllers.Deactivate)
 		g.POST("/:id/activate", h.GCSControllers.Activate)
 		g.DELETE("/:id", h.GCSControllers.Delete)
+	}
+	if h.Connections != nil {
+		g := r.Group("/api/management/v1/connections", operator...)
+		g.POST("", h.Connections.Create)
 	}
 	return r
 }
