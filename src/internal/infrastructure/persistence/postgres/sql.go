@@ -535,4 +535,17 @@ SET description = $2,
 	updated_by = $9,
 	deactivated_by = $10
 WHERE id = $1`
+
+	sqlConnectionList = `
+SELECT
+	c.id, c.drone_id, c.dm_link_id, c.gcs_controller_id, c.status, c.created_at, c.updated_at,
+	COALESCE(d.display_name, ''), COALESCE(d.drone_type, ''),
+	COALESCE(l.display_name, ''), COALESCE(l.identifier_id, 0),
+	COALESCE(g.display_name, ''), COALESCE(g.identifier_id, 0)
+FROM connections c
+LEFT JOIN drones d ON d.id = c.drone_id AND d.deleted_at IS NULL
+LEFT JOIN dm_links l ON l.id = c.dm_link_id AND l.deleted_at IS NULL
+LEFT JOIN gcs_controllers g ON g.id = c.gcs_controller_id AND g.deleted_at IS NULL
+ORDER BY c.created_at ASC, c.id ASC
+LIMIT $1 OFFSET $2`
 )

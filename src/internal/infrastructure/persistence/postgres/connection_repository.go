@@ -78,6 +78,17 @@ func (r *ConnectionRepository) Get(ctx context.Context, id uuid.UUID) (connectio
 	return got, err
 }
 
+// List returns a page ordered by created_at then id, with endpoint display fields.
+func (r *ConnectionRepository) List(ctx context.Context, filter connection.ListFilter) ([]connection.ListItem, error) {
+	rows, err := r.pool.query(ctx, sqlConnectionList, filter.Limit, filter.Offset)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (connection.ListItem, error) {
+		return scanConnectionListItem(row)
+	})
+}
+
 func scanConnection(row rowScanner) (connection.Connection, error) {
 	var c connection.Connection
 	if err := row.Scan(
@@ -88,4 +99,18 @@ func scanConnection(row rowScanner) (connection.Connection, error) {
 		return connection.Connection{}, err
 	}
 	return c, nil
+}
+
+func scanConnectionListItem(row rowScanner) (connection.ListItem, error) {
+	var item connection.ListItem
+	if err := row.Scan(
+		&item.ID, &item.DroneID, &item.DMLinkID, &item.GCSControllerID, &item.Status,
+		&item.CreatedAt, &item.UpdatedAt,
+		&item.DroneDisplayName, &item.DroneType,
+		&item.DMLinkDisplayName, &item.DMLinkIdentifierID,
+		&item.GCSControllerDisplayName, &item.GCSControllerIdentifierID,
+	); err != nil {
+		return connection.ListItem{}, err
+	}
+	return item, nil
 }

@@ -21,14 +21,28 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
-// ListFilter is the repository page and optional search.
+// ListFilter is the repository page. Search filters are reserved for later.
 type ListFilter struct {
-	Status          Status
-	DroneID         uuid.UUID // uuid.Nil = unset
-	DMLinkID        uuid.UUID // uuid.Nil = unset
-	GCSControllerID uuid.UUID // uuid.Nil = unset
-	Limit           int
-	Offset          int
+	Limit  int
+	Offset int
+}
+
+// ListItem is one connection row enriched with endpoint display fields.
+// Soft-deleted endpoints keep their ids but leave display fields empty.
+type ListItem struct {
+	ID                        uuid.UUID
+	DroneID                   uuid.UUID
+	DMLinkID                  uuid.UUID
+	GCSControllerID           uuid.UUID
+	Status                    Status
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+	DroneDisplayName          string
+	DroneType                 string
+	DMLinkDisplayName         string
+	DMLinkIdentifierID        int64
+	GCSControllerDisplayName  string
+	GCSControllerIdentifierID int64
 }
 
 // Connection links one drone, DM Link, and GCS Controller.

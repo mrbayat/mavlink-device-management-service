@@ -4,18 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	appconnection "mavlink-device-management-service/internal/application/connection"
+	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	domconnection "mavlink-device-management-service/internal/domain/connection"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/presentation/http/dto"
+	"mavlink-device-management-service/internal/presentation/http/middleware"
 	"mavlink-device-management-service/internal/presentation/http/response"
 )
 
@@ -86,6 +90,67 @@ func TestConnectionsCreate_MissingRef_NotFound(t *testing.T) {
 	}
 }
 
+func TestConnectionsList_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	repo := &memConnectionsRepo{list: []domconnection.ListItem{{
+		ID:                        uuid.MustParse("01900000-0000-7000-8000-0000000000c1"),
+		DroneID:                   connTestDrone,
+		DMLinkID:                  connTestLink,
+		GCSControllerID:           connTestGCS,
+		Status:                    domconnection.StatusActive,
+		CreatedAt:                 now,
+		UpdatedAt:                 now,
+		DroneDisplayName:          "alpha-1",
+		DroneType:                 "VTOL",
+		DMLinkDisplayName:         "link-1",
+		DMLinkIdentifierID:        1000,
+		GCSControllerDisplayName:  "ctrl-1",
+		GCSControllerIdentifierID: 1000,
+	}}}
+	h := NewConnections(
+		appconnection.NewService(repo, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/connections?limit=10&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.ConnectionListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+		t.Fatalf("list=%+v", got)
+	}
+	item := got.Items[0]
+	if item.DroneDisplayName != "alpha-1" || item.DroneType != "VTOL" || item.DMLinkIdentifierID != 1000 {
+		t.Fatalf("item=%+v", item)
+	}
+	if item.GCSControllerDisplayName != "ctrl-1" || item.DroneID != connTestDrone.String() {
+		t.Fatalf("item=%+v", item)
+	}
+}
+
+func TestConnectionsList_RejectsBadPage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newConnectionsHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/connections?page=0", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestConnectionsDeactivateActivate_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h, _ := newConnectionsHandler(t)
@@ -138,6 +203,7 @@ func TestConnectionsDeactivate_NotFound(t *testing.T) {
 
 func connectionsRouter(h *Connections) *gin.Engine {
 	r := gin.New()
+	r.GET("/connections", h.List)
 	r.POST("/connections", h.Create)
 	r.POST("/connections/:id/deactivate", h.Deactivate)
 	r.POST("/connections/:id/activate", h.Activate)
@@ -174,11 +240,12 @@ func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo) {
 		memConnDrones{refs},
 		memConnDMLinks{refs},
 		memConnGCSControllers{refs},
-	), response.New()), repo
+	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100}), repo
 }
 
 type memConnectionsRepo struct {
 	rows []domconnection.Connection
+	list []domconnection.ListItem
 }
 
 func (m *memConnectionsRepo) Create(_ context.Context, c domconnection.Connection) error {
@@ -208,6 +275,33 @@ func (m *memConnectionsRepo) Get(_ context.Context, id uuid.UUID) (domconnection
 		}
 	}
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
+}
+
+func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	if len(m.list) > 0 {
+		out := m.list
+		if filter.Offset >= len(out) {
+			return nil, nil
+		}
+		end := filter.Offset + filter.Limit
+		if end > len(out) {
+			end = len(out)
+		}
+		return out[filter.Offset:end], nil
+	}
+	out := make([]domconnection.ListItem, 0, len(m.rows))
+	for _, row := range m.rows {
+		out = append(out, domconnection.ListItem{
+			ID:              row.ID,
+			DroneID:         row.DroneID,
+			DMLinkID:        row.DMLinkID,
+			GCSControllerID: row.GCSControllerID,
+			Status:          row.Status,
+			CreatedAt:       row.CreatedAt,
+			UpdatedAt:       row.UpdatedAt,
+		})
+	}
+	return out, nil
 }
 
 type connRefStore struct {

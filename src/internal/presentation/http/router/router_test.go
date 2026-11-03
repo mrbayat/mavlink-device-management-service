@@ -379,6 +379,13 @@ func TestConnections_NoCookie(t *testing.T) {
 	}
 }
 
+func TestConnectionsList_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/connections", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
 func TestConnectionsActivate_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodPost, "/api/management/v1/connections/01900000-0000-7000-8000-0000000000ff/activate", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -446,7 +453,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			memRouterDrones{},
 			memRouterDMLinks{},
 			memRouterGCSControllers{},
-		), response.New()),
+		), response.New(), listCfg),
 	}, gin.TestMode, Access{
 		Codec: &stubCodec{claims: auth.TokenClaims{
 			Use:       auth.TokenUseAccess,
@@ -703,6 +710,10 @@ func (memRouterConnections) Update(context.Context, domconnection.Connection) er
 
 func (memRouterConnections) Get(context.Context, uuid.UUID) (domconnection.Connection, error) {
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
+}
+
+func (memRouterConnections) List(context.Context, domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	return nil, nil
 }
 
 type memRouterIdentifierCounters struct{}

@@ -68,6 +68,20 @@ func (s *Service) Create(
 	return got, nil
 }
 
+// ListInput is one page of connections.
+type ListInput struct {
+	Limit int
+	Page  int
+}
+
+// List returns one page of connections with endpoint display fields.
+func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListItem, error) {
+	return s.repo.List(ctx, domconnection.ListFilter{
+		Limit:  in.Limit,
+		Offset: (in.Page - 1) * in.Limit,
+	})
+}
+
 // Deactivate marks an existing connection inactive and stores the result.
 func (s *Service) Deactivate(ctx context.Context, actor, id uuid.UUID) (domconnection.Connection, error) {
 	return s.apply(ctx, id, func(got *domconnection.Connection) error {

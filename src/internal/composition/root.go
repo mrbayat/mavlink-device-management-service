@@ -130,7 +130,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		droneRepo,
 		dmLinkRepo,
 		gcsControllerRepo,
-	), resp)
+	), resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()

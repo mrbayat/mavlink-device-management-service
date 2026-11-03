@@ -4,11 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	appconnection "mavlink-device-management-service/internal/application/connection"
+	"mavlink-device-management-service/internal/config"
 	domconnection "mavlink-device-management-service/internal/domain/connection"
 	"mavlink-device-management-service/internal/infrastructure/logging"
 	"mavlink-device-management-service/internal/presentation/http/binding"
@@ -21,11 +23,12 @@ import (
 type Connections struct {
 	app  *appconnection.Service
 	resp response.Responder
+	list config.ListConfig
 }
 
 // NewConnections wires the use case supplied by composition.
-func NewConnections(app *appconnection.Service, resp response.Responder) *Connections {
-	return &Connections{app: app, resp: resp}
+func NewConnections(app *appconnection.Service, resp response.Responder, list config.ListConfig) *Connections {
+	return &Connections{app: app, resp: resp, list: list}
 }
 
 // Create handles POST /api/management/v1/connections.
@@ -45,6 +48,25 @@ func (h *Connections) Create(c *gin.Context) {
 		return
 	}
 	h.resp.JSON(c, http.StatusCreated, dto.FromConnection(got))
+}
+
+// List handles GET /api/management/v1/connections.
+func (h *Connections) List(c *gin.Context) {
+	q, ok := h.parseListQuery(c)
+	if !ok {
+		h.resp.Empty(c, http.StatusBadRequest)
+		return
+	}
+	items, err := h.app.List(c.Request.Context(), q)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.resp.JSON(c, http.StatusOK, dto.ConnectionListResponse{
+		Items: dto.FromConnectionListItems(items),
+		Limit: q.Limit,
+		Page:  q.Page,
+	})
 }
 
 // Deactivate handles POST /api/management/v1/connections/:id/deactivate.
@@ -73,6 +95,28 @@ func (h *Connections) mutate(c *gin.Context, fn func(context.Context, uuid.UUID,
 		return
 	}
 	h.resp.JSON(c, http.StatusOK, dto.FromConnection(got))
+}
+
+func (h *Connections) parseListQuery(c *gin.Context) (appconnection.ListInput, bool) {
+	in := appconnection.ListInput{
+		Limit: h.list.DefaultLimit,
+		Page:  h.list.DefaultPage,
+	}
+	if raw := c.Query("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > h.list.MaxLimit {
+			return appconnection.ListInput{}, false
+		}
+		in.Limit = n
+	}
+	if raw := c.Query("page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return appconnection.ListInput{}, false
+		}
+		in.Page = n
+	}
+	return in, true
 }
 
 func (h *Connections) fail(c *gin.Context, err error) {

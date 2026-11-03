@@ -90,6 +90,38 @@ func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
 	}
 }
 
+func TestList_PagesItems(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	first, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondLink := uuid.MustParse("01900000-0000-7000-8000-0000000000c2")
+	refs := activeRefs()
+	refs.links[secondLink] = domdmlink.Link{ID: secondLink, Status: domdmlink.StatusActive}
+	svc2 := newService(repo, refs)
+	second, err := svc2.Create(context.Background(), testActor, "", testDrone.String(), secondLink.String(), testGCS.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	page1, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page1) != 1 || page1[0].ID != first.ID {
+		t.Fatalf("page1=%+v", page1)
+	}
+	page2, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page2) != 1 || page2[0].ID != second.ID {
+		t.Fatalf("page2=%+v", page2)
+	}
+}
+
 func TestDeactivateActivate_TogglesStatus(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
@@ -222,6 +254,29 @@ func (m *memConnections) Get(_ context.Context, id uuid.UUID) (domconnection.Con
 		}
 	}
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
+}
+
+func (m *memConnections) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	out := make([]domconnection.ListItem, 0, len(m.rows))
+	for _, row := range m.rows {
+		out = append(out, domconnection.ListItem{
+			ID:              row.ID,
+			DroneID:         row.DroneID,
+			DMLinkID:        row.DMLinkID,
+			GCSControllerID: row.GCSControllerID,
+			Status:          row.Status,
+			CreatedAt:       row.CreatedAt,
+			UpdatedAt:       row.UpdatedAt,
+		})
+	}
+	if filter.Offset >= len(out) {
+		return nil, nil
+	}
+	end := filter.Offset + filter.Limit
+	if end > len(out) {
+		end = len(out)
+	}
+	return out[filter.Offset:end], nil
 }
 
 type memDrones struct{ *refStore }

@@ -26,6 +26,30 @@ type ConnectionResponse struct {
 	DeactivatedBy   *string `json:"deactivated_by"`
 }
 
+// ConnectionListItemResponse is one connection on the list wire.
+type ConnectionListItemResponse struct {
+	ID                        string `json:"id"`
+	DroneID                   string `json:"drone_id"`
+	DMLinkID                  string `json:"dm_link_id"`
+	GCSControllerID           string `json:"gcs_controller_id"`
+	Status                    string `json:"status"`
+	CreatedAt                 string `json:"created_at"`
+	UpdatedAt                 string `json:"updated_at"`
+	DroneDisplayName          string `json:"drone_display_name"`
+	DroneType                 string `json:"drone_type"`
+	DMLinkDisplayName         string `json:"dm_link_display_name"`
+	DMLinkIdentifierID        int64  `json:"dm_link_identifier_id"`
+	GCSControllerDisplayName  string `json:"gcs_controller_display_name"`
+	GCSControllerIdentifierID int64  `json:"gcs_controller_identifier_id"`
+}
+
+// ConnectionListResponse is a page of connections.
+type ConnectionListResponse struct {
+	Items []ConnectionListItemResponse `json:"items"`
+	Limit int                          `json:"limit"`
+	Page  int                          `json:"page"`
+}
+
 // FromConnection maps a domain connection to the HTTP body.
 func FromConnection(c connection.Connection) ConnectionResponse {
 	return ConnectionResponse{
@@ -42,4 +66,32 @@ func FromConnection(c connection.Connection) ConnectionResponse {
 		UpdatedBy:       c.UpdatedBy.String(),
 		DeactivatedBy:   uuidStringPtr(c.DeactivatedBy),
 	}
+}
+
+// FromConnectionListItem maps a list row to the HTTP body.
+func FromConnectionListItem(item connection.ListItem) ConnectionListItemResponse {
+	return ConnectionListItemResponse{
+		ID:                        item.ID.String(),
+		DroneID:                   item.DroneID.String(),
+		DMLinkID:                  item.DMLinkID.String(),
+		GCSControllerID:           item.GCSControllerID.String(),
+		Status:                    string(item.Status),
+		CreatedAt:                 rfc3339UTC(item.CreatedAt),
+		UpdatedAt:                 rfc3339UTC(item.UpdatedAt),
+		DroneDisplayName:          item.DroneDisplayName,
+		DroneType:                 item.DroneType,
+		DMLinkDisplayName:         item.DMLinkDisplayName,
+		DMLinkIdentifierID:        item.DMLinkIdentifierID,
+		GCSControllerDisplayName:  item.GCSControllerDisplayName,
+		GCSControllerIdentifierID: item.GCSControllerIdentifierID,
+	}
+}
+
+// FromConnectionListItems maps a page of list rows to HTTP items.
+func FromConnectionListItems(items []connection.ListItem) []ConnectionListItemResponse {
+	out := make([]ConnectionListItemResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, FromConnectionListItem(item))
+	}
+	return out
 }
