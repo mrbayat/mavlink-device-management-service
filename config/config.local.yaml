@@ -51,6 +51,10 @@ outbox:
   policy_topic: mavlink.router.policy.events
   poll_interval: 1s
 
+presence:
+  topic: mavlink.router.presence.events
+  group_id: mavlink-device-management-presence
+
 auth:
   password:
     max_length: 128

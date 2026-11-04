@@ -1,0 +1,123 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"mavlink-device-management-service/internal/domain"
+	"mavlink-device-management-service/internal/domain/presence"
+)
+
+// PresenceEventInboxRepository is the PostgreSQL PresenceEventInbox port.
+type PresenceEventInboxRepository struct {
+	pool *Pool
+}
+
+// NewPresenceEventInboxRepository uses the single existing pool.
+func NewPresenceEventInboxRepository(pool *Pool) *PresenceEventInboxRepository {
+	return &PresenceEventInboxRepository{pool: pool}
+}
+
+// TryInsert records eventID when unseen.
+func (r *PresenceEventInboxRepository) TryInsert(ctx context.Context, eventID uuid.UUID, receivedAt time.Time) (bool, error) {
+	tag, err := r.pool.exec(ctx, sqlPresenceInboxInsert, eventID, receivedAt.UTC())
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// PresenceConnectionRepository is the PostgreSQL PresenceConnectionRepository port.
+type PresenceConnectionRepository struct {
+	pool *Pool
+}
+
+// NewPresenceConnectionRepository uses the single existing pool.
+func NewPresenceConnectionRepository(pool *Pool) *PresenceConnectionRepository {
+	return &PresenceConnectionRepository{pool: pool}
+}
+
+// Create inserts one open presence interval.
+func (r *PresenceConnectionRepository) Create(ctx context.Context, row presence.Connection) error {
+	_, err := r.pool.exec(ctx, sqlPresenceConnectionInsert,
+		row.SessionID,
+		row.EndpointType,
+		row.EndpointID,
+		row.RouterInstanceID,
+		row.ConnectedAt.UTC(),
+		row.DisconnectedAt,
+		row.DisconnectReason,
+		row.ConnectedEventID,
+		row.DisconnectedEventID,
+		row.CreatedAt.UTC(),
+		row.UpdatedAt.UTC(),
+	)
+	return err
+}
+
+// GetBySessionID returns one row or ErrPresenceConnectionNotFound.
+func (r *PresenceConnectionRepository) GetBySessionID(ctx context.Context, sessionID uuid.UUID) (presence.Connection, error) {
+	return scanPresenceConnection(r.pool.queryRow(ctx, sqlPresenceConnectionGetBySession, sessionID))
+}
+
+// GetOpenByEndpoint locks and returns the open row for the endpoint, if any.
+func (r *PresenceConnectionRepository) GetOpenByEndpoint(ctx context.Context, endpointType string, endpointID uuid.UUID) (presence.Connection, error) {
+	return scanPresenceConnection(r.pool.queryRow(ctx, sqlPresenceConnectionGetOpenByEndpoint, endpointType, endpointID))
+}
+
+// Close sets disconnect fields when the row is still open.
+func (r *PresenceConnectionRepository) Close(
+	ctx context.Context,
+	sessionID uuid.UUID,
+	disconnectedAt time.Time,
+	reason string,
+	disconnectedEventID uuid.UUID,
+) error {
+	var eventID any
+	if disconnectedEventID != uuid.Nil {
+		eventID = disconnectedEventID
+	}
+	tag, err := r.pool.exec(ctx, sqlPresenceConnectionClose, sessionID, disconnectedAt.UTC(), reason, eventID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrPresenceConnectionNotFound
+	}
+	return nil
+}
+
+func scanPresenceConnection(row rowScanner) (presence.Connection, error) {
+	var c presence.Connection
+	err := row.Scan(
+		&c.SessionID,
+		&c.EndpointType,
+		&c.EndpointID,
+		&c.RouterInstanceID,
+		&c.ConnectedAt,
+		&c.DisconnectedAt,
+		&c.DisconnectReason,
+		&c.ConnectedEventID,
+		&c.DisconnectedEventID,
+		&c.CreatedAt,
+		&c.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return presence.Connection{}, domain.ErrPresenceConnectionNotFound
+	}
+	if err != nil {
+		return presence.Connection{}, err
+	}
+	c.ConnectedAt = c.ConnectedAt.UTC()
+	c.CreatedAt = c.CreatedAt.UTC()
+	c.UpdatedAt = c.UpdatedAt.UTC()
+	if c.DisconnectedAt != nil {
+		u := c.DisconnectedAt.UTC()
+		c.DisconnectedAt = &u
+	}
+	return c, nil
+}

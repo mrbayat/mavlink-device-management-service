@@ -19,6 +19,7 @@ import (
 	applistusers "mavlink-device-management-service/internal/application/listusers"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
+	apppresence "mavlink-device-management-service/internal/application/presence"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
@@ -42,11 +43,12 @@ type Root struct {
 	Cfg    *config.Config
 	Server *http.Server
 
-	redis    *redis.Client
-	pg       *postgres.Pool
-	kafka    *kafka.Client
-	producer *kafka.Producer
-	relay    *outbox.Relay
+	redis            *redis.Client
+	pg               *postgres.Pool
+	kafka            *kafka.Client
+	producer         *kafka.Producer
+	relay            *outbox.Relay
+	presenceConsumer *kafka.Consumer
 }
 
 // Build connects Redis, PostgreSQL, then Kafka if enabled, then builds Gin.
@@ -141,6 +143,10 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.CloseInfra()
 		return nil, err
 	}
+	if err := r.startPresenceConsumer(); err != nil {
+		r.CloseInfra()
+		return nil, err
+	}
 	r.Server = &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
 		Handler: router.New(router.Handlers{
@@ -198,6 +204,13 @@ func (r *Root) initKafka() error {
 	r.kafka = c
 	slog.Info("kafka connected", "brokers", r.Cfg.Secrets.KafkaBrokers)
 	if topic := strings.TrimSpace(r.Cfg.Outbox.PolicyTopic); topic != "" {
+		created, err := kafka.EnsureTopic(r.Cfg, topic)
+		if err != nil {
+			return r.fail("kafka", err)
+		}
+		slog.Info("kafka topic", "topic", topic, "created", created)
+	}
+	if topic := strings.TrimSpace(r.Cfg.Presence.Topic); topic != "" {
 		created, err := kafka.EnsureTopic(r.Cfg, topic)
 		if err != nil {
 			return r.fail("kafka", err)
@@ -317,8 +330,35 @@ func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.Policy
 	return nil
 }
 
-// CloseInfra stops the relay, then Kafka, Redis, and the pool.
+func (r *Root) startPresenceConsumer() error {
+	if !r.Cfg.Kafka.Enabled {
+		return nil
+	}
+	if r.kafka == nil {
+		return fmt.Errorf("presence consumer requires kafka")
+	}
+	topic := strings.TrimSpace(r.Cfg.Presence.Topic)
+	groupID := strings.TrimSpace(r.Cfg.Presence.GroupID)
+	svc := apppresence.NewService(
+		postgres.NewPresenceEventInboxRepository(r.pg),
+		postgres.NewPresenceConnectionRepository(r.pg),
+		r.pg,
+	)
+	cons, err := r.kafka.Consume(topic, groupID, svc.HandleKafkaValue, nil)
+	if err != nil {
+		return r.fail("presence consumer", err)
+	}
+	r.presenceConsumer = cons
+	slog.Info("presence consumer started", "topic", topic, "group_id", groupID)
+	return nil
+}
+
+// CloseInfra stops the presence consumer and relay, then Kafka, Redis, and the pool.
 func (r *Root) CloseInfra() {
+	if r.presenceConsumer != nil {
+		_ = r.presenceConsumer.Close()
+		r.presenceConsumer = nil
+	}
 	if r.relay != nil {
 		r.relay.Stop()
 		r.relay = nil

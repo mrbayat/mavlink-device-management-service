@@ -23,10 +23,17 @@ type Config struct {
 	List               ListConfig               `yaml:"list"`
 	Log                LogConfig                `yaml:"log"`
 	Outbox             OutboxConfig             `yaml:"outbox"`
+	Presence           PresenceConfig           `yaml:"presence"`
 	Auth               AuthConfig               `yaml:"auth"`
 	SoftwarePackages   SoftwarePackagesConfig   `yaml:"software_packages"`
 	ConnectionPackages ConnectionPackagesConfig `yaml:"connection_packages"`
 	Secrets            Secrets                  `yaml:"-"`
+}
+
+// PresenceConfig is the Kafka consumer for router presence connection events.
+type PresenceConfig struct {
+	Topic   string `yaml:"topic"`
+	GroupID string `yaml:"group_id"`
 }
 
 // SoftwarePackagesConfig is upload limits for installable Agent/GCS packages.
@@ -240,6 +247,8 @@ func (c *Config) Validate(env string) error {
 		v.requireString("KAFKA_BROKERS", c.Secrets.KafkaBrokers)
 		v.requireString("KAFKA_USERNAME", c.Secrets.KafkaUsername)
 		v.requireString("KAFKA_PASSWORD", c.Secrets.KafkaPassword)
+		v.requireString("presence.topic", c.Presence.Topic)
+		v.requireString("presence.group_id", c.Presence.GroupID)
 	}
 
 	v.requireString("postgres.database", c.Postgres.Database)

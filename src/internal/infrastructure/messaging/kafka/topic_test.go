@@ -23,3 +23,11 @@ func TestTopicAlreadyExists(t *testing.T) {
 		t.Fatal("missing topic treated as existing")
 	}
 }
+
+func TestPresenceTopicAlreadyExists(t *testing.T) {
+	msg := "Topic 'mavlink.router.presence.events' already exists."
+	err := &sarama.TopicError{Err: sarama.ErrTopicAlreadyExists, ErrMsg: &msg}
+	if !errors.Is(err, sarama.ErrTopicAlreadyExists) {
+		t.Fatal("existing presence topic must be success")
+	}
+}

@@ -22,6 +22,9 @@ func newSaramaConfig(cfg *config.Config) *sarama.Config {
 	sc.Net.ReadTimeout = cfg.Kafka.DialTimeout.Duration()
 	sc.Net.WriteTimeout = cfg.Kafka.DialTimeout.Duration()
 	sc.Version = sarama.V2_8_0_0
+	sc.Consumer.Return.Errors = true
+	sc.Consumer.Offsets.Initial = sarama.OffsetOldest
+	sc.Consumer.Group.Rebalance.GroupStrategies = []sarama.BalanceStrategy{sarama.NewBalanceStrategyRange()}
 	if cfg.Secrets.KafkaUsername != "" && cfg.Secrets.KafkaPassword != "" {
 		sc.Net.SASL.Enable = true
 		sc.Net.SASL.Handshake = true
