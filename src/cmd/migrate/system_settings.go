@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	systemSettingsMigrationVersion = 12
+	systemSettingsMigrationVersion = 10
 
 	systemSettingsCAEncB64Placeholder     = "{{SYSTEM_SETTINGS_CA_CONFIG_ENC_B64}}"
 	systemSettingsServerEncB64Placeholder = "{{SYSTEM_SETTINGS_SERVER_CONFIG_ENC_B64}}"

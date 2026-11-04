@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	superadminMigrationVersion        = 9
+	superadminMigrationVersion        = 8
 	superadminPasswordHashPlaceholder = "{{SUPERADMIN_PASSWORD_HASH}}"
 )
 

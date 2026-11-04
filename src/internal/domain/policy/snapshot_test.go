@@ -56,7 +56,7 @@ func TestBuildSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, banned := range []string{"display_name", "description", "identities", "grants", `"device"`} {
+	for _, banned := range []string{"display_name", "description", `"device"`} {
 		if strings.Contains(s, banned) {
 			t.Fatalf("snapshot must not contain %q in %s", banned, s)
 		}

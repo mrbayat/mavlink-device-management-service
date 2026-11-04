@@ -76,7 +76,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 		"'" + systemSettingsCAEncKeyIDPlaceholder + "',\n" +
 		"'" + routerAddressPlaceholder + "',\n" +
 		"'" + routerPortPlaceholder + "'\n"
-	if err := os.WriteFile(filepath.Join(src, "000012_system_settings.up.sql"), []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(src, "000010_system_settings.up.sql"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	seed := systemSettingsSeed{
@@ -91,7 +91,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	got, err := os.ReadFile(filepath.Join(dir, "000012_system_settings.up.sql"))
+	got, err := os.ReadFile(filepath.Join(dir, "000010_system_settings.up.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

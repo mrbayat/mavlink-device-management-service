@@ -11,10 +11,10 @@ func TestShouldSeedSuperadmin(t *testing.T) {
 		want    bool
 	}{
 		{"up", "", 0, true},
-		{"up", "", 8, true},
-		{"up", "", 9, false},
-		{"goto", "9", 0, true},
-		{"goto", "8", 0, false},
+		{"up", "", 7, true},
+		{"up", "", 8, false},
+		{"goto", "8", 0, true},
+		{"goto", "7", 0, false},
 		{"down", "", 0, false},
 		{"version", "", 0, false},
 	}
@@ -35,10 +35,10 @@ func TestShouldSeedSystemSettings(t *testing.T) {
 		want    bool
 	}{
 		{"up", "", 0, true},
-		{"up", "", 11, true},
-		{"up", "", 12, false},
-		{"goto", "12", 0, true},
-		{"goto", "11", 0, false},
+		{"up", "", 9, true},
+		{"up", "", 10, false},
+		{"goto", "10", 0, true},
+		{"goto", "9", 0, false},
 		{"down", "", 0, false},
 		{"version", "", 0, false},
 	}
