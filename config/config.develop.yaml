@@ -35,6 +35,11 @@ software_packages:
 connection_packages:
   download_url_base: http://localhost/api/management/v1/connection-packages
   download_token_ttl: 1h
+  gcs_connector:
+    data_dir: 'C:\ProgramData\mavlink-device-gcs-connector'
+    ca_file: ca.pem
+    cert_file: client.pem
+    key_file: client.key
 
 dm_links:
   client_link:

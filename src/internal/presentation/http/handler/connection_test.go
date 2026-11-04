@@ -377,6 +377,12 @@ func testConnPackagePolicy() appconnection.Policy {
 	return appconnection.Policy{
 		DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 		DownloadTokenTTL: time.Hour,
+		GCSConnector: appconnection.GCSConnectorPaths{
+			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
+			CAFile:   "ca.pem",
+			CertFile: "client.pem",
+			KeyFile:  "client.key",
+		},
 	}
 }
 
@@ -472,7 +478,10 @@ func newConnRefStore() *connRefStore {
 			connTestLink: {ID: connTestLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
-			connTestGCS: {ID: connTestGCS, DisplayName: "ctrl-1", IdentifierID: 1001, Status: domgcscontroller.StatusActive},
+			connTestGCS: {
+				ID: connTestGCS, DisplayName: "ctrl-1", IdentifierID: 1001,
+				IP: "127.0.0.1", Port: 5760, Status: domgcscontroller.StatusActive,
+			},
 		},
 		linkMaterial: map[uuid.UUID]connSealed{},
 		gcsMaterial:  map[uuid.UUID]connSealed{},
@@ -500,7 +509,9 @@ func newConnPackageRefStore(t *testing.T) *connPackageRefs {
 				NotBefore:   issued.NotBefore,
 				NotAfter:    issued.NotAfter,
 			},
-			CreatedAt: now,
+			RouterAddress: "mavlink.router.local",
+			RouterPort:    "8086",
+			CreatedAt:     now,
 			UpdatedAt: now,
 		},
 	}

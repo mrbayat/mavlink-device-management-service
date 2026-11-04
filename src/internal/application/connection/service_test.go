@@ -336,6 +336,12 @@ func testPackagePolicy() appconnection.Policy {
 	return appconnection.Policy{
 		DownloadURLBase:  testDownloadURLBase,
 		DownloadTokenTTL: time.Hour,
+		GCSConnector: appconnection.GCSConnectorPaths{
+			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
+			CAFile:   "ca.pem",
+			CertFile: "client.pem",
+			KeyFile:  "client.key",
+		},
 	}
 }
 
@@ -362,7 +368,10 @@ func activeRefs() *refStore {
 			testLink: {ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
-			testGCS: {ID: testGCS, DisplayName: "ctrl-1", IdentifierID: 1001, Status: domgcscontroller.StatusActive},
+			testGCS: {
+				ID: testGCS, DisplayName: "ctrl-1", IdentifierID: 1001,
+				IP: "127.0.0.1", Port: 5760, Status: domgcscontroller.StatusActive,
+			},
 		},
 		linkMaterial: map[uuid.UUID]sealedMaterial{},
 		gcsMaterial:  map[uuid.UUID]sealedMaterial{},
@@ -386,8 +395,10 @@ func packageRefs(t *testing.T) *refStore {
 			NotBefore:   issued.NotBefore,
 			NotAfter:    issued.NotAfter,
 		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		RouterAddress: "mavlink.router.local",
+		RouterPort:    "8086",
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	refs.linkMaterial[testLink] = mustSealClient(t, cipher, appcrypto.DMLinkMaterialAAD, "dm-cert", "dm-key")
 	refs.gcsMaterial[testGCS] = mustSealClient(t, cipher, appcrypto.GCSControllerMaterialAAD, "gcs-cert", "gcs-key")
@@ -436,16 +447,31 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 		got[f.Name] = string(body)
 	}
 	want := map[string]string{
-		"dm_link/ca.pem":             caPEM,
-		"dm_link/client.pem":         "dm-cert",
-		"dm_link/client.key":         "dm-key",
-		"gcs_controller/ca.pem":      caPEM,
-		"gcs_controller/client.pem":  "gcs-cert",
-		"gcs_controller/client.key":  "gcs-key",
+		"dm_link/ca.pem":            caPEM,
+		"dm_link/client.pem":        "dm-cert",
+		"dm_link/client.key":        "dm-key",
+		"gcs_controller/ca.pem":     caPEM,
+		"gcs_controller/client.pem": "gcs-cert",
+		"gcs_controller/client.key": "gcs-key",
 	}
 	for path, content := range want {
 		if got[path] != content {
 			t.Fatalf("%s=%q want %q", path, got[path], content)
+		}
+	}
+	connector := got["gcs_controller/connector.yaml"]
+	for _, wantLine := range []string{
+		"router: mavlink.router.local:8086",
+		"server_name: mavlink.router.local",
+		`ca_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\ca.pem`,
+		`cert_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\client.pem`,
+		`key_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\client.key`,
+		"id: " + testGCS.String(),
+		"device: " + testLink.String(),
+		"listen: 127.0.0.1:5760",
+	} {
+		if !strings.Contains(connector, wantLine) {
+			t.Fatalf("connector.yaml missing %q\n%s", wantLine, connector)
 		}
 	}
 }

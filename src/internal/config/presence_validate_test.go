@@ -91,6 +91,12 @@ func minimalValidConfig() *Config {
 		ConnectionPackages: ConnectionPackagesConfig{
 			DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 			DownloadTokenTTL: d("1h"),
+			GCSConnector: GCSConnectorPackageConfig{
+				DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
+				CAFile:   "ca.pem",
+				CertFile: "client.pem",
+				KeyFile:  "client.key",
+			},
 		},
 		DMLinks: DMLinksConfig{
 			ClientLink: DMLinkClientLinkConfig{

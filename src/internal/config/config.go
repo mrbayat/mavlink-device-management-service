@@ -54,10 +54,19 @@ type SoftwarePackagesConfig struct {
 	MaxUploadBytes int64 `yaml:"max_upload_bytes"`
 }
 
-// ConnectionPackagesConfig is download-link base URL and Redis token TTL.
+// ConnectionPackagesConfig is download-link base URL, Redis token TTL, and connector.yaml layout.
 type ConnectionPackagesConfig struct {
-	DownloadURLBase  string   `yaml:"download_url_base"`
-	DownloadTokenTTL Duration `yaml:"download_token_ttl"`
+	DownloadURLBase  string                    `yaml:"download_url_base"`
+	DownloadTokenTTL Duration                  `yaml:"download_token_ttl"`
+	GCSConnector     GCSConnectorPackageConfig `yaml:"gcs_connector"`
+}
+
+// GCSConnectorPackageConfig is the Windows ProgramData layout written into connector.yaml.
+type GCSConnectorPackageConfig struct {
+	DataDir  string `yaml:"data_dir"`
+	CAFile   string `yaml:"ca_file"`
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
 }
 
 // AuthConfig is login password, lockout, JWT, cookie, and refresh policy.
@@ -292,6 +301,10 @@ func (c *Config) Validate(env string) error {
 	}
 	v.requireAbsoluteHTTPURL("connection_packages.download_url_base", c.ConnectionPackages.DownloadURLBase)
 	v.requireDuration("connection_packages.download_token_ttl", c.ConnectionPackages.DownloadTokenTTL)
+	v.requireString("connection_packages.gcs_connector.data_dir", c.ConnectionPackages.GCSConnector.DataDir)
+	v.requireString("connection_packages.gcs_connector.ca_file", c.ConnectionPackages.GCSConnector.CAFile)
+	v.requireString("connection_packages.gcs_connector.cert_file", c.ConnectionPackages.GCSConnector.CertFile)
+	v.requireString("connection_packages.gcs_connector.key_file", c.ConnectionPackages.GCSConnector.KeyFile)
 
 	v.requireString("dm_links.client_link.mode", c.DMLinks.ClientLink.Mode)
 	v.requireString("dm_links.client_link.device", c.DMLinks.ClientLink.Device)

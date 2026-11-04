@@ -154,6 +154,12 @@ func Build(cfg *config.Config) (*Root, error) {
 		appconnection.Policy{
 			DownloadURLBase:  cfg.ConnectionPackages.DownloadURLBase,
 			DownloadTokenTTL: cfg.ConnectionPackages.DownloadTokenTTL.Duration(),
+			GCSConnector: appconnection.GCSConnectorPaths{
+				DataDir:  cfg.ConnectionPackages.GCSConnector.DataDir,
+				CAFile:   cfg.ConnectionPackages.GCSConnector.CAFile,
+				CertFile: cfg.ConnectionPackages.GCSConnector.CertFile,
+				KeyFile:  cfg.ConnectionPackages.GCSConnector.KeyFile,
+			},
 		},
 	), resp, cfg.List)
 	authHandler, usersHandler, codec, err := r.buildAuth(resp)
