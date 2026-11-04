@@ -44,11 +44,23 @@ func TestSystemSettingsGet_ReturnsPublicFields(t *testing.T) {
 	}
 	ca, _ := body["ca_config"].(map[string]any)
 	server, _ := body["server_config"].(map[string]any)
+	agent, _ := body["agent_cert_config"].(map[string]any)
 	if ca["fingerprint"] == nil || ca["not_before"] == nil || ca["not_after"] == nil {
 		t.Fatalf("ca=%v", ca)
 	}
 	if server["dns"] != "mavlink.router.local" || server["fingerprint"] == nil {
 		t.Fatalf("server=%v", server)
+	}
+	if agent["ca_file"] != domsettings.DefaultAgentCAFile ||
+		agent["cert_file"] != domsettings.DefaultAgentCertFile ||
+		agent["key_file"] != domsettings.DefaultAgentKeyFile {
+		t.Fatalf("agent=%v", agent)
+	}
+	gcs, _ := body["gcs_connector_cert_config"].(map[string]any)
+	if gcs["ca_file"] != domsettings.DefaultGCSConnectorCAFile ||
+		gcs["cert_file"] != domsettings.DefaultGCSConnectorCertFile ||
+		gcs["key_file"] != domsettings.DefaultGCSConnectorKeyFile {
+		t.Fatalf("gcs=%v", gcs)
 	}
 	if _, ok := ca["certificate"]; ok {
 		t.Fatalf("certificate leaked: %v", body)
@@ -101,6 +113,14 @@ func TestSystemSettingsGetMaterial_ReturnsPEM(t *testing.T) {
 	if server["certificate"] == nil || server["private_key"] == nil || server["dns"] != "mavlink.router.local" {
 		t.Fatalf("server=%v", server)
 	}
+	agent, _ := body["agent_cert_config"].(map[string]any)
+	if agent["ca_file"] != domsettings.DefaultAgentCAFile {
+		t.Fatalf("agent=%v", agent)
+	}
+	gcs, _ := body["gcs_connector_cert_config"].(map[string]any)
+	if gcs["ca_file"] != domsettings.DefaultGCSConnectorCAFile {
+		t.Fatalf("gcs=%v", gcs)
+	}
 }
 
 func mustHandlerSettingsCipher(t *testing.T) *appcrypto.SettingsCipher {
@@ -149,9 +169,11 @@ func mustSealedRecord(t *testing.T, cipher *appcrypto.SettingsCipher, now time.T
 		CAConfigEnc:     caEnc,
 		ServerConfigEnc: serverEnc,
 		EncKeyID:        cipher.KeyID(),
-		RouterAddress:   "mavlink.router.local",
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		RouterAddress:          "mavlink.router.local",
+		AgentCertConfig:        domsettings.DefaultAgentCertConfig(),
+		GCSConnectorCertConfig: domsettings.DefaultGCSConnectorCertConfig(),
+		CreatedAt:              now,
+		UpdatedAt:              now,
 	}
 }
 

@@ -39,6 +39,14 @@ func TestGet_ReturnsPublicMetadata(t *testing.T) {
 	if got.CA.NotBefore.IsZero() || got.Server.NotAfter.IsZero() {
 		t.Fatalf("times=%+v", got)
 	}
+	wantAgent := domsettings.DefaultAgentCertConfig()
+	if got.AgentCertConfig != wantAgent {
+		t.Fatalf("agentCert=%+v want=%+v", got.AgentCertConfig, wantAgent)
+	}
+	wantGCS := domsettings.DefaultGCSConnectorCertConfig()
+	if got.GCSConnectorCertConfig != wantGCS {
+		t.Fatalf("gcsCert=%+v want=%+v", got.GCSConnectorCertConfig, wantGCS)
+	}
 }
 
 func TestGet_NotFound(t *testing.T) {
@@ -76,6 +84,14 @@ func TestGetMaterial_ReturnsPEM(t *testing.T) {
 	}
 	if got.Server.Certificate == "" || got.Server.PrivateKey == "" || got.Server.DNS != "mavlink.router.local" {
 		t.Fatalf("server=%+v", got.Server)
+	}
+	wantAgent := domsettings.DefaultAgentCertConfig()
+	if got.AgentCertConfig != wantAgent {
+		t.Fatalf("agentCert=%+v want=%+v", got.AgentCertConfig, wantAgent)
+	}
+	wantGCS := domsettings.DefaultGCSConnectorCertConfig()
+	if got.GCSConnectorCertConfig != wantGCS {
+		t.Fatalf("gcsCert=%+v want=%+v", got.GCSConnectorCertConfig, wantGCS)
 	}
 }
 
@@ -125,9 +141,11 @@ func mustSealedRecord(t *testing.T, cipher *appcrypto.SettingsCipher, now time.T
 		CAConfigEnc:     caEnc,
 		ServerConfigEnc: serverEnc,
 		EncKeyID:        cipher.KeyID(),
-		RouterAddress:   "mavlink.router.local",
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		RouterAddress:          "mavlink.router.local",
+		AgentCertConfig:        domsettings.DefaultAgentCertConfig(),
+		GCSConnectorCertConfig: domsettings.DefaultGCSConnectorCertConfig(),
+		CreatedAt:              now,
+		UpdatedAt:              now,
 	}
 }
 

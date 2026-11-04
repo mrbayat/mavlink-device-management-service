@@ -42,11 +42,13 @@ func (s *Service) GetMaterial(ctx context.Context) (domsettings.Settings, error)
 		return domsettings.Settings{}, err
 	}
 	return domsettings.Settings{
-		CA:            ca,
-		Server:        server,
-		RouterAddress: rec.RouterAddress,
-		CreatedAt:     rec.CreatedAt,
-		UpdatedAt:     rec.UpdatedAt,
+		CA:                     ca,
+		Server:                 server,
+		RouterAddress:          rec.RouterAddress,
+		AgentCertConfig:        rec.AgentCertConfig,
+		GCSConnectorCertConfig: rec.GCSConnectorCertConfig,
+		CreatedAt:              rec.CreatedAt,
+		UpdatedAt:              rec.UpdatedAt,
 	}, nil
 }
 

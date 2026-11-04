@@ -20,6 +20,14 @@ func TestNew_RoundTripSeal(t *testing.T) {
 	if got.RouterAddress != "router.example" || got.Server.DNS != "router.example" {
 		t.Fatalf("got=%+v", got)
 	}
+	wantAgent := systemsettings.DefaultAgentCertConfig()
+	if got.AgentCertConfig != wantAgent {
+		t.Fatalf("agentCert=%+v want=%+v", got.AgentCertConfig, wantAgent)
+	}
+	wantGCS := systemsettings.DefaultGCSConnectorCertConfig()
+	if got.GCSConnectorCertConfig != wantGCS {
+		t.Fatalf("gcsCert=%+v want=%+v", got.GCSConnectorCertConfig, wantGCS)
+	}
 	raw, err := got.CA.SealJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +85,24 @@ func TestCAConfig_RejectsBadFingerprint(t *testing.T) {
 	ca := validCA()
 	ca.Fingerprint = "not-hex"
 	if _, err := ca.Normalize(); err != domain.ErrInvalidSystemSettingsCA {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAgentCertConfig_RejectsEmptyPath(t *testing.T) {
+	t.Parallel()
+	cfg := systemsettings.DefaultAgentCertConfig()
+	cfg.KeyFile = "  "
+	if _, err := cfg.Normalize(domain.ErrInvalidSystemSettingsAgentCertConfig); err != domain.ErrInvalidSystemSettingsAgentCertConfig {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestGCSConnectorCertConfig_RejectsEmptyPath(t *testing.T) {
+	t.Parallel()
+	cfg := systemsettings.DefaultGCSConnectorCertConfig()
+	cfg.CAFile = ""
+	if _, err := cfg.Normalize(domain.ErrInvalidSystemSettingsGCSConnectorCertConfig); err != domain.ErrInvalidSystemSettingsGCSConnectorCertConfig {
 		t.Fatalf("got %v", err)
 	}
 }
