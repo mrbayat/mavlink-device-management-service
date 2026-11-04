@@ -1,10 +1,3 @@
-CREATE TABLE IF NOT EXISTS router_policy_counter (
-    id boolean PRIMARY KEY DEFAULT true CHECK (id),
-    revision bigint NOT NULL
-);
-
-INSERT INTO router_policy_counter (revision) VALUES (0);
-
 CREATE TABLE IF NOT EXISTS router_policy_publications (
     id            UUID PRIMARY KEY,
     revision      BIGINT NOT NULL UNIQUE,

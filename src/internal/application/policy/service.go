@@ -29,6 +29,7 @@ type Service struct {
 	gcsControllers port.GCSControllerRepository
 	connections    port.ConnectionRepository
 	pubs           port.PolicyRepository
+	counters       port.IdentifierCounterRepository
 	outbox         port.OutboxRepository
 	tx             port.Tx
 	cfg            config.OutboxConfig
@@ -40,6 +41,7 @@ func NewService(
 	gcsControllers port.GCSControllerRepository,
 	connections port.ConnectionRepository,
 	pubs port.PolicyRepository,
+	counters port.IdentifierCounterRepository,
 	events port.OutboxRepository,
 	tx port.Tx,
 	cfg config.OutboxConfig,
@@ -49,6 +51,7 @@ func NewService(
 		gcsControllers: gcsControllers,
 		connections:    connections,
 		pubs:           pubs,
+		counters:       counters,
 		outbox:         events,
 		tx:             tx,
 		cfg:            cfg,
@@ -71,7 +74,7 @@ func (s *Service) Publish(ctx context.Context, actor uuid.UUID) (dompolicy.Publi
 		if err != nil {
 			return err
 		}
-		rev, err := s.pubs.NextRevision(ctx)
+		rev, err := s.counters.Next(ctx, dompolicy.CounterType)
 		if err != nil {
 			return err
 		}

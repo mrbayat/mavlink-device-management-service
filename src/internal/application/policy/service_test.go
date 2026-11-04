@@ -25,6 +25,7 @@ func TestPublish_SetsPublishedByAndOutboxActor(t *testing.T) {
 		&memGCSControllers{},
 		&memConnections{},
 		pubs,
+		&memCounters{},
 		events,
 		memTx{},
 		config.OutboxConfig{Enabled: true, EventVersion: 1},
@@ -97,11 +98,14 @@ func (memConnections) List(context.Context, connection.ListFilter) ([]connection
 }
 func (memConnections) ListAll(context.Context) ([]connection.Connection, error) { return nil, nil }
 
+type memCounters struct{}
+
+func (memCounters) Next(context.Context, string) (int64, error) { return 1, nil }
+
 type memPolicy struct {
 	last policy.Publication
 }
 
-func (m *memPolicy) NextRevision(context.Context) (int64, error) { return 1, nil }
 func (m *memPolicy) Create(_ context.Context, p policy.Publication) error {
 	m.last = p
 	return nil

@@ -10,7 +10,8 @@ var (
 	ErrAlreadyInactive = errors.New("resource is already inactive")
 	ErrAlreadyActive   = errors.New("resource is already active")
 
-	ErrPublicationNotFound = errors.New("router publication not found")
+	ErrPublicationNotFound   = errors.New("router publication not found")
+	ErrInvalidPolicyRevision = errors.New("router policy revision counter is invalid")
 
 	ErrInvalidCertRole     = errors.New("certificate role is invalid")
 	ErrInvalidCertID       = errors.New("certificate id is invalid")

@@ -11,6 +11,7 @@ import (
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/dmlink"
 	"mavlink-device-management-service/internal/domain/gcscontroller"
+	"mavlink-device-management-service/internal/domain/policy"
 )
 
 // IdentifierCounterRepository is the PostgreSQL IdentifierCounterRepository port.
@@ -21,6 +22,7 @@ type IdentifierCounterRepository struct {
 var missingCounterErr = map[string]error{
 	dmlink.CounterType:        domain.ErrInvalidDMLinkIdentifier,
 	gcscontroller.CounterType: domain.ErrInvalidGCSControllerIdentifier,
+	policy.CounterType:        domain.ErrInvalidPolicyRevision,
 }
 
 // NewIdentifierCounterRepository uses the single existing pool.

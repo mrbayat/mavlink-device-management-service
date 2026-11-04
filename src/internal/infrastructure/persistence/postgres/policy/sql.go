@@ -1,12 +1,6 @@
 package policy
 
 const (
-	sqlPolicyBumpRevision = `
-UPDATE router_policy_counter
-SET revision = revision + 1
-WHERE id = true
-RETURNING revision`
-
 	sqlPolicyInsert = `
 INSERT INTO router_policy_publications (
 	id, revision, published_by, published_at,

@@ -138,6 +138,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		gcsControllerRepo,
 		connectionRepo,
 		policyRepo,
+		identifierCounters,
 		outboxRepo,
 		r.pg,
 		cfg.Outbox,

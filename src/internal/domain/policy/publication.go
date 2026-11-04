@@ -14,6 +14,8 @@ const (
 	StatusPublished = "published"
 	StatusFailed    = "failed"
 	AggregateType   = "router_policy"
+	// CounterType is the identifier_counters.type for policy revision numbers.
+	CounterType = "ROUTER_POLICY"
 )
 
 // ListFilter is the repository page and optional search.

@@ -29,6 +29,7 @@ func TestPolicyPublish_SetsPublishedBy(t *testing.T) {
 		&memPolicyGCSControllers{},
 		&memPolicyConnections{},
 		pubs,
+		&memPolicyCounters{},
 		nil,
 		memTx{},
 		config.OutboxConfig{},
@@ -54,11 +55,14 @@ func TestPolicyPublish_SetsPublishedBy(t *testing.T) {
 	}
 }
 
+type memPolicyCounters struct{}
+
+func (memPolicyCounters) Next(context.Context, string) (int64, error) { return 1, nil }
+
 type memPolicy struct {
 	last policy.Publication
 }
 
-func (m *memPolicy) NextRevision(context.Context) (int64, error) { return 1, nil }
 func (m *memPolicy) Create(_ context.Context, p policy.Publication) error {
 	m.last = p
 	return nil

@@ -25,15 +25,6 @@ func NewPolicyRepository(pool *pg.Pool) *PolicyRepository {
 	return &PolicyRepository{pool: pool}
 }
 
-// NextRevision locks the counter row and returns the next number.
-func (r *PolicyRepository) NextRevision(ctx context.Context) (int64, error) {
-	var rev int64
-	if err := r.pool.QueryRow(ctx, sqlPolicyBumpRevision).Scan(&rev); err != nil {
-		return 0, err
-	}
-	return rev, nil
-}
-
 // Create inserts one pending publication, including published_by when set.
 func (r *PolicyRepository) Create(ctx context.Context, p dompolicy.Publication) error {
 	snap, err := json.Marshal(p.Message)
