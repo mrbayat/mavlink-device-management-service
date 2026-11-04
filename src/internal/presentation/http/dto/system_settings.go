@@ -20,6 +20,7 @@ type SystemSettingsServerResponse struct {
 // SystemSettingsResponse is the public singleton settings body.
 type SystemSettingsResponse struct {
 	RouterAddress string                       `json:"router_address"`
+	RouterPort    string                       `json:"router_port"`
 	CreatedAt     string                       `json:"created_at"`
 	UpdatedAt     string                       `json:"updated_at"`
 	CAConfig      SystemSettingsCAResponse     `json:"ca_config"`
@@ -55,6 +56,7 @@ type SystemSettingsMaterialResponse struct {
 func FromSystemSettings(view systemsettings.PublicView) SystemSettingsResponse {
 	return SystemSettingsResponse{
 		RouterAddress: view.RouterAddress,
+		RouterPort:    view.RouterPort,
 		CreatedAt:     rfc3339UTC(view.CreatedAt),
 		UpdatedAt:     rfc3339UTC(view.UpdatedAt),
 		CAConfig:      fromSystemSettingsCA(view.CA),

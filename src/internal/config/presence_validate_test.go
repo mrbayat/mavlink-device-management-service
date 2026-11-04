@@ -130,6 +130,7 @@ func minimalValidConfig() *Config {
 			SystemSettingsEncKey:   "enc-key",
 			SystemSettingsEncKeyID: "v1",
 			RouterAddress:          "router.local",
+			RouterPort:             "8086",
 		},
 	}
 }

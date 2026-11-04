@@ -19,6 +19,7 @@ const (
 	systemSettingsServerEncB64Placeholder = "{{SYSTEM_SETTINGS_SERVER_CONFIG_ENC_B64}}"
 	systemSettingsCAEncKeyIDPlaceholder   = "{{SYSTEM_SETTINGS_CA_ENC_KEY_ID}}"
 	routerAddressPlaceholder              = "{{ROUTER_ADDRESS}}"
+	routerPortPlaceholder                 = "{{ROUTER_PORT}}"
 )
 
 type systemSettingsSeed struct {
@@ -26,6 +27,7 @@ type systemSettingsSeed struct {
 	serverEncB64  string
 	caEncKeyID    string
 	routerAddress string
+	routerPort    string
 }
 
 func shouldSeedSystemSettings(command, arg string, version uint) bool {
@@ -36,6 +38,7 @@ func buildSystemSettingsSeed(cfg *config.Config) (systemSettingsSeed, error) {
 	key := strings.TrimSpace(cfg.Secrets.SystemSettingsEncKey)
 	keyID := strings.TrimSpace(cfg.Secrets.SystemSettingsEncKeyID)
 	router := strings.TrimSpace(cfg.Secrets.RouterAddress)
+	port := strings.TrimSpace(cfg.Secrets.RouterPort)
 	switch {
 	case key == "":
 		return systemSettingsSeed{}, errors.New("SYSTEM_SETTINGS_ENC_KEY is required to apply the system settings seed")
@@ -43,6 +46,8 @@ func buildSystemSettingsSeed(cfg *config.Config) (systemSettingsSeed, error) {
 		return systemSettingsSeed{}, errors.New("SYSTEM_SETTINGS_ENC_KEY_ID is required to apply the system settings seed")
 	case router == "":
 		return systemSettingsSeed{}, errors.New("ROUTER_ADDRESS is required to apply the system settings seed")
+	case port == "":
+		return systemSettingsSeed{}, errors.New("ROUTER_PORT is required to apply the system settings seed")
 	case strings.ContainsAny(keyID, "'"):
 		return systemSettingsSeed{}, errors.New("SYSTEM_SETTINGS_ENC_KEY_ID must not contain a single quote")
 	}
@@ -61,6 +66,7 @@ func buildSystemSettingsSeed(cfg *config.Config) (systemSettingsSeed, error) {
 		caConfigFromIssued(caIssued),
 		serverConfigFromIssued(serverIssued),
 		router,
+		port,
 	)
 	if err != nil {
 		return systemSettingsSeed{}, err
@@ -83,6 +89,7 @@ func buildSystemSettingsSeed(cfg *config.Config) (systemSettingsSeed, error) {
 		serverEncB64:  serverEncB64,
 		caEncKeyID:    cipher.KeyID(),
 		routerAddress: settings.RouterAddress,
+		routerPort:    settings.RouterPort,
 	}, nil
 }
 
@@ -133,5 +140,6 @@ func systemSettingsPlaceholders(seed systemSettingsSeed) []seedPlaceholder {
 		{systemSettingsServerEncB64Placeholder, seed.serverEncB64, "system settings server blob"},
 		{systemSettingsCAEncKeyIDPlaceholder, sqlStringLiteral(seed.caEncKeyID), "system settings key id"},
 		{routerAddressPlaceholder, sqlStringLiteral(seed.routerAddress), "router address"},
+		{routerPortPlaceholder, sqlStringLiteral(seed.routerPort), "router port"},
 	}
 }

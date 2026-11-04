@@ -202,6 +202,7 @@ type Secrets struct {
 	SystemSettingsEncKey   string
 	SystemSettingsEncKeyID string
 	RouterAddress          string
+	RouterPort             string
 }
 
 func loadSecrets() Secrets {
@@ -228,6 +229,7 @@ func loadSecrets() Secrets {
 		SystemSettingsEncKey:   strings.TrimSpace(os.Getenv("SYSTEM_SETTINGS_ENC_KEY")),
 		SystemSettingsEncKeyID: strings.TrimSpace(os.Getenv("SYSTEM_SETTINGS_ENC_KEY_ID")),
 		RouterAddress:          strings.TrimSpace(os.Getenv("ROUTER_ADDRESS")),
+		RouterPort:             strings.TrimSpace(os.Getenv("ROUTER_PORT")),
 	}
 }
 
@@ -391,6 +393,7 @@ func (c *Config) Validate(env string) error {
 	v.requireString("SYSTEM_SETTINGS_ENC_KEY", c.Secrets.SystemSettingsEncKey)
 	v.requireString("SYSTEM_SETTINGS_ENC_KEY_ID", c.Secrets.SystemSettingsEncKeyID)
 	v.requireString("ROUTER_ADDRESS", c.Secrets.RouterAddress)
+	v.requireSecretPort("ROUTER_PORT", c.Secrets.RouterPort)
 
 	v.requireString("POSTGRES_HOST", c.Secrets.PostgresHost)
 	v.requireSecretPort("POSTGRES_PORT", c.Secrets.PostgresPort)

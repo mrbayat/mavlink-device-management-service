@@ -13,11 +13,11 @@ func TestNew_RoundTripSeal(t *testing.T) {
 	t.Parallel()
 	ca := validCA()
 	server := validServer("router.example")
-	got, err := systemsettings.New(ca, server, "router.example")
+	got, err := systemsettings.New(ca, server, "router.example", "8086")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.RouterAddress != "router.example" || got.Server.DNS != "router.example" {
+	if got.RouterAddress != "router.example" || got.RouterPort != "8086" || got.Server.DNS != "router.example" {
 		t.Fatalf("got=%+v", got)
 	}
 	raw, err := got.CA.SealJSON()
@@ -60,14 +60,21 @@ func TestNew_RoundTripSeal(t *testing.T) {
 
 func TestNew_RejectsEmptyRouter(t *testing.T) {
 	t.Parallel()
-	if _, err := systemsettings.New(validCA(), validServer("x"), "  "); err != domain.ErrInvalidSystemSettingsRouterAddress {
+	if _, err := systemsettings.New(validCA(), validServer("x"), "  ", "8086"); err != domain.ErrInvalidSystemSettingsRouterAddress {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNew_RejectsBadPort(t *testing.T) {
+	t.Parallel()
+	if _, err := systemsettings.New(validCA(), validServer("x"), "x", "0"); err != domain.ErrInvalidSystemSettingsRouterPort {
 		t.Fatalf("got %v", err)
 	}
 }
 
 func TestNew_RejectsDNSMismatch(t *testing.T) {
 	t.Parallel()
-	if _, err := systemsettings.New(validCA(), validServer("a.example"), "b.example"); err != domain.ErrInvalidSystemSettingsServer {
+	if _, err := systemsettings.New(validCA(), validServer("a.example"), "b.example", "8086"); err != domain.ErrInvalidSystemSettingsServer {
 		t.Fatalf("got %v", err)
 	}
 }

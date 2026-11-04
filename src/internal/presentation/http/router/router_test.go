@@ -490,7 +490,7 @@ func (s *stubCodec) ParseAccess(compact string, _ time.Time) (auth.TokenClaims, 
 type memSystemSettings struct{}
 
 func (memSystemSettings) Get(context.Context) (domsettings.Record, error) {
-	return domsettings.Record{RouterAddress: "mavlink.router.local", EncKeyID: "v1"}, nil
+	return domsettings.Record{RouterAddress: "mavlink.router.local", RouterPort: "8086", EncKeyID: "v1"}, nil
 }
 
 type stubSettingsCipher struct{}

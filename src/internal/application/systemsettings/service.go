@@ -45,6 +45,7 @@ func (s *Service) GetMaterial(ctx context.Context) (domsettings.Settings, error)
 		CA:            ca,
 		Server:        server,
 		RouterAddress: rec.RouterAddress,
+		RouterPort:    rec.RouterPort,
 		CreatedAt:     rec.CreatedAt,
 		UpdatedAt:     rec.UpdatedAt,
 	}, nil

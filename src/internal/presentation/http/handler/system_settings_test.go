@@ -42,6 +42,9 @@ func TestSystemSettingsGet_ReturnsPublicFields(t *testing.T) {
 	if body["router_address"] != "mavlink.router.local" {
 		t.Fatalf("body=%v", body)
 	}
+	if body["router_port"] != "8086" {
+		t.Fatalf("body=%v", body)
+	}
 	ca, _ := body["ca_config"].(map[string]any)
 	server, _ := body["server_config"].(map[string]any)
 	if ca["fingerprint"] == nil || ca["not_before"] == nil || ca["not_after"] == nil {
@@ -150,6 +153,7 @@ func mustSealedRecord(t *testing.T, cipher *appcrypto.SettingsCipher, now time.T
 		ServerConfigEnc: serverEnc,
 		EncKeyID:        cipher.KeyID(),
 		RouterAddress:   "mavlink.router.local",
+		RouterPort:      "8086",
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}

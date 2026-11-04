@@ -37,6 +37,7 @@ func scanSystemSettings(row pg.RowScanner) (domsystemsettings.Record, error) {
 		&rec.ServerConfigEnc,
 		&rec.EncKeyID,
 		&rec.RouterAddress,
+		&rec.RouterPort,
 		&rec.CreatedAt,
 		&rec.UpdatedAt,
 	); err != nil {

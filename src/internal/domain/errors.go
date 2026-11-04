@@ -20,6 +20,7 @@ var (
 	ErrInvalidSystemSettingsCA            = errors.New("system settings ca is invalid")
 	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
 	ErrInvalidSystemSettingsRouterAddress = errors.New("system settings router address is invalid")
+	ErrInvalidSystemSettingsRouterPort    = errors.New("system settings router port is invalid")
 	ErrSystemSettingsNotFound             = errors.New("system settings not found")
 	ErrSystemSettingsUnavailable          = errors.New("system settings unavailable")
 
@@ -100,6 +101,7 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSystemSettingsCA),
 		errors.Is(err, ErrInvalidSystemSettingsServer),
 		errors.Is(err, ErrInvalidSystemSettingsRouterAddress),
+		errors.Is(err, ErrInvalidSystemSettingsRouterPort),
 		errors.Is(err, ErrInvalidUsername),
 		errors.Is(err, ErrInvalidFullname),
 		errors.Is(err, ErrInvalidPasswordHash),

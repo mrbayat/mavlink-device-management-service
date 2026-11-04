@@ -18,6 +18,7 @@ func TestBuildSystemSettingsSeed_RoundTrip(t *testing.T) {
 		SystemSettingsEncKey:   "NS9ovLXNR9SdM9eG8X0ypnX9Bf/Fl/HCVNekn4RgoBw=",
 		SystemSettingsEncKeyID: "v1",
 		RouterAddress:          "mavlink.router.local",
+		RouterPort:             "8086",
 	}}
 	seed, err := buildSystemSettingsSeed(cfg)
 	if err != nil {
@@ -62,6 +63,9 @@ func TestBuildSystemSettingsSeed_RoundTrip(t *testing.T) {
 	if seed.routerAddress != "mavlink.router.local" {
 		t.Fatalf("router=%q", seed.routerAddress)
 	}
+	if seed.routerPort != "8086" {
+		t.Fatalf("port=%q", seed.routerPort)
+	}
 }
 
 func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
@@ -70,7 +74,8 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 	body := "decode('" + systemSettingsCAEncB64Placeholder + "', 'base64'),\n" +
 		"decode('" + systemSettingsServerEncB64Placeholder + "', 'base64'),\n" +
 		"'" + systemSettingsCAEncKeyIDPlaceholder + "',\n" +
-		"'" + routerAddressPlaceholder + "'\n"
+		"'" + routerAddressPlaceholder + "',\n" +
+		"'" + routerPortPlaceholder + "'\n"
 	if err := os.WriteFile(filepath.Join(src, "000012_system_settings.up.sql"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +84,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 		serverEncB64:  "c2VydmVy",
 		caEncKeyID:    "v1",
 		routerAddress: "host.example",
+		routerPort:    "8086",
 	}
 	dir, err := renderMigrations(src, migrationReplacements{systemSettings: &seed})
 	if err != nil {
@@ -90,7 +96,7 @@ func TestRenderMigrations_SystemSettingsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(got)
-	if strings.Contains(text, "{{") || !strings.Contains(text, "Y2lwaGVy") || !strings.Contains(text, "c2VydmVy") || !strings.Contains(text, "host.example") {
+	if strings.Contains(text, "{{") || !strings.Contains(text, "Y2lwaGVy") || !strings.Contains(text, "c2VydmVy") || !strings.Contains(text, "host.example") || !strings.Contains(text, "8086") {
 		t.Fatalf("rendered=%s", text)
 	}
 }

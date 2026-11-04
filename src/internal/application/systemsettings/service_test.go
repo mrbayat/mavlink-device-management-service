@@ -27,6 +27,9 @@ func TestGet_ReturnsPublicMetadata(t *testing.T) {
 	if got.RouterAddress != "mavlink.router.local" {
 		t.Fatalf("router=%q", got.RouterAddress)
 	}
+	if got.RouterPort != "8086" {
+		t.Fatalf("port=%q", got.RouterPort)
+	}
 	if got.CA.Fingerprint != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
 		t.Fatalf("ca=%+v", got.CA)
 	}
@@ -56,6 +59,7 @@ func TestGet_CorruptCiphertext(t *testing.T) {
 		ServerConfigEnc: []byte("nope"),
 		EncKeyID:        "v1",
 		RouterAddress:   "mavlink.router.local",
+		RouterPort:      "8086",
 	}}, mustSettingsCipher(t))
 	if _, err := svc.Get(context.Background()); err != domain.ErrSystemSettingsUnavailable {
 		t.Fatalf("got %v", err)
@@ -76,6 +80,9 @@ func TestGetMaterial_ReturnsPEM(t *testing.T) {
 	}
 	if got.Server.Certificate == "" || got.Server.PrivateKey == "" || got.Server.DNS != "mavlink.router.local" {
 		t.Fatalf("server=%+v", got.Server)
+	}
+	if got.RouterPort != "8086" {
+		t.Fatalf("port=%q", got.RouterPort)
 	}
 }
 
@@ -126,6 +133,7 @@ func mustSealedRecord(t *testing.T, cipher *appcrypto.SettingsCipher, now time.T
 		ServerConfigEnc: serverEnc,
 		EncKeyID:        cipher.KeyID(),
 		RouterAddress:   "mavlink.router.local",
+		RouterPort:      "8086",
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}

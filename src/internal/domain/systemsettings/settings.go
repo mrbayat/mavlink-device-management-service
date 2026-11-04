@@ -3,6 +3,7 @@ package systemsettings
 import (
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -42,6 +43,7 @@ type Settings struct {
 	CA            CAConfig
 	Server        ServerConfig
 	RouterAddress string
+	RouterPort    string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -52,6 +54,7 @@ type Record struct {
 	ServerConfigEnc []byte
 	EncKeyID        string
 	RouterAddress   string
+	RouterPort      string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -74,6 +77,7 @@ type PublicServerView struct {
 // PublicView is the non-secret API view of the singleton settings row.
 type PublicView struct {
 	RouterAddress string
+	RouterPort    string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	CA            PublicCAView
@@ -103,6 +107,7 @@ func (c ServerConfig) Public() PublicServerView {
 func NewPublicView(rec Record, ca CAConfig, server ServerConfig) PublicView {
 	return PublicView{
 		RouterAddress: rec.RouterAddress,
+		RouterPort:    rec.RouterPort,
 		CreatedAt:     rec.CreatedAt,
 		UpdatedAt:     rec.UpdatedAt,
 		CA:            ca.Public(),
@@ -111,12 +116,16 @@ func NewPublicView(rec Record, ca CAConfig, server ServerConfig) PublicView {
 }
 
 // New builds the singleton settings row at seed time.
-func New(ca CAConfig, server ServerConfig, routerAddress string) (Settings, error) {
+func New(ca CAConfig, server ServerConfig, routerAddress, routerPort string) (Settings, error) {
 	norm, err := ca.Normalize()
 	if err != nil {
 		return Settings{}, err
 	}
 	addr, err := parseRouterAddress(routerAddress)
+	if err != nil {
+		return Settings{}, err
+	}
+	port, err := parseRouterPort(routerPort)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -132,6 +141,7 @@ func New(ca CAConfig, server ServerConfig, routerAddress string) (Settings, erro
 		CA:            norm,
 		Server:        srv,
 		RouterAddress: addr,
+		RouterPort:    port,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}, nil
@@ -319,4 +329,13 @@ func parseRouterAddress(raw string) (string, error) {
 		return "", domain.ErrInvalidSystemSettingsRouterAddress
 	}
 	return addr, nil
+}
+
+func parseRouterPort(raw string) (string, error) {
+	port := strings.TrimSpace(raw)
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return "", domain.ErrInvalidSystemSettingsRouterPort
+	}
+	return strconv.Itoa(n), nil
 }
