@@ -27,6 +27,7 @@ import (
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
+	"mavlink-device-management-service/internal/domain/port"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
@@ -34,6 +35,21 @@ import (
 	"mavlink-device-management-service/internal/infrastructure/messaging/kafka"
 	"mavlink-device-management-service/internal/infrastructure/outbox"
 	"mavlink-device-management-service/internal/infrastructure/persistence/postgres"
+	pgconnection "mavlink-device-management-service/internal/infrastructure/persistence/postgres/connection"
+	pgconnectionpackage "mavlink-device-management-service/internal/infrastructure/persistence/postgres/connection_package"
+	pgdmlink "mavlink-device-management-service/internal/infrastructure/persistence/postgres/dm_link"
+	pgdrone "mavlink-device-management-service/internal/infrastructure/persistence/postgres/drone"
+	pgdronetype "mavlink-device-management-service/internal/infrastructure/persistence/postgres/drone_type"
+	pgfamily "mavlink-device-management-service/internal/infrastructure/persistence/postgres/family"
+	pggcscontroller "mavlink-device-management-service/internal/infrastructure/persistence/postgres/gcs_controller"
+	pgidentifiercounter "mavlink-device-management-service/internal/infrastructure/persistence/postgres/identifier_counter"
+	pgoutbox "mavlink-device-management-service/internal/infrastructure/persistence/postgres/outbox"
+	pgpolicy "mavlink-device-management-service/internal/infrastructure/persistence/postgres/policy"
+	pgpresence "mavlink-device-management-service/internal/infrastructure/persistence/postgres/presence"
+	pgrefreshtoken "mavlink-device-management-service/internal/infrastructure/persistence/postgres/refresh_token"
+	pgsoftwarepackage "mavlink-device-management-service/internal/infrastructure/persistence/postgres/software_package"
+	pgsystemsettings "mavlink-device-management-service/internal/infrastructure/persistence/postgres/system_settings"
+	pguser "mavlink-device-management-service/internal/infrastructure/persistence/postgres/user"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
 	"mavlink-device-management-service/internal/presentation/http/router"
@@ -67,9 +83,9 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, err
 	}
 	resp := response.New()
-	outboxRepo := postgres.NewOutboxRepository(r.pg)
-	policyRepo := postgres.NewPolicyRepository(r.pg)
-	settingsRepo := postgres.NewSystemSettingsRepository(r.pg)
+	outboxRepo := pgoutbox.NewOutboxRepository(r.pg)
+	policyRepo := pgpolicy.NewPolicyRepository(r.pg)
+	settingsRepo := pgsystemsettings.NewSystemSettingsRepository(r.pg)
 	settingsCipher, err := appcrypto.NewSettingsCipher(cfg.Secrets.SystemSettingsEncKey, cfg.Secrets.SystemSettingsEncKeyID)
 	if err != nil {
 		r.CloseInfra()
@@ -77,7 +93,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	}
 	settingsSvc := appsystemsettings.NewService(settingsRepo, settingsCipher)
 	certs := handler.NewCerts(appcert.NewIssuer(), resp)
-	pkgRepo := postgres.NewSoftwarePackageRepository(r.pg)
+	pkgRepo := pgsoftwarepackage.NewSoftwarePackageRepository(r.pg)
 	pkgSvc, err := appsoftwarepackage.NewService(pkgRepo, r.pg, appsoftwarepackage.Policy{
 		MaxUploadBytes: cfg.SoftwarePackages.MaxUploadBytes,
 	})
@@ -87,13 +103,13 @@ func Build(cfg *config.Config) (*Root, error) {
 	}
 	softwarePackages := handler.NewSoftwarePackages(pkgSvc, resp, cfg.List)
 	systemSettings := handler.NewSystemSettings(settingsSvc, resp)
-	droneTypeRepo := postgres.NewDroneTypeRepository(r.pg)
+	droneTypeRepo := pgdronetype.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
-	droneRepo := postgres.NewDroneRepository(r.pg)
+	droneRepo := pgdrone.NewDroneRepository(r.pg)
 	drones := handler.NewDrones(appdrone.NewService(droneRepo, droneTypeRepo), resp, cfg.List)
-	identifierCounters := postgres.NewIdentifierCounterRepository(r.pg)
+	identifierCounters := pgidentifiercounter.NewIdentifierCounterRepository(r.pg)
 	clientIssuer := appcert.NewIssuer()
-	dmLinkRepo := postgres.NewDMLinkRepository(r.pg)
+	dmLinkRepo := pgdmlink.NewDMLinkRepository(r.pg)
 	dmLinks := handler.NewDMLinks(appdmlink.NewService(
 		dmLinkRepo,
 		identifierCounters,
@@ -107,7 +123,7 @@ func Build(cfg *config.Config) (*Root, error) {
 			Baud:   cfg.DMLinks.ClientLink.Baud,
 		},
 	), resp, cfg.List)
-	gcsControllerRepo := postgres.NewGCSControllerRepository(r.pg)
+	gcsControllerRepo := pggcscontroller.NewGCSControllerRepository(r.pg)
 	gcsControllers := handler.NewGCSControllers(appgcscontroller.NewService(
 		gcsControllerRepo,
 		identifierCounters,
@@ -116,7 +132,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		settingsCipher,
 		r.pg,
 	), resp, cfg.List)
-	connectionRepo := postgres.NewConnectionRepository(r.pg)
+	connectionRepo := pgconnection.NewConnectionRepository(r.pg)
 	policy := handler.NewPolicy(apppolicy.NewService(
 		dmLinkRepo,
 		gcsControllerRepo,
@@ -128,7 +144,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	), resp, cfg.List)
 	connections := handler.NewConnections(appconnection.NewService(
 		connectionRepo,
-		postgres.NewConnectionPackageRepository(r.pg),
+		pgconnectionpackage.NewConnectionPackageRepository(r.pg),
 		droneRepo,
 		dmLinkRepo,
 		gcsControllerRepo,
@@ -247,9 +263,9 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users
 	if err != nil {
 		return nil, nil, nil, r.fail("auth jwt", err)
 	}
-	users := postgres.NewUserRepository(r.pg)
-	tokens := postgres.NewRefreshTokenRepository(r.pg)
-	families := postgres.NewFamilyRepository(r.pg, tokens)
+	users := pguser.NewUserRepository(r.pg)
+	tokens := pgrefreshtoken.NewRefreshTokenRepository(r.pg)
+	families := pgfamily.NewFamilyRepository(r.pg, tokens)
 	svc, err := appauth.NewService(users, tokens, families, r.pg, hasher, signer, appauth.Policy{
 		MaxPasswordLength: r.Cfg.Auth.Password.MaxLength,
 		FailureThreshold:  r.Cfg.Auth.Lockout.FailureThreshold,
@@ -319,7 +335,7 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users
 	return authHandler, usersHandler, signer, nil
 }
 
-func (r *Root) startRelay(repo *postgres.OutboxRepository, pubs *postgres.PolicyRepository) error {
+func (r *Root) startRelay(repo port.OutboxRepository, pubs port.PolicyRepository) error {
 	if !r.Cfg.Outbox.Enabled || !r.Cfg.Outbox.RelayEnabled {
 		return nil
 	}
@@ -346,8 +362,8 @@ func (r *Root) startPresenceConsumer() error {
 	topic := strings.TrimSpace(r.Cfg.Presence.Topic)
 	groupID := strings.TrimSpace(r.Cfg.Presence.GroupID)
 	svc := apppresence.NewService(
-		postgres.NewPresenceEventInboxRepository(r.pg),
-		postgres.NewPresenceConnectionRepository(r.pg),
+		pgpresence.NewPresenceEventInboxRepository(r.pg),
+		pgpresence.NewPresenceConnectionRepository(r.pg),
 		r.pg,
 	)
 	cons, err := r.kafka.Consume(topic, groupID, svc.HandleKafkaValue, nil)

@@ -13,11 +13,11 @@ const (
 	foreignKeyViolation = "23503"
 )
 
-type rowScanner interface {
+type RowScanner interface {
 	Scan(dest ...any) error
 }
 
-func likeContains(s string) string {
+func LikeContains(s string) string {
 	var b strings.Builder
 	b.WriteByte('%')
 	for _, r := range s {
@@ -30,7 +30,7 @@ func likeContains(s string) string {
 	return b.String()
 }
 
-func utcPtr(t *time.Time) *time.Time {
+func UTCPtr(t *time.Time) *time.Time {
 	if t == nil {
 		return nil
 	}
@@ -38,15 +38,22 @@ func utcPtr(t *time.Time) *time.Time {
 	return &u
 }
 
-func isUniqueViolation(err error) bool {
+func IsUniqueViolation(err error) bool {
 	return isPgCode(err, uniqueViolation)
 }
 
-func isForeignKeyViolation(err error) bool {
+func IsForeignKeyViolation(err error) bool {
 	return isPgCode(err, foreignKeyViolation)
 }
 
 func isPgCode(err error, code string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
+func NullString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

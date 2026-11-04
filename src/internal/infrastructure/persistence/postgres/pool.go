@@ -93,21 +93,21 @@ func (p *Pool) withIso(ctx context.Context, iso pgx.TxIsoLevel, fn func(context.
 	return tx.Commit(ctx)
 }
 
-func (p *Pool) exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+func (p *Pool) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx.Exec(ctx, sql, args...)
 	}
 	return p.inner.Exec(ctx, sql, args...)
 }
 
-func (p *Pool) query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (p *Pool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx.Query(ctx, sql, args...)
 	}
 	return p.inner.Query(ctx, sql, args...)
 }
 
-func (p *Pool) queryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+func (p *Pool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx.QueryRow(ctx, sql, args...)
 	}
