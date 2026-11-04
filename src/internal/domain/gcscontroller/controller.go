@@ -3,6 +3,7 @@ package gcscontroller
 import (
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"strings"
 	"time"
 	"unicode"
@@ -21,6 +22,9 @@ const (
 
 	maxDisplayName = 50
 	maxDescription = 500
+	maxIPLen       = 45
+	minPort        = 1
+	maxPort        = 65535
 	fingerprintLen = 64
 	maxPEMRunes    = 32 << 10
 )
@@ -45,11 +49,14 @@ type ListFilter struct {
 // Controller is one GCS Controller with sealed client-certificate material at rest.
 // Certificate and PrivateKey are held in memory as plaintext; persistence
 // stores them sealed in material_enc. enc_key_id stays outside this aggregate.
+// IP and Port are the listen address where the GCS connector binds.
 type Controller struct {
 	ID            uuid.UUID
 	IdentifierID  int64
 	DisplayName   string
 	Description   string
+	IP            string
+	Port          int
 	Status        Status
 	Certificate   string
 	PrivateKey    string
@@ -71,6 +78,8 @@ type Controller struct {
 func New(
 	id uuid.UUID,
 	displayName, description string,
+	ip string,
+	port int,
 	identifierID int64,
 	certificate, privateKey, fingerprint string,
 	notBefore, notAfter time.Time,
@@ -87,6 +96,14 @@ func New(
 		return Controller{}, err
 	}
 	desc, err := parseDescription(description)
+	if err != nil {
+		return Controller{}, err
+	}
+	addr, err := parseIP(ip)
+	if err != nil {
+		return Controller{}, err
+	}
+	listenPort, err := parsePort(port)
 	if err != nil {
 		return Controller{}, err
 	}
@@ -108,6 +125,8 @@ func New(
 		IdentifierID: identifierID,
 		DisplayName:  name,
 		Description:  desc,
+		IP:           addr,
+		Port:         listenPort,
 		Status:       StatusActive,
 		Certificate:  cert,
 		PrivateKey:   key,
@@ -121,8 +140,8 @@ func New(
 	}, nil
 }
 
-// Update replaces display_name and description. Status and certificate material are unchanged.
-func (c *Controller) Update(actor uuid.UUID, displayName, description string) error {
+// Update replaces display_name, description, and listen address. Status and certificate material are unchanged.
+func (c *Controller) Update(actor uuid.UUID, displayName, description, ip string, port int) error {
 	if err := c.requireMutable(actor); err != nil {
 		return err
 	}
@@ -134,8 +153,18 @@ func (c *Controller) Update(actor uuid.UUID, displayName, description string) er
 	if err != nil {
 		return err
 	}
+	addr, err := parseIP(ip)
+	if err != nil {
+		return err
+	}
+	listenPort, err := parsePort(port)
+	if err != nil {
+		return err
+	}
 	c.DisplayName = name
 	c.Description = desc
+	c.IP = addr
+	c.Port = listenPort
 	c.UpdatedBy = actor
 	c.UpdatedAt = time.Now().UTC()
 	return nil
@@ -255,6 +284,28 @@ func parseDescription(s string) (string, error) {
 		return "", domain.ErrInvalidDescription
 	}
 	return s, nil
+}
+
+func parseIP(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" || utf8.RuneCountInString(s) > maxIPLen || hasControl(s) {
+		return "", domain.ErrInvalidGCSControllerIP
+	}
+	ip := net.ParseIP(s)
+	if ip == nil {
+		return "", domain.ErrInvalidGCSControllerIP
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String(), nil
+	}
+	return ip.String(), nil
+}
+
+func parsePort(port int) (int, error) {
+	if port < minPort || port > maxPort {
+		return 0, domain.ErrInvalidGCSControllerPort
+	}
+	return port, nil
 }
 
 func validateMaterial(cert, key, fingerprint string, notBefore, notAfter time.Time) error {

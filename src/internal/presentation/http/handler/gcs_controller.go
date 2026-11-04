@@ -43,7 +43,7 @@ func (h *GCSControllers) Create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	controller, err := h.app.Create(c.Request.Context(), actor, req.DisplayName, req.Description)
+	controller, err := h.app.Create(c.Request.Context(), actor, req.DisplayName, req.Description, req.IP, req.Port)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -108,7 +108,7 @@ func (h *GCSControllers) Update(c *gin.Context) {
 		return
 	}
 	h.mutate(c, func(ctx context.Context, actor, id uuid.UUID) (domgcscontroller.Controller, error) {
-		return h.app.Update(ctx, actor, id, req.DisplayName, req.Description)
+		return h.app.Update(ctx, actor, id, req.DisplayName, req.Description, req.IP, req.Port)
 	})
 }
 

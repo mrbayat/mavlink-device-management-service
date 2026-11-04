@@ -8,12 +8,16 @@ import (
 type CreateGCSControllerRequest struct {
 	DisplayName string `json:"display_name"`
 	Description string `json:"description"`
+	IP          string `json:"ip"`
+	Port        int    `json:"port"`
 }
 
 // UpdateGCSControllerRequest is the update body. Extra fields are rejected by binding.
 type UpdateGCSControllerRequest struct {
 	DisplayName string `json:"display_name"`
 	Description string `json:"description"`
+	IP          string `json:"ip"`
+	Port        int    `json:"port"`
 }
 
 // GCSControllerResponse is one GCS Controller on the wire (no PEM or sealed material).
@@ -22,6 +26,8 @@ type GCSControllerResponse struct {
 	IdentifierID    int64   `json:"identifier_id"`
 	DisplayName     string  `json:"display_name"`
 	Description     string  `json:"description"`
+	IP              string  `json:"ip"`
+	Port            int     `json:"port"`
 	Status          string  `json:"status"`
 	Fingerprint     string  `json:"fingerprint"`
 	NotBefore       string  `json:"not_before"`
@@ -59,6 +65,8 @@ func FromGCSController(c gcscontroller.Controller) GCSControllerResponse {
 		IdentifierID:    c.IdentifierID,
 		DisplayName:     c.DisplayName,
 		Description:     c.Description,
+		IP:              c.IP,
+		Port:            c.Port,
 		Status:          string(c.Status),
 		Fingerprint:     c.Fingerprint,
 		NotBefore:       rfc3339UTC(c.NotBefore),

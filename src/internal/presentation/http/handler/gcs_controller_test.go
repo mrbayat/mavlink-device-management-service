@@ -28,7 +28,7 @@ func TestGCSControllersCreate_UsesPrincipal(t *testing.T) {
 	h := newGCSControllersHandler(t)
 	r := gin.New()
 	r.POST("/gcs-controllers", h.Create)
-	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","description":"note"}`, testActor)
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","description":"note","ip":"192.168.1.10","port":14550}`, testActor)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
@@ -38,6 +38,9 @@ func TestGCSControllersCreate_UsesPrincipal(t *testing.T) {
 	}
 	if body.DisplayName != "ctrl-1" || body.Description != "note" {
 		t.Fatalf("body=%+v", body)
+	}
+	if body.IP != "192.168.1.10" || body.Port != 14550 {
+		t.Fatalf("listen=%s:%d", body.IP, body.Port)
 	}
 	if body.IdentifierID != domgcscontroller.MinIdentifierID || body.Status != string(domgcscontroller.StatusActive) {
 		t.Fatalf("body=%+v", body)
@@ -61,7 +64,7 @@ func TestGCSControllersCreate_RejectsUnknownField(t *testing.T) {
 	h := newGCSControllersHandler(t)
 	r := gin.New()
 	r.POST("/gcs-controllers", h.Create)
-	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","identifier_id":1}`, testActor)
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","ip":"192.168.1.10","port":14550,"identifier_id":1}`, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -220,7 +223,7 @@ func TestGCSControllersGetMaterial_NotFound(t *testing.T) {
 func TestGCSControllersUpdate_OK(t *testing.T) {
 	r := newGCSControllerUpdateRouter(t)
 	id := mustCreateGCSControllerID(t, r)
-	w := putJSON(r, "/gcs-controllers/"+id, `{"display_name":"ctrl-2","description":"note"}`, testActor)
+	w := putJSON(r, "/gcs-controllers/"+id, `{"display_name":"ctrl-2","description":"note","ip":"10.0.0.5","port":5760}`, testActor)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
@@ -231,6 +234,9 @@ func TestGCSControllersUpdate_OK(t *testing.T) {
 	if got.DisplayName != "ctrl-2" || got.Description != "note" {
 		t.Fatalf("got=%+v", got)
 	}
+	if got.IP != "10.0.0.5" || got.Port != 5760 {
+		t.Fatalf("listen=%s:%d", got.IP, got.Port)
+	}
 	if got.Status != string(domgcscontroller.StatusActive) || got.Fingerprint == "" {
 		t.Fatalf("immutable=%+v", got)
 	}
@@ -238,7 +244,7 @@ func TestGCSControllersUpdate_OK(t *testing.T) {
 
 func TestGCSControllersUpdate_RejectsUnknownField(t *testing.T) {
 	r := newGCSControllerUpdateRouter(t)
-	w := putJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r), `{"display_name":"ctrl-2","status":"ACTIVE"}`, testActor)
+	w := putJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r), `{"display_name":"ctrl-2","ip":"10.0.0.5","port":5760,"status":"ACTIVE"}`, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -246,7 +252,7 @@ func TestGCSControllersUpdate_RejectsUnknownField(t *testing.T) {
 
 func TestGCSControllersUpdate_RejectsLongDisplayName(t *testing.T) {
 	r := newGCSControllerUpdateRouter(t)
-	body := `{"display_name":"` + strings.Repeat("n", 51) + `"}`
+	body := `{"display_name":"` + strings.Repeat("n", 51) + `","ip":"192.168.1.10","port":14550}`
 	w := putJSON(r, "/gcs-controllers/"+mustCreateGCSControllerID(t, r), body, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
@@ -328,7 +334,7 @@ func TestGCSControllersDelete_NoContent(t *testing.T) {
 
 func mustCreateGCSControllerID(t *testing.T, r http.Handler) string {
 	t.Helper()
-	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1"}`, testActor)
+	w := postJSON(r, "/gcs-controllers", `{"display_name":"ctrl-1","ip":"192.168.1.10","port":14550}`, testActor)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create status=%d body=%s", w.Code, w.Body.String())
 	}

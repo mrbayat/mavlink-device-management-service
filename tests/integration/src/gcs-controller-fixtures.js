@@ -61,6 +61,8 @@ export function gcsControllerScope(t) {
       const ctrl = await gcsControllerApi.create({
         display_name: `${token}-${label}`,
         description: '',
+        ip: '127.0.0.1',
+        port: 14550,
         ...overrides,
       });
       ids.add(ctrl.id);

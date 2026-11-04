@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS gcs_controllers (
     identifier_id    BIGINT NOT NULL,
     display_name     TEXT NOT NULL,
     description      TEXT NOT NULL DEFAULT '',
+    ip               TEXT NOT NULL,
+    port             INTEGER NOT NULL,
     status           TEXT NOT NULL DEFAULT 'ACTIVE',
     material_enc     BYTEA NOT NULL,
     enc_key_id       TEXT NOT NULL,
@@ -23,6 +25,8 @@ CREATE TABLE IF NOT EXISTS gcs_controllers (
     CONSTRAINT gcs_controllers_validity_ck CHECK (not_after > not_before),
     CONSTRAINT gcs_controllers_status_ck CHECK (status IN ('ACTIVE', 'INACTIVE')),
     CONSTRAINT gcs_controllers_display_name_ck CHECK (display_name <> ''),
+    CONSTRAINT gcs_controllers_ip_ck CHECK (ip <> ''),
+    CONSTRAINT gcs_controllers_port_ck CHECK (port >= 1 AND port <= 65535),
     CONSTRAINT gcs_controllers_deactivated_ck CHECK (
         (status = 'ACTIVE' AND deactivated_at IS NULL AND deactivated_by IS NULL)
         OR

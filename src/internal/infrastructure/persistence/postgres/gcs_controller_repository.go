@@ -30,6 +30,8 @@ func (r *GCSControllerRepository) Create(ctx context.Context, controller gcscont
 		controller.IdentifierID,
 		controller.DisplayName,
 		controller.Description,
+		controller.IP,
+		controller.Port,
 		string(controller.Status),
 		materialEnc,
 		encKeyID,
@@ -57,6 +59,8 @@ func (r *GCSControllerRepository) Update(ctx context.Context, controller gcscont
 		controller.ID,
 		controller.DisplayName,
 		controller.Description,
+		controller.IP,
+		controller.Port,
 		string(controller.Status),
 		controller.UpdatedAt,
 		controller.DeactivatedAt,
@@ -143,7 +147,8 @@ func gcsControllerListQuery(filter gcscontroller.ListFilter) (string, []any) {
 func scanGCSController(row rowScanner) (gcscontroller.Controller, error) {
 	var controller gcscontroller.Controller
 	if err := row.Scan(
-		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description, &controller.Status,
+		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description,
+		&controller.IP, &controller.Port, &controller.Status,
 		&controller.Fingerprint, &controller.NotBefore, &controller.NotAfter,
 		&controller.CreatedAt, &controller.UpdatedAt, &controller.DeactivatedAt, &controller.DeletedAt,
 		&controller.CreatedBy, &controller.UpdatedBy, &controller.DeactivatedBy, &controller.DeletedBy,
@@ -158,7 +163,8 @@ func scanGCSControllerMaterial(row rowScanner) (gcscontroller.Controller, []byte
 	var materialEnc []byte
 	var encKeyID string
 	if err := row.Scan(
-		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description, &controller.Status,
+		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description,
+		&controller.IP, &controller.Port, &controller.Status,
 		&controller.Fingerprint, &controller.NotBefore, &controller.NotAfter,
 		&controller.CreatedAt, &controller.UpdatedAt, &controller.DeactivatedAt, &controller.DeletedAt,
 		&controller.CreatedBy, &controller.UpdatedBy, &controller.DeactivatedBy, &controller.DeletedBy,

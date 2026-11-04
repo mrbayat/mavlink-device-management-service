@@ -14,6 +14,8 @@ describe('GCSControllers/Create', () => {
     assert.equal(ctrl.status, 'ACTIVE');
     assert.match(ctrl.fingerprint, FINGERPRINT_RE);
     assert.match(ctrl.created_at, RFC3339_UTC_RE);
+    assert.equal(ctrl.ip, '127.0.0.1');
+    assert.equal(ctrl.port, 14550);
 
     const fetched = await gcsControllerApi.get(ctrl.id);
     assert.deepEqual(fetched, ctrl);
@@ -27,7 +29,23 @@ describe('GCSControllers/Create', () => {
   test('rejects unknown fields', async (t) => {
     const s = gcsControllerScope(t);
     await expectHttpError(
-      s.tryCreate({ display_name: s.name(), identifier_id: 1 }),
+      s.tryCreate({ display_name: s.name(), ip: '127.0.0.1', port: 14550, identifier_id: 1 }),
+      { status: 400 },
+    );
+  });
+
+  test('rejects invalid ip', async (t) => {
+    const s = gcsControllerScope(t);
+    await expectHttpError(
+      s.tryCreate({ display_name: s.name(), ip: 'not-an-ip', port: 14550 }),
+      { status: 400 },
+    );
+  });
+
+  test('rejects invalid port', async (t) => {
+    const s = gcsControllerScope(t);
+    await expectHttpError(
+      s.tryCreate({ display_name: s.name(), ip: '127.0.0.1', port: 0 }),
       { status: 400 },
     );
   });

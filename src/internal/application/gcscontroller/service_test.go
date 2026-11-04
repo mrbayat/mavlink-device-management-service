@@ -25,12 +25,15 @@ func TestCreate_AllocatesIdentifierAndSealsCert(t *testing.T) {
 	repo := &memGCSControllers{}
 	counters := &memCounters{next: domgcscontroller.MinIdentifierID}
 	svc := newGCSControllerService(t, repo, counters)
-	got, err := svc.Create(context.Background(), testActor, " ctrl-1 ", "  note  ")
+	got, err := svc.Create(context.Background(), testActor, " ctrl-1 ", "  note  ", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.DisplayName != "ctrl-1" || got.Description != "note" {
 		t.Fatalf("names=%+v", got)
+	}
+	if got.IP != "192.168.1.10" || got.Port != 14550 {
+		t.Fatalf("listen=%s:%d", got.IP, got.Port)
 	}
 	if got.IdentifierID != domgcscontroller.MinIdentifierID || got.Status != domgcscontroller.StatusActive {
 		t.Fatalf("got=%+v", got)
@@ -59,7 +62,7 @@ func TestCreate_AllocatesIdentifierAndSealsCert(t *testing.T) {
 func TestCreate_RejectsInvalidDisplayName(t *testing.T) {
 	t.Parallel()
 	svc := newGCSControllerService(t, &memGCSControllers{}, &memCounters{next: domgcscontroller.MinIdentifierID})
-	_, err := svc.Create(context.Background(), testActor, strings.Repeat("n", 51), "")
+	_, err := svc.Create(context.Background(), testActor, strings.Repeat("n", 51), "", "192.168.1.10", 14550)
 	if err != domain.ErrInvalidDisplayName {
 		t.Fatalf("got %v", err)
 	}
@@ -68,7 +71,7 @@ func TestCreate_RejectsInvalidDisplayName(t *testing.T) {
 func TestCreate_RejectsLowIdentifier(t *testing.T) {
 	t.Parallel()
 	svc := newGCSControllerService(t, &memGCSControllers{}, &memCounters{next: 0})
-	_, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	_, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != domain.ErrInvalidGCSControllerIdentifier {
 		t.Fatalf("got %v", err)
 	}
@@ -112,7 +115,7 @@ func TestDeactivateActivate_Lifecycle(t *testing.T) {
 	t.Parallel()
 	repo := &memGCSControllers{}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
-	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +159,7 @@ func TestActivate_NotFound(t *testing.T) {
 func TestGet_ReturnsController(t *testing.T) {
 	t.Parallel()
 	svc := newGCSControllerService(t, &memGCSControllers{}, &memCounters{next: domgcscontroller.MinIdentifierID})
-	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +185,7 @@ func TestGetMaterial_DecryptsSeal(t *testing.T) {
 	t.Parallel()
 	repo := &memGCSControllers{}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
-	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,16 +220,19 @@ func TestUpdate_PersistsFields(t *testing.T) {
 	t.Parallel()
 	repo := &memGCSControllers{}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
-	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := svc.Update(context.Background(), testActor, created.ID, " ctrl-2 ", "  note  ")
+	got, err := svc.Update(context.Background(), testActor, created.ID, " ctrl-2 ", "  note  ", "10.0.0.5", 5760)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.DisplayName != "ctrl-2" || got.Description != "note" {
 		t.Fatalf("got=%+v", got)
+	}
+	if got.IP != "10.0.0.5" || got.Port != 5760 {
+		t.Fatalf("listen=%s:%d", got.IP, got.Port)
 	}
 	if got.Status != domgcscontroller.StatusActive || got.Fingerprint != created.Fingerprint {
 		t.Fatalf("immutable=%+v", got)
@@ -240,7 +246,7 @@ func TestUpdate_PersistsFields(t *testing.T) {
 func TestUpdate_NotFound(t *testing.T) {
 	t.Parallel()
 	svc := newGCSControllerService(t, &memGCSControllers{}, &memCounters{})
-	_, err := svc.Update(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"), "ctrl-1", "")
+	_, err := svc.Update(context.Background(), testActor, uuid.MustParse("01900000-0000-7000-8000-0000000000ff"), "ctrl-1", "", "192.168.1.10", 14550)
 	if err != domain.ErrGCSControllerNotFound {
 		t.Fatalf("got %v", err)
 	}
@@ -250,7 +256,7 @@ func TestDelete_SoftDeletesAndHides(t *testing.T) {
 	t.Parallel()
 	repo := &memGCSControllers{}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
-	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "")
+	created, err := svc.Create(context.Background(), testActor, "ctrl-1", "", "192.168.1.10", 14550)
 	if err != nil {
 		t.Fatal(err)
 	}

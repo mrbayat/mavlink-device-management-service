@@ -71,7 +71,7 @@ func NewService(
 }
 
 // Create builds an active GCS Controller, allocates identifier_id, issues a client cert, and stores the sealed row.
-func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, description string) (domgcscontroller.Controller, error) {
+func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, description, ip string, port int) (domgcscontroller.Controller, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return domgcscontroller.Controller{}, err
@@ -90,6 +90,8 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 			id,
 			displayName,
 			description,
+			ip,
+			port,
 			identifierID,
 			issued.Certificate,
 			issued.PrivateKey,
@@ -148,10 +150,10 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domgcscontroller.Co
 	return s.repo.List(ctx, filter)
 }
 
-// Update replaces display_name and description. Certificate material and status are unchanged.
-func (s *Service) Update(ctx context.Context, actor, id uuid.UUID, displayName, description string) (domgcscontroller.Controller, error) {
+// Update replaces display_name, description, and listen address. Certificate material and status are unchanged.
+func (s *Service) Update(ctx context.Context, actor, id uuid.UUID, displayName, description, ip string, port int) (domgcscontroller.Controller, error) {
 	return s.apply(ctx, id, func(got *domgcscontroller.Controller) error {
-		return got.Update(actor, displayName, description)
+		return got.Update(actor, displayName, description, ip, port)
 	})
 }
 

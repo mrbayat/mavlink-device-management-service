@@ -67,6 +67,8 @@ var (
 
 	ErrInvalidGCSController           = errors.New("gcs controller is invalid")
 	ErrInvalidGCSControllerIdentifier = errors.New("gcs controller identifier is invalid")
+	ErrInvalidGCSControllerIP         = errors.New("gcs controller ip is invalid")
+	ErrInvalidGCSControllerPort       = errors.New("gcs controller port is invalid")
 	ErrGCSControllerNotFound          = errors.New("gcs controller not found")
 	ErrGCSControllerConflict          = errors.New("gcs controller already exists")
 	ErrGCSControllerAlreadyInactive   = errors.New("gcs controller is already inactive")
@@ -125,6 +127,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidDMLinkIdentifier),
 		errors.Is(err, ErrInvalidGCSController),
 		errors.Is(err, ErrInvalidGCSControllerIdentifier),
+		errors.Is(err, ErrInvalidGCSControllerIP),
+		errors.Is(err, ErrInvalidGCSControllerPort),
 		errors.Is(err, ErrInvalidConnection),
 		errors.Is(err, ErrInvalidConnectionPackage),
 		errors.Is(err, ErrPresenceEventInvalid):
