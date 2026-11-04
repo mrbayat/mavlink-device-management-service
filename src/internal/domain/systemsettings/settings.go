@@ -14,16 +14,7 @@ import (
 const (
 	fingerprintLen   = 64
 	maxRouterAddress = 512
-	maxCertPath      = 1024
 	maxPEMRunes      = 32 << 10
-
-	DefaultAgentCAFile   = "/etc/mavlink-device-agent/certs/ca.pem"
-	DefaultAgentCertFile = "/etc/mavlink-device-agent/certs/client.pem"
-	DefaultAgentKeyFile  = "/etc/mavlink-device-agent/certs/client.key"
-
-	DefaultGCSConnectorCAFile   = `C:\ProgramData\mavlink-device-gcs-connector\certs\ca.pem`
-	DefaultGCSConnectorCertFile = `C:\ProgramData\mavlink-device-gcs-connector\certs\client.pem`
-	DefaultGCSConnectorKeyFile  = `C:\ProgramData\mavlink-device-gcs-connector\certs\client.key`
 )
 
 // CAConfig is the ops CA material held in memory as plaintext.
@@ -46,58 +37,23 @@ type ServerConfig struct {
 	DNS         string
 }
 
-// CertPathConfig holds filesystem paths for TLS material on a device/service.
-type CertPathConfig struct {
-	CAFile   string `json:"ca_file"`
-	CertFile string `json:"cert_file"`
-	KeyFile  string `json:"key_file"`
-}
-
-// AgentCertConfig is the agent cert path config stored in system_settings.
-type AgentCertConfig = CertPathConfig
-
-// GCSConnectorCertConfig is the GCS connector cert path config stored in system_settings.
-type GCSConnectorCertConfig = CertPathConfig
-
-// DefaultAgentCertConfig returns the seeded agent cert path defaults.
-func DefaultAgentCertConfig() AgentCertConfig {
-	return AgentCertConfig{
-		CAFile:   DefaultAgentCAFile,
-		CertFile: DefaultAgentCertFile,
-		KeyFile:  DefaultAgentKeyFile,
-	}
-}
-
-// DefaultGCSConnectorCertConfig returns the seeded GCS connector cert path defaults.
-func DefaultGCSConnectorCertConfig() GCSConnectorCertConfig {
-	return GCSConnectorCertConfig{
-		CAFile:   DefaultGCSConnectorCAFile,
-		CertFile: DefaultGCSConnectorCertFile,
-		KeyFile:  DefaultGCSConnectorKeyFile,
-	}
-}
-
 // Settings is the singleton system configuration row.
 type Settings struct {
-	CA                     CAConfig
-	Server                 ServerConfig
-	RouterAddress          string
-	AgentCertConfig        AgentCertConfig
-	GCSConnectorCertConfig GCSConnectorCertConfig
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	CA            CAConfig
+	Server        ServerConfig
+	RouterAddress string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Record is the persisted singleton row, including sealed blobs.
 type Record struct {
-	CAConfigEnc            []byte
-	ServerConfigEnc        []byte
-	EncKeyID               string
-	RouterAddress          string
-	AgentCertConfig        AgentCertConfig
-	GCSConnectorCertConfig GCSConnectorCertConfig
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	CAConfigEnc     []byte
+	ServerConfigEnc []byte
+	EncKeyID        string
+	RouterAddress   string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // PublicCAView is the non-secret slice of the sealed CA config.
@@ -117,13 +73,11 @@ type PublicServerView struct {
 
 // PublicView is the non-secret API view of the singleton settings row.
 type PublicView struct {
-	RouterAddress          string
-	AgentCertConfig        AgentCertConfig
-	GCSConnectorCertConfig GCSConnectorCertConfig
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
-	CA                     PublicCAView
-	Server                 PublicServerView
+	RouterAddress string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	CA            PublicCAView
+	Server        PublicServerView
 }
 
 // Public returns the non-secret CA metadata.
@@ -148,13 +102,11 @@ func (c ServerConfig) Public() PublicServerView {
 // NewPublicView builds the API view from a persisted row and opened configs.
 func NewPublicView(rec Record, ca CAConfig, server ServerConfig) PublicView {
 	return PublicView{
-		RouterAddress:          rec.RouterAddress,
-		AgentCertConfig:        rec.AgentCertConfig,
-		GCSConnectorCertConfig: rec.GCSConnectorCertConfig,
-		CreatedAt:              rec.CreatedAt,
-		UpdatedAt:              rec.UpdatedAt,
-		CA:                     ca.Public(),
-		Server:                 server.Public(),
+		RouterAddress: rec.RouterAddress,
+		CreatedAt:     rec.CreatedAt,
+		UpdatedAt:     rec.UpdatedAt,
+		CA:            ca.Public(),
+		Server:        server.Public(),
 	}
 }
 
@@ -175,48 +127,14 @@ func New(ca CAConfig, server ServerConfig, routerAddress string) (Settings, erro
 	if srv.DNS != addr {
 		return Settings{}, domain.ErrInvalidSystemSettingsServer
 	}
-	agentCert, err := DefaultAgentCertConfig().Normalize(domain.ErrInvalidSystemSettingsAgentCertConfig)
-	if err != nil {
-		return Settings{}, err
-	}
-	gcsCert, err := DefaultGCSConnectorCertConfig().Normalize(domain.ErrInvalidSystemSettingsGCSConnectorCertConfig)
-	if err != nil {
-		return Settings{}, err
-	}
 	now := time.Now().UTC()
 	return Settings{
-		CA:                     norm,
-		Server:                 srv,
-		RouterAddress:          addr,
-		AgentCertConfig:        agentCert,
-		GCSConnectorCertConfig: gcsCert,
-		CreatedAt:              now,
-		UpdatedAt:              now,
+		CA:            norm,
+		Server:        srv,
+		RouterAddress: addr,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}, nil
-}
-
-// Normalize trims cert path fields.
-func (c CertPathConfig) Normalize(invalid error) (CertPathConfig, error) {
-	out := CertPathConfig{
-		CAFile:   strings.TrimSpace(c.CAFile),
-		CertFile: strings.TrimSpace(c.CertFile),
-		KeyFile:  strings.TrimSpace(c.KeyFile),
-	}
-	if err := out.Validate(invalid); err != nil {
-		return CertPathConfig{}, err
-	}
-	return out, nil
-}
-
-// Validate checks cert path fields.
-func (c CertPathConfig) Validate(invalid error) error {
-	if err := parseCertPath(c.CAFile, invalid); err != nil {
-		return err
-	}
-	if err := parseCertPath(c.CertFile, invalid); err != nil {
-		return err
-	}
-	return parseCertPath(c.KeyFile, invalid)
 }
 
 // Normalize trims and lowercases CA fields for storage.
@@ -401,12 +319,4 @@ func parseRouterAddress(raw string) (string, error) {
 		return "", domain.ErrInvalidSystemSettingsRouterAddress
 	}
 	return addr, nil
-}
-
-func parseCertPath(raw string, invalid error) error {
-	n := utf8.RuneCountInString(raw)
-	if n < 1 || n > maxCertPath || strings.ContainsFunc(raw, unicode.IsControl) {
-		return invalid
-	}
-	return nil
 }

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -31,27 +30,15 @@ func (r *SystemSettingsRepository) Get(ctx context.Context) (systemsettings.Reco
 }
 
 func scanSystemSettings(row rowScanner) (systemsettings.Record, error) {
-	var (
-		rec             systemsettings.Record
-		agentCertRaw    []byte
-		gcsConnectorRaw []byte
-	)
+	var rec systemsettings.Record
 	if err := row.Scan(
 		&rec.CAConfigEnc,
 		&rec.ServerConfigEnc,
 		&rec.EncKeyID,
 		&rec.RouterAddress,
-		&agentCertRaw,
-		&gcsConnectorRaw,
 		&rec.CreatedAt,
 		&rec.UpdatedAt,
 	); err != nil {
-		return systemsettings.Record{}, err
-	}
-	if err := json.Unmarshal(agentCertRaw, &rec.AgentCertConfig); err != nil {
-		return systemsettings.Record{}, err
-	}
-	if err := json.Unmarshal(gcsConnectorRaw, &rec.GCSConnectorCertConfig); err != nil {
 		return systemsettings.Record{}, err
 	}
 	rec.CreatedAt = rec.CreatedAt.UTC()

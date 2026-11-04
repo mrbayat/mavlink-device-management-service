@@ -17,13 +17,11 @@ var (
 	ErrInvalidCertDNS      = errors.New("certificate dns is invalid")
 	ErrInvalidCertMaterial = errors.New("certificate material is invalid")
 
-	ErrInvalidSystemSettingsCA                     = errors.New("system settings ca is invalid")
-	ErrInvalidSystemSettingsServer                 = errors.New("system settings server cert is invalid")
-	ErrInvalidSystemSettingsRouterAddress          = errors.New("system settings router address is invalid")
-	ErrInvalidSystemSettingsAgentCertConfig        = errors.New("system settings agent cert config is invalid")
-	ErrInvalidSystemSettingsGCSConnectorCertConfig = errors.New("system settings gcs connector cert config is invalid")
-	ErrSystemSettingsNotFound                      = errors.New("system settings not found")
-	ErrSystemSettingsUnavailable                   = errors.New("system settings unavailable")
+	ErrInvalidSystemSettingsCA            = errors.New("system settings ca is invalid")
+	ErrInvalidSystemSettingsServer        = errors.New("system settings server cert is invalid")
+	ErrInvalidSystemSettingsRouterAddress = errors.New("system settings router address is invalid")
+	ErrSystemSettingsNotFound             = errors.New("system settings not found")
+	ErrSystemSettingsUnavailable          = errors.New("system settings unavailable")
 
 	ErrInvalidUsername     = errors.New("user username is invalid")
 	ErrInvalidFullname     = errors.New("user fullname is invalid")
@@ -101,8 +99,6 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSystemSettingsCA),
 		errors.Is(err, ErrInvalidSystemSettingsServer),
 		errors.Is(err, ErrInvalidSystemSettingsRouterAddress),
-		errors.Is(err, ErrInvalidSystemSettingsAgentCertConfig),
-		errors.Is(err, ErrInvalidSystemSettingsGCSConnectorCertConfig),
 		errors.Is(err, ErrInvalidUsername),
 		errors.Is(err, ErrInvalidFullname),
 		errors.Is(err, ErrInvalidPasswordHash),
