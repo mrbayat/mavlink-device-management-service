@@ -469,6 +469,8 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 		"id: " + testGCS.String(),
 		"device: " + testLink.String(),
 		"listen: 127.0.0.1:5760",
+		"gcs: 1001",
+		"dm_link: 1000",
 	} {
 		if !strings.Contains(connector, wantLine) {
 			t.Fatalf("connector.yaml missing %q\n%s", wantLine, connector)

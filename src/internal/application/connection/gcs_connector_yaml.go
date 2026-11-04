@@ -24,20 +24,28 @@ type GCSConnectorPaths struct {
 }
 
 type gcsConnectorYAML struct {
-	Router     string `yaml:"router"`
-	ServerName string `yaml:"server_name"`
-	CAFile     string `yaml:"ca_file"`
-	CertFile   string `yaml:"cert_file"`
-	KeyFile    string `yaml:"key_file"`
-	ID         string `yaml:"id"`
-	Device     string `yaml:"device"`
-	Listen     string `yaml:"listen"`
+	Router     string                     `yaml:"router"`
+	ServerName string                     `yaml:"server_name"`
+	CAFile     string                     `yaml:"ca_file"`
+	CertFile   string                     `yaml:"cert_file"`
+	KeyFile    string                     `yaml:"key_file"`
+	ID         string                     `yaml:"id"`
+	Device     string                     `yaml:"device"`
+	Listen     string                     `yaml:"listen"`
+	Identifier gcsConnectorYAMLIdentifier `yaml:"identifier"`
+}
+
+// Debug-only numeric identifiers; ignored by the GCS connector runtime.
+type gcsConnectorYAMLIdentifier struct {
+	GCS    int64 `yaml:"gcs"`
+	DMLink int64 `yaml:"dm_link"`
 }
 
 func buildGCSConnectorYAML(
 	paths GCSConnectorPaths,
 	routerAddress, routerPort string,
 	dmLinkID uuid.UUID,
+	dmLinkIdentifierID int64,
 	gcs domgcscontroller.Controller,
 ) (string, error) {
 	dataDir := strings.TrimRight(strings.TrimSpace(paths.DataDir), `/\`)
@@ -67,6 +75,10 @@ func buildGCSConnectorYAML(
 		ID:         gcs.ID.String(),
 		Device:     dmLinkID.String(),
 		Listen:     listen,
+		Identifier: gcsConnectorYAMLIdentifier{
+			GCS:    gcs.IdentifierID,
+			DMLink: dmLinkIdentifierID,
+		},
 	}
 	raw, err := yaml.Marshal(&doc)
 	if err != nil {

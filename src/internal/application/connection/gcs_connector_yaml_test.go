@@ -23,6 +23,7 @@ func TestBuildGCSConnectorYAML(t *testing.T) {
 		"mavlink.router.local",
 		"8086",
 		dmLinkID,
+		1000,
 		domgcscontroller.Controller{
 			ID: gcsID, IdentifierID: 1001, IP: "127.0.0.1", Port: 5760,
 		},
@@ -36,6 +37,9 @@ func TestBuildGCSConnectorYAML(t *testing.T) {
 		"id: " + gcsID.String() + "\n",
 		"device: " + dmLinkID.String() + "\n",
 		"listen: 127.0.0.1:5760\n",
+		"identifier:\n",
+		"gcs: 1001\n",
+		"dm_link: 1000\n",
 		`ca_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\ca.pem`,
 	} {
 		if !strings.Contains(got, want) {

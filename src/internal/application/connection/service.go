@@ -163,7 +163,12 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	if err != nil {
 		return "", err
 	}
-	connectorYAML, err := buildGCSConnectorYAML(s.policy.GCSConnector, settings.RouterAddress, settings.RouterPort, dmLink.ID, gcs)
+	connectorYAML, err := buildGCSConnectorYAML(
+		s.policy.GCSConnector,
+		settings.RouterAddress, settings.RouterPort,
+		dmLink.ID, dmLink.IdentifierID,
+		gcs,
+	)
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
 	}
