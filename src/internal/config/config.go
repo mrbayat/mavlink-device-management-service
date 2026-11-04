@@ -27,7 +27,20 @@ type Config struct {
 	Auth               AuthConfig               `yaml:"auth"`
 	SoftwarePackages   SoftwarePackagesConfig   `yaml:"software_packages"`
 	ConnectionPackages ConnectionPackagesConfig `yaml:"connection_packages"`
+	DMLinks            DMLinksConfig            `yaml:"dm_links"`
 	Secrets            Secrets                  `yaml:"-"`
+}
+
+// DMLinksConfig is DM Link create defaults.
+type DMLinksConfig struct {
+	ClientLink DMLinkClientLinkConfig `yaml:"client_link"`
+}
+
+// DMLinkClientLinkConfig is the default agent-side link object for new DM Links.
+type DMLinkClientLinkConfig struct {
+	Mode   string `yaml:"mode"`
+	Device string `yaml:"device"`
+	Baud   int    `yaml:"baud"`
 }
 
 // PresenceConfig is the Kafka consumer for router presence connection events.
@@ -277,6 +290,12 @@ func (c *Config) Validate(env string) error {
 	}
 	v.requireAbsoluteHTTPURL("connection_packages.download_url_base", c.ConnectionPackages.DownloadURLBase)
 	v.requireDuration("connection_packages.download_token_ttl", c.ConnectionPackages.DownloadTokenTTL)
+
+	v.requireString("dm_links.client_link.mode", c.DMLinks.ClientLink.Mode)
+	v.requireString("dm_links.client_link.device", c.DMLinks.ClientLink.Device)
+	if c.DMLinks.ClientLink.Baud < 1 || c.DMLinks.ClientLink.Baud > 4_000_000 {
+		v.add("dm_links.client_link.baud must be between 1 and 4000000, got %d", c.DMLinks.ClientLink.Baud)
+	}
 
 	if c.List.DefaultPage < 1 {
 		v.add("list.default_page must be >= 1, got %d", c.List.DefaultPage)

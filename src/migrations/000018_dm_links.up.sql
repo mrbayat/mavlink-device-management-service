@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS dm_links (
     identifier_id    BIGINT NOT NULL,
     display_name     TEXT NOT NULL,
     description      TEXT NOT NULL DEFAULT '',
+    client_link      JSONB NOT NULL DEFAULT '{"mode":"serial","device":"/dev/ttyUSB0","baud":57600}'::jsonb,
     status           TEXT NOT NULL DEFAULT 'ACTIVE',
     material_enc     BYTEA NOT NULL,
     enc_key_id       TEXT NOT NULL,

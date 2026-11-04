@@ -42,6 +42,9 @@ func TestDMLinksCreate_UsesPrincipal(t *testing.T) {
 	if body.DisplayName != "link-1" || body.Description != "note" {
 		t.Fatalf("body=%+v", body)
 	}
+	if body.ClientLink.Mode != "serial" || body.ClientLink.Device != "/dev/ttyUSB0" || body.ClientLink.Baud != 57600 {
+		t.Fatalf("client_link=%+v", body.ClientLink)
+	}
 	if body.IdentifierID != domdmlink.MinIdentifierID || body.Status != string(domdmlink.StatusActive) {
 		t.Fatalf("body=%+v", body)
 	}
@@ -86,7 +89,7 @@ func TestDMLinksList_OK(t *testing.T) {
 		},
 	}}}
 	h := NewDMLinks(
-		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}, domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -366,6 +369,7 @@ func newDMLinksHandler(t *testing.T) *DMLinks {
 		appcert.NewIssuer(),
 		mustSettingsCipher(t),
 		memTx{},
+		domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 }
 

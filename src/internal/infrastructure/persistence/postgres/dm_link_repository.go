@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -25,11 +26,16 @@ func NewDMLinkRepository(pool *Pool) *DMLinkRepository {
 
 // Create inserts one DM Link with sealed certificate material.
 func (r *DMLinkRepository) Create(ctx context.Context, link dmlink.Link, materialEnc []byte, encKeyID string) error {
-	_, err := r.pool.exec(ctx, sqlDMLinkInsert,
+	clientLinkRaw, err := json.Marshal(link.ClientLink)
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.exec(ctx, sqlDMLinkInsert,
 		link.ID,
 		link.IdentifierID,
 		link.DisplayName,
 		link.Description,
+		clientLinkRaw,
 		string(link.Status),
 		materialEnc,
 		encKeyID,
@@ -141,29 +147,41 @@ func dmLinkListQuery(filter dmlink.ListFilter) (string, []any) {
 }
 
 func scanDMLink(row rowScanner) (dmlink.Link, error) {
-	var link dmlink.Link
+	var (
+		link          dmlink.Link
+		clientLinkRaw []byte
+	)
 	if err := row.Scan(
-		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,
+		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &clientLinkRaw, &link.Status,
 		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
 		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.DeletedAt,
 		&link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy, &link.DeletedBy,
 	); err != nil {
 		return dmlink.Link{}, err
 	}
+	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
+		return dmlink.Link{}, err
+	}
 	return link, nil
 }
 
 func scanDMLinkMaterial(row rowScanner) (dmlink.Link, []byte, string, error) {
-	var link dmlink.Link
-	var materialEnc []byte
-	var encKeyID string
+	var (
+		link          dmlink.Link
+		clientLinkRaw []byte
+		materialEnc   []byte
+		encKeyID      string
+	)
 	if err := row.Scan(
-		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &link.Status,
+		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &clientLinkRaw, &link.Status,
 		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
 		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.DeletedAt,
 		&link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy, &link.DeletedBy,
 		&materialEnc, &encKeyID,
 	); err != nil {
+		return dmlink.Link{}, nil, "", err
+	}
+	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
 		return dmlink.Link{}, nil, "", err
 	}
 	return link, materialEnc, encKeyID, nil

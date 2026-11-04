@@ -92,6 +92,13 @@ func minimalValidConfig() *Config {
 			DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 			DownloadTokenTTL: d("1h"),
 		},
+		DMLinks: DMLinksConfig{
+			ClientLink: DMLinkClientLinkConfig{
+				Mode:   "serial",
+				Device: "/dev/ttyUSB0",
+				Baud:   57600,
+			},
+		},
 		Auth: AuthConfig{
 			Password: AuthPasswordConfig{
 				MaxLength: 128,

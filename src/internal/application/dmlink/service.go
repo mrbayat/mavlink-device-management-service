@@ -43,12 +43,13 @@ type MaterialCipher interface {
 
 // Service runs DM Link use cases.
 type Service struct {
-	repo     port.DMLinkRepository
-	counters port.IdentifierCounterRepository
-	settings CASource
-	issuer   ClientIssuer
-	cipher   MaterialCipher
-	tx       port.Tx
+	repo              port.DMLinkRepository
+	counters          port.IdentifierCounterRepository
+	settings          CASource
+	issuer            ClientIssuer
+	cipher            MaterialCipher
+	tx                port.Tx
+	defaultClientLink domdmlink.ClientLink
 }
 
 // NewService wires the repositories and certificate dependencies supplied by composition.
@@ -59,14 +60,16 @@ func NewService(
 	issuer ClientIssuer,
 	cipher MaterialCipher,
 	tx port.Tx,
+	defaultClientLink domdmlink.ClientLink,
 ) *Service {
 	return &Service{
-		repo:     repo,
-		counters: counters,
-		settings: settings,
-		issuer:   issuer,
-		cipher:   cipher,
-		tx:       tx,
+		repo:              repo,
+		counters:          counters,
+		settings:          settings,
+		issuer:            issuer,
+		cipher:            cipher,
+		tx:                tx,
+		defaultClientLink: defaultClientLink,
 	}
 }
 
@@ -90,6 +93,7 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 			id,
 			displayName,
 			description,
+			s.defaultClientLink,
 			identifierID,
 			issued.Certificate,
 			issued.PrivateKey,

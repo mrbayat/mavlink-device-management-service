@@ -26,6 +26,7 @@ import (
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
+	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
@@ -100,6 +101,11 @@ func Build(cfg *config.Config) (*Root, error) {
 		clientIssuer,
 		settingsCipher,
 		r.pg,
+		domdmlink.ClientLink{
+			Mode:   cfg.DMLinks.ClientLink.Mode,
+			Device: cfg.DMLinks.ClientLink.Device,
+			Baud:   cfg.DMLinks.ClientLink.Baud,
+		},
 	), resp, cfg.List)
 	gcsControllerRepo := postgres.NewGCSControllerRepository(r.pg)
 	gcsControllers := handler.NewGCSControllers(appgcscontroller.NewService(

@@ -319,11 +319,11 @@ WHERE type = $1
 RETURNING value`
 )
 
-const dmLinkColumns = `id, identifier_id, display_name, description, status,
+const dmLinkColumns = `id, identifier_id, display_name, description, client_link, status,
 	material_enc, enc_key_id, fingerprint, not_before, not_after,
 	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
-const dmLinkListColumns = `id, identifier_id, display_name, description, status,
+const dmLinkListColumns = `id, identifier_id, display_name, description, client_link, status,
 	fingerprint, not_before, not_after,
 	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
@@ -332,9 +332,9 @@ const (
 INSERT INTO dm_links (
 	` + dmLinkColumns + `
 ) VALUES (
-	$1, $2, $3, $4, $5,
-	$6, $7, $8, $9, $10,
-	$11, $12, $13, $14, $15, $16, $17, $18
+	$1, $2, $3, $4, $5::jsonb, $6,
+	$7, $8, $9, $10, $11,
+	$12, $13, $14, $15, $16, $17, $18, $19
 )`
 
 	sqlDMLinkList = `
