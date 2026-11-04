@@ -20,7 +20,7 @@ type certBundle struct {
 	clientKey string
 }
 
-func buildConnectionPackageZip(dmLink, gcsController certBundle, gcsConnectorYAML string) ([]byte, error) {
+func buildConnectionPackageZip(dmLink, gcsController certBundle, agentYAML, gcsConnectorYAML string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	write := func(folder, name, content string) error {
@@ -50,6 +50,10 @@ func buildConnectionPackageZip(dmLink, gcsController certBundle, gcsConnectorYAM
 			_ = w.Close()
 			return nil, err
 		}
+	}
+	if err := write(folderDMLink, fileAgentYAML, agentYAML); err != nil {
+		_ = w.Close()
+		return nil, err
 	}
 	if err := write(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
 		_ = w.Close()

@@ -24,10 +24,11 @@ type ListInput struct {
 	Page  int
 }
 
-// Policy is download-link settings and GCS connector.yaml path layout from YAML.
+// Policy is download-link settings and packaged agent/connector YAML layouts from YAML.
 type Policy struct {
 	DownloadURLBase  string
 	DownloadTokenTTL time.Duration
+	Agent            AgentPaths
 	GCSConnector     GCSConnectorPaths
 }
 
@@ -163,6 +164,10 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	if err != nil {
 		return "", err
 	}
+	agentYAML, err := buildAgentYAML(s.policy.Agent, settings.RouterAddress, settings.RouterPort, dmLink)
+	if err != nil {
+		return "", domain.ErrInvalidConnectionPackage
+	}
 	connectorYAML, err := buildGCSConnectorYAML(
 		s.policy.GCSConnector,
 		settings.RouterAddress, settings.RouterPort,
@@ -175,6 +180,7 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	zipBytes, err := buildConnectionPackageZip(
 		certBundle{caPEM: settings.CA.Certificate, clientPEM: dmLink.Certificate, clientKey: dmLink.PrivateKey},
 		certBundle{caPEM: settings.CA.Certificate, clientPEM: gcs.Certificate, clientKey: gcs.PrivateKey},
+		agentYAML,
 		connectorYAML,
 	)
 	if err != nil {

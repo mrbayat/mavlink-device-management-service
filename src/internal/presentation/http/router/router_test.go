@@ -442,6 +442,11 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			appconnection.Policy{
 				DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 				DownloadTokenTTL: time.Hour,
+				Agent: appconnection.AgentPaths{
+					CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
+					CertFile: "/etc/mavlink-device-agent/certs/client.pem",
+					KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+				},
 				GCSConnector: appconnection.GCSConnectorPaths{
 					DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
 					CAFile:   "ca.pem",

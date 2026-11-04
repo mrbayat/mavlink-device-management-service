@@ -377,6 +377,11 @@ func testConnPackagePolicy() appconnection.Policy {
 	return appconnection.Policy{
 		DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 		DownloadTokenTTL: time.Hour,
+		Agent: appconnection.AgentPaths{
+			CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
+			CertFile: "/etc/mavlink-device-agent/certs/client.pem",
+			KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+		},
 		GCSConnector: appconnection.GCSConnectorPaths{
 			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
 			CAFile:   "ca.pem",
@@ -475,7 +480,10 @@ func newConnRefStore() *connRefStore {
 			connTestDrone: {ID: connTestDrone, DisplayName: "alpha-1", Status: domdrone.StatusActive},
 		},
 		links: map[uuid.UUID]domdmlink.Link{
-			connTestLink: {ID: connTestLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
+			connTestLink: {
+				ID: connTestLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
+				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
 			connTestGCS: {

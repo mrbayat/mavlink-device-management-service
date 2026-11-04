@@ -154,6 +154,11 @@ func Build(cfg *config.Config) (*Root, error) {
 		appconnection.Policy{
 			DownloadURLBase:  cfg.ConnectionPackages.DownloadURLBase,
 			DownloadTokenTTL: cfg.ConnectionPackages.DownloadTokenTTL.Duration(),
+			Agent: appconnection.AgentPaths{
+				CAFile:   cfg.ConnectionPackages.Agent.CAFile,
+				CertFile: cfg.ConnectionPackages.Agent.CertFile,
+				KeyFile:  cfg.ConnectionPackages.Agent.KeyFile,
+			},
 			GCSConnector: appconnection.GCSConnectorPaths{
 				DataDir:  cfg.ConnectionPackages.GCSConnector.DataDir,
 				CAFile:   cfg.ConnectionPackages.GCSConnector.CAFile,

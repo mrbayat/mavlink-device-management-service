@@ -336,6 +336,11 @@ func testPackagePolicy() appconnection.Policy {
 	return appconnection.Policy{
 		DownloadURLBase:  testDownloadURLBase,
 		DownloadTokenTTL: time.Hour,
+		Agent: appconnection.AgentPaths{
+			CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
+			CertFile: "/etc/mavlink-device-agent/certs/client.pem",
+			KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+		},
 		GCSConnector: appconnection.GCSConnectorPaths{
 			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
 			CAFile:   "ca.pem",
@@ -365,7 +370,10 @@ func activeRefs() *refStore {
 			testDrone: {ID: testDrone, DisplayName: "alpha-1", Status: domdrone.StatusActive},
 		},
 		links: map[uuid.UUID]domdmlink.Link{
-			testLink: {ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive},
+			testLink: {
+				ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
+				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
 			testGCS: {
@@ -457,6 +465,23 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 	for path, content := range want {
 		if got[path] != content {
 			t.Fatalf("%s=%q want %q", path, got[path], content)
+		}
+	}
+	agent := got["dm_link/agent.yaml"]
+	for _, wantLine := range []string{
+		"router: mavlink.router.local:8086",
+		"server_name: mavlink.router.local",
+		"ca_file: /etc/mavlink-device-agent/certs/ca.pem",
+		"cert_file: /etc/mavlink-device-agent/certs/client.pem",
+		"key_file: /etc/mavlink-device-agent/certs/client.key",
+		"id: " + testLink.String(),
+		"mode: serial",
+		"device: /dev/ttyUSB0",
+		"baud: 57600",
+		"identifier: 1000",
+	} {
+		if !strings.Contains(agent, wantLine) {
+			t.Fatalf("agent.yaml missing %q\n%s", wantLine, agent)
 		}
 	}
 	connector := got["gcs_controller/connector.yaml"]

@@ -54,11 +54,19 @@ type SoftwarePackagesConfig struct {
 	MaxUploadBytes int64 `yaml:"max_upload_bytes"`
 }
 
-// ConnectionPackagesConfig is download-link base URL, Redis token TTL, and connector.yaml layout.
+// ConnectionPackagesConfig is download-link base URL, Redis token TTL, and packaged YAML layouts.
 type ConnectionPackagesConfig struct {
 	DownloadURLBase  string                    `yaml:"download_url_base"`
 	DownloadTokenTTL Duration                  `yaml:"download_token_ttl"`
+	Agent            AgentPackageConfig        `yaml:"agent"`
 	GCSConnector     GCSConnectorPackageConfig `yaml:"gcs_connector"`
+}
+
+// AgentPackageConfig is the Linux cert paths written into agent.yaml.
+type AgentPackageConfig struct {
+	CAFile   string `yaml:"ca_file"`
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
 }
 
 // GCSConnectorPackageConfig is the Windows ProgramData layout written into connector.yaml.
@@ -301,6 +309,9 @@ func (c *Config) Validate(env string) error {
 	}
 	v.requireAbsoluteHTTPURL("connection_packages.download_url_base", c.ConnectionPackages.DownloadURLBase)
 	v.requireDuration("connection_packages.download_token_ttl", c.ConnectionPackages.DownloadTokenTTL)
+	v.requireString("connection_packages.agent.ca_file", c.ConnectionPackages.Agent.CAFile)
+	v.requireString("connection_packages.agent.cert_file", c.ConnectionPackages.Agent.CertFile)
+	v.requireString("connection_packages.agent.key_file", c.ConnectionPackages.Agent.KeyFile)
 	v.requireString("connection_packages.gcs_connector.data_dir", c.ConnectionPackages.GCSConnector.DataDir)
 	v.requireString("connection_packages.gcs_connector.ca_file", c.ConnectionPackages.GCSConnector.CAFile)
 	v.requireString("connection_packages.gcs_connector.cert_file", c.ConnectionPackages.GCSConnector.CertFile)
