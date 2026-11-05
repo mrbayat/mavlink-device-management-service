@@ -85,8 +85,9 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 		{controller: domgcscontroller.Controller{DisplayName: "ctrl-2", Status: domgcscontroller.StatusActive, IdentifierID: 3}},
 	}}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
+	online := true
 	got, err := svc.List(context.Background(), appgcscontroller.ListInput{
-		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "ctrl", IdentifierID: 0,
+		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "ctrl", IdentifierID: 0, Online: &online,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +97,9 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 	}
 	if repo.last.Status != domgcscontroller.StatusActive || repo.last.DisplayName != "ctrl" {
 		t.Fatalf("filter=%+v", repo.last)
+	}
+	if repo.last.Online == nil || !*repo.last.Online {
+		t.Fatalf("online filter=%v", repo.last.Online)
 	}
 	if repo.last.Limit != 1 || repo.last.Offset != 1 {
 		t.Fatalf("page=%+v", repo.last)

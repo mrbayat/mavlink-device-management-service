@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"mavlink-device-management-service/internal/domain/dmlink"
-	dompresence "mavlink-device-management-service/internal/domain/presence"
 )
 
 // CreateDMLinkRequest is the create body. Extra fields are rejected by binding.
@@ -26,17 +25,6 @@ type DMLinkClientLinkResponse struct {
 	Baud   int    `json:"baud"`
 }
 
-// DMLinkPresenceResponse is the latest known presence for hover/list UI.
-type DMLinkPresenceResponse struct {
-	Online               bool    `json:"online"`
-	CurrentSessionID     *string `json:"current_session_id"`
-	RouterInstanceID     *string `json:"router_instance_id"`
-	LastConnectedAt      *string `json:"last_connected_at"`
-	LastDisconnectedAt   *string `json:"last_disconnected_at"`
-	LastDisconnectReason *string `json:"last_disconnect_reason"`
-	UpdatedAt            *string `json:"updated_at"`
-}
-
 // DMLinkResponse is one DM Link on the wire (no PEM or sealed material).
 type DMLinkResponse struct {
 	ID              string                   `json:"id"`
@@ -55,7 +43,7 @@ type DMLinkResponse struct {
 	CreatedBy       string                   `json:"created_by"`
 	UpdatedBy       string                   `json:"updated_by"`
 	DeactivatedBy   *string                  `json:"deactivated_by"`
-	Presence        *DMLinkPresenceResponse  `json:"presence,omitempty"`
+	Presence        *PresenceResponse        `json:"presence,omitempty"`
 }
 
 // DMLinkListResponse is a page of DM Links.
@@ -106,27 +94,8 @@ func FromDMLinks(items []dmlink.Link) []DMLinkResponse {
 	out := make([]DMLinkResponse, 0, len(items))
 	for _, item := range items {
 		resp := FromDMLink(item)
-		resp.Presence = fromDMLinkPresence(item.Presence)
+		resp.Presence = FromPresence(item.Presence)
 		out = append(out, resp)
-	}
-	return out
-}
-
-func fromDMLinkPresence(st *dompresence.EndpointStatus) *DMLinkPresenceResponse {
-	if st == nil {
-		return &DMLinkPresenceResponse{Online: false}
-	}
-	out := &DMLinkPresenceResponse{
-		Online:               st.Online,
-		CurrentSessionID:     uuidStringPtr(st.CurrentSessionID),
-		RouterInstanceID:     uuidStringPtr(st.RouterInstanceID),
-		LastConnectedAt:      rfc3339UTCPtr(st.LastConnectedAt),
-		LastDisconnectedAt:   rfc3339UTCPtr(st.LastDisconnectedAt),
-		LastDisconnectReason: st.LastDisconnectReason,
-	}
-	if !st.UpdatedAt.IsZero() {
-		s := rfc3339UTC(st.UpdatedAt)
-		out.UpdatedAt = &s
 	}
 	return out
 }

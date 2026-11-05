@@ -22,6 +22,7 @@ type ListInput struct {
 	Status       string
 	DisplayName  string
 	IdentifierID int64
+	Online       *bool // nil = no presence filter
 }
 
 // ClientIssuer mints client certificates signed by the ops CA.
@@ -202,6 +203,7 @@ func listFilter(in ListInput) (domgcscontroller.ListFilter, error) {
 		Status:       status,
 		DisplayName:  strings.TrimSpace(in.DisplayName),
 		IdentifierID: in.IdentifierID,
+		Online:       in.Online,
 		Limit:        in.Limit,
 		Offset:       (in.Page - 1) * in.Limit,
 	}, nil

@@ -15,16 +15,22 @@ func TestGCSControllerListQuery_FiltersAndOrder(t *testing.T) {
 		Limit:        20,
 		Offset:       40,
 	})
-	if !strings.Contains(q, "deleted_at IS NULL") {
+	if !strings.Contains(q, "gcs_controllers.deleted_at IS NULL") {
 		t.Fatalf("soft-delete filter: %s", q)
 	}
-	if !strings.Contains(q, "ORDER BY created_at ASC, id ASC") {
+	if !strings.Contains(q, "LEFT JOIN presence_endpoint_status pes") {
+		t.Fatalf("presence join: %s", q)
+	}
+	if !strings.Contains(q, "endpoint_type = 'gcs_controller'") {
+		t.Fatalf("endpoint type: %s", q)
+	}
+	if !strings.Contains(q, "ORDER BY COALESCE(pes.online, FALSE) DESC, gcs_controllers.created_at ASC, gcs_controllers.id ASC") {
 		t.Fatalf("order: %s", q)
 	}
-	if !strings.Contains(q, "status = $") || !strings.Contains(q, "identifier_id = $") {
+	if !strings.Contains(q, "gcs_controllers.status = $") || !strings.Contains(q, "gcs_controllers.identifier_id = $") {
 		t.Fatalf("exact filters: %s", q)
 	}
-	if !strings.Contains(q, `display_name LIKE $`) || !strings.Contains(q, `ESCAPE '\'`) {
+	if !strings.Contains(q, `gcs_controllers.display_name LIKE $`) || !strings.Contains(q, `ESCAPE '\'`) {
 		t.Fatalf("like filter: %s", q)
 	}
 	if strings.Contains(q, "material_enc") || strings.Contains(q, "enc_key_id") {
@@ -38,10 +44,33 @@ func TestGCSControllerListQuery_FiltersAndOrder(t *testing.T) {
 	}
 }
 
+func TestGCSControllerListQuery_OnlineFilter(t *testing.T) {
+	on := true
+	q, args := gcsControllerListQuery(domgcscontroller.ListFilter{Online: &on, Limit: 10, Offset: 0})
+	if !strings.Contains(q, "pes.online = $") {
+		t.Fatalf("online=true filter: %s", q)
+	}
+	if args[0] != true || args[1] != 10 || args[2] != 0 {
+		t.Fatalf("args=%v", args)
+	}
+
+	off := false
+	q, args = gcsControllerListQuery(domgcscontroller.ListFilter{Online: &off, Limit: 5, Offset: 0})
+	if !strings.Contains(q, "COALESCE(pes.online, FALSE) = $") {
+		t.Fatalf("online=false filter: %s", q)
+	}
+	if args[0] != false {
+		t.Fatalf("args=%v", args)
+	}
+}
+
 func TestGCSControllerListQuery_NoFilters(t *testing.T) {
 	q, args := gcsControllerListQuery(domgcscontroller.ListFilter{Limit: 10, Offset: 0})
-	if !strings.Contains(q, "WHERE deleted_at IS NULL") {
+	if !strings.Contains(q, "WHERE gcs_controllers.deleted_at IS NULL") {
 		t.Fatalf("soft-delete filter: %s", q)
+	}
+	if strings.Contains(q, "pes.online =") || strings.Contains(q, "COALESCE(pes.online, FALSE) =") {
+		t.Fatalf("unexpected online filter: %s", q)
 	}
 	if args[0] != 10 || args[1] != 0 {
 		t.Fatalf("args=%v", args)

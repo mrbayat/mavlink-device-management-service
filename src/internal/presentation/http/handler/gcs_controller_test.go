@@ -17,6 +17,7 @@ import (
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	"mavlink-device-management-service/internal/presentation/http/dto"
 	"mavlink-device-management-service/internal/presentation/http/middleware"
@@ -109,8 +110,71 @@ func TestGCSControllersList_OK(t *testing.T) {
 	if got.Items[0].DisplayName != "ctrl-1" || got.Items[0].DaysUntilExpiry < 9 {
 		t.Fatalf("item=%+v", got.Items[0])
 	}
+	if got.Items[0].Presence == nil || got.Items[0].Presence.Online {
+		t.Fatalf("presence=%+v", got.Items[0].Presence)
+	}
 	if strings.Contains(rec.Body.String(), "material_enc") {
 		t.Fatalf("list must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestGCSControllersList_RejectsBadOnline(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newGCSControllersHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?online=maybe", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGCSControllersList_OnlineFilter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	session := uuid.Must(uuid.NewV7())
+	now := time.Now().UTC()
+	repo := &memGCSControllersRepo{rows: []storedGCSControllerRow{
+		{controller: domgcscontroller.Controller{
+			ID: uuid.Must(uuid.NewV7()), DisplayName: "offline-ctrl", Status: domgcscontroller.StatusActive,
+			IdentifierID: 1000, Fingerprint: strings.Repeat("ab", 32),
+			NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(0, 0, 10),
+			CreatedBy: testActor, UpdatedBy: testActor,
+		}},
+		{controller: domgcscontroller.Controller{
+			ID: uuid.Must(uuid.NewV7()), DisplayName: "online-ctrl", Status: domgcscontroller.StatusActive,
+			IdentifierID: 1001, Fingerprint: strings.Repeat("cd", 32),
+			NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(0, 0, 10),
+			CreatedBy: testActor, UpdatedBy: testActor,
+			Presence: &dompresence.EndpointStatus{
+				Online: true, CurrentSessionID: &session, UpdatedAt: now,
+			},
+		}},
+	}}
+	h := NewGCSControllers(
+		appgcscontroller.NewService(repo, &memIdentifierCounters{next: domgcscontroller.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/gcs-controllers?online=true&limit=20&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.GCSControllerListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].DisplayName != "online-ctrl" {
+		t.Fatalf("items=%+v", got.Items)
+	}
+	if got.Items[0].Presence == nil || !got.Items[0].Presence.Online {
+		t.Fatalf("presence=%+v", got.Items[0].Presence)
 	}
 }
 
@@ -434,7 +498,15 @@ func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.
 		if filter.IdentifierID > 0 && row.controller.IdentifierID != filter.IdentifierID {
 			continue
 		}
-		out = append(out, row.controller)
+		online := row.controller.Presence != nil && row.controller.Presence.Online
+		if filter.Online != nil && *filter.Online != online {
+			continue
+		}
+		item := row.controller
+		if item.Presence == nil {
+			item.Presence = &dompresence.EndpointStatus{Online: false}
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

@@ -186,6 +186,11 @@ func (h *GCSControllers) parseListQuery(c *gin.Context) (appgcscontroller.ListIn
 		}
 		in.IdentifierID = n
 	}
+	online, ok := parseOptionalOnline(c.Query("online"))
+	if !ok {
+		return appgcscontroller.ListInput{}, false
+	}
+	in.Online = online
 	return in, true
 }
 

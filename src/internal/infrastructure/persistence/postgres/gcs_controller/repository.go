@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
+	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 )
 
 // GCSControllerRepository is the PostgreSQL GCSControllerRepository port.
@@ -97,7 +99,7 @@ func (r *GCSControllerRepository) GetMaterial(ctx context.Context, id uuid.UUID)
 	return controller, materialEnc, encKeyID, err
 }
 
-// List returns a page ordered by created_at then id. Sealed material is not loaded.
+// List returns a page with presence status, online-first then created_at/id.
 func (r *GCSControllerRepository) List(ctx context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
 	q, args := gcsControllerListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
@@ -105,7 +107,7 @@ func (r *GCSControllerRepository) List(ctx context.Context, filter domgcscontrol
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domgcscontroller.Controller, error) {
-		return scanGCSController(row)
+		return scanGCSControllerWithPresence(row)
 	})
 }
 
@@ -122,8 +124,8 @@ func (r *GCSControllerRepository) ListAll(ctx context.Context) ([]domgcscontroll
 
 func gcsControllerListQuery(filter domgcscontroller.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlGCSControllerList)
-	args := make([]any, 0, 5)
+	b.WriteString(sqlGCSControllerListWithPresence)
+	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
 		b.WriteString(" AND ")
@@ -132,15 +134,25 @@ func gcsControllerListQuery(filter domgcscontroller.ListFilter) (string, []any) 
 		n++
 	}
 	if filter.Status != "" {
-		and("status = $%d", string(filter.Status))
+		and("gcs_controllers.status = $%d", string(filter.Status))
 	}
 	if filter.DisplayName != "" {
-		and(`display_name LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.DisplayName))
+		and(`gcs_controllers.display_name LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.DisplayName))
 	}
 	if filter.IdentifierID > 0 {
-		and("identifier_id = $%d", filter.IdentifierID)
+		and("gcs_controllers.identifier_id = $%d", filter.IdentifierID)
 	}
-	fmt.Fprintf(&b, " ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n, n+1)
+	if filter.Online != nil {
+		if *filter.Online {
+			and("pes.online = $%d", true)
+		} else {
+			and("COALESCE(pes.online, FALSE) = $%d", false)
+		}
+	}
+	fmt.Fprintf(&b,
+		" ORDER BY COALESCE(pes.online, FALSE) DESC, gcs_controllers.created_at ASC, gcs_controllers.id ASC LIMIT $%d OFFSET $%d",
+		n, n+1,
+	)
 	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
 }
@@ -156,6 +168,50 @@ func scanGCSController(row pg.RowScanner) (domgcscontroller.Controller, error) {
 	); err != nil {
 		return domgcscontroller.Controller{}, err
 	}
+	return controller, nil
+}
+
+func scanGCSControllerWithPresence(row pg.RowScanner) (domgcscontroller.Controller, error) {
+	var (
+		controller           domgcscontroller.Controller
+		online               bool
+		currentSessionID     *uuid.UUID
+		routerInstanceID     *uuid.UUID
+		lastConnectedAt      *time.Time
+		lastDisconnectedAt   *time.Time
+		lastDisconnectReason *string
+		presenceUpdatedAt    *time.Time
+	)
+	if err := row.Scan(
+		&controller.ID, &controller.IdentifierID, &controller.DisplayName, &controller.Description,
+		&controller.IP, &controller.Port, &controller.Status,
+		&controller.Fingerprint, &controller.NotBefore, &controller.NotAfter,
+		&controller.CreatedAt, &controller.UpdatedAt, &controller.DeactivatedAt, &controller.DeletedAt,
+		&controller.CreatedBy, &controller.UpdatedBy, &controller.DeactivatedBy, &controller.DeletedBy,
+		&online,
+		&currentSessionID,
+		&routerInstanceID,
+		&lastConnectedAt,
+		&lastDisconnectedAt,
+		&lastDisconnectReason,
+		&presenceUpdatedAt,
+	); err != nil {
+		return domgcscontroller.Controller{}, err
+	}
+	st := &dompresence.EndpointStatus{
+		EndpointType:         dompresence.TypeGCSController,
+		EndpointID:           controller.ID,
+		Online:               online,
+		CurrentSessionID:     currentSessionID,
+		RouterInstanceID:     routerInstanceID,
+		LastConnectedAt:      lastConnectedAt,
+		LastDisconnectedAt:   lastDisconnectedAt,
+		LastDisconnectReason: lastDisconnectReason,
+	}
+	if presenceUpdatedAt != nil {
+		st.UpdatedAt = presenceUpdatedAt.UTC()
+	}
+	controller.Presence = st
 	return controller, nil
 }
 

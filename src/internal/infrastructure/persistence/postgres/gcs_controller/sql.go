@@ -8,6 +8,20 @@ const gcsControllerListColumns = `id, identifier_id, display_name, description, 
 	fingerprint, not_before, not_after,
 	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
+const gcsControllerListColumnsQualified = `gcs_controllers.id, gcs_controllers.identifier_id, gcs_controllers.display_name,
+	gcs_controllers.description, gcs_controllers.ip, gcs_controllers.port, gcs_controllers.status,
+	gcs_controllers.fingerprint, gcs_controllers.not_before, gcs_controllers.not_after,
+	gcs_controllers.created_at, gcs_controllers.updated_at, gcs_controllers.deactivated_at, gcs_controllers.deleted_at,
+	gcs_controllers.created_by, gcs_controllers.updated_by, gcs_controllers.deactivated_by, gcs_controllers.deleted_by`
+
+const presenceListColumns = `COALESCE(pes.online, FALSE),
+	pes.current_session_id,
+	pes.router_instance_id,
+	pes.last_connected_at,
+	pes.last_disconnected_at,
+	pes.last_disconnect_reason,
+	pes.updated_at`
+
 const (
 	sqlGCSControllerInsert = `
 INSERT INTO gcs_controllers (
@@ -22,6 +36,15 @@ INSERT INTO gcs_controllers (
 SELECT ` + gcsControllerListColumns + `
 FROM gcs_controllers
 WHERE deleted_at IS NULL`
+
+	sqlGCSControllerListWithPresence = `
+SELECT ` + gcsControllerListColumnsQualified + `,
+	` + presenceListColumns + `
+FROM gcs_controllers
+LEFT JOIN presence_endpoint_status pes
+  ON pes.endpoint_id = gcs_controllers.id
+ AND pes.endpoint_type = 'gcs_controller'
+WHERE gcs_controllers.deleted_at IS NULL`
 
 	sqlGCSControllerListAll = `
 SELECT ` + gcsControllerListColumns + `
