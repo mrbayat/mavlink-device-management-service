@@ -160,6 +160,21 @@ func TestList_PagesItems(t *testing.T) {
 	}
 }
 
+func TestList_ForwardsPresenceStatusFilter(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	_, err := svc.List(context.Background(), appconnection.ListInput{
+		Limit: 10, Page: 1, PresenceStatus: domconnection.PresenceStatusPartial,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.last.PresenceStatus != domconnection.PresenceStatusPartial {
+		t.Fatalf("last filter=%+v", repo.last)
+	}
+}
+
 func TestDeactivateActivate_TogglesStatus(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
@@ -544,6 +559,7 @@ func withDeletedGCS() *refStore {
 
 type memConnections struct {
 	rows []domconnection.Connection
+	last domconnection.ListFilter
 }
 
 func (m *memConnections) Create(_ context.Context, c domconnection.Connection) error {
@@ -581,6 +597,7 @@ func (m *memConnections) Get(_ context.Context, id uuid.UUID) (domconnection.Con
 }
 
 func (m *memConnections) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	m.last = filter
 	out := make([]domconnection.ListItem, 0, len(m.rows))
 	for _, row := range m.rows {
 		out = append(out, domconnection.ListItem{

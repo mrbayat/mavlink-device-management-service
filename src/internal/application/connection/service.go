@@ -18,10 +18,11 @@ import (
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
 
-// ListInput is one page of connections.
+// ListInput is one page of connections plus optional presence summary filter.
 type ListInput struct {
-	Limit int
-	Page  int
+	PresenceStatus domconnection.PresenceStatus // empty = no presence filter
+	Limit          int
+	Page           int
 }
 
 // Policy is download-link settings and packaged agent/connector YAML layouts from YAML.
@@ -117,11 +118,12 @@ func (s *Service) Create(
 	return got, nil
 }
 
-// List returns one page of connections with endpoint display fields.
+// List returns one page of connections with endpoint display fields and presence.
 func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListItem, error) {
 	return s.repo.List(ctx, domconnection.ListFilter{
-		Limit:  in.Limit,
-		Offset: (in.Page - 1) * in.Limit,
+		PresenceStatus: in.PresenceStatus,
+		Limit:          in.Limit,
+		Offset:         (in.Page - 1) * in.Limit,
 	})
 }
 

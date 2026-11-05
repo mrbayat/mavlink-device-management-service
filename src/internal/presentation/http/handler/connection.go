@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -166,6 +167,13 @@ func (h *Connections) parseListQuery(c *gin.Context) (appconnection.ListInput, b
 			return appconnection.ListInput{}, false
 		}
 		in.Page = n
+	}
+	if raw := strings.TrimSpace(c.Query("presence_status")); raw != "" {
+		ps, err := domconnection.ParsePresenceStatus(raw)
+		if err != nil {
+			return appconnection.ListInput{}, false
+		}
+		in.PresenceStatus = ps
 	}
 	return in, true
 }

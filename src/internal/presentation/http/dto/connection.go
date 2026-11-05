@@ -33,19 +33,22 @@ type ConnectionResponse struct {
 
 // ConnectionListItemResponse is one connection on the list wire.
 type ConnectionListItemResponse struct {
-	ID                        string `json:"id"`
-	DroneID                   string `json:"drone_id"`
-	DMLinkID                  string `json:"dm_link_id"`
-	GCSControllerID           string `json:"gcs_controller_id"`
-	Status                    string `json:"status"`
-	CreatedAt                 string `json:"created_at"`
-	UpdatedAt                 string `json:"updated_at"`
-	DroneDisplayName          string `json:"drone_display_name"`
-	DroneType                 string `json:"drone_type"`
-	DMLinkDisplayName         string `json:"dm_link_display_name"`
-	DMLinkIdentifierID        int64  `json:"dm_link_identifier_id"`
-	GCSControllerDisplayName  string `json:"gcs_controller_display_name"`
-	GCSControllerIdentifierID int64  `json:"gcs_controller_identifier_id"`
+	ID                        string            `json:"id"`
+	DroneID                   string            `json:"drone_id"`
+	DMLinkID                  string            `json:"dm_link_id"`
+	GCSControllerID           string            `json:"gcs_controller_id"`
+	Status                    string            `json:"status"`
+	PresenceStatus            string            `json:"presence_status"`
+	CreatedAt                 string            `json:"created_at"`
+	UpdatedAt                 string            `json:"updated_at"`
+	DroneDisplayName          string            `json:"drone_display_name"`
+	DroneType                 string            `json:"drone_type"`
+	DMLinkDisplayName         string            `json:"dm_link_display_name"`
+	DMLinkIdentifierID        int64             `json:"dm_link_identifier_id"`
+	GCSControllerDisplayName  string            `json:"gcs_controller_display_name"`
+	GCSControllerIdentifierID int64             `json:"gcs_controller_identifier_id"`
+	DMLinkPresence            *PresenceResponse `json:"dm_link_presence"`
+	GCSControllerPresence     *PresenceResponse `json:"gcs_controller_presence"`
 }
 
 // ConnectionListResponse is a page of connections.
@@ -73,7 +76,7 @@ func FromConnection(c connection.Connection) ConnectionResponse {
 	}
 }
 
-// FromConnectionListItem maps a list row to the HTTP body.
+// FromConnectionListItem maps a list row to the HTTP body with presence always set.
 func FromConnectionListItem(item connection.ListItem) ConnectionListItemResponse {
 	return ConnectionListItemResponse{
 		ID:                        item.ID.String(),
@@ -81,6 +84,7 @@ func FromConnectionListItem(item connection.ListItem) ConnectionListItemResponse
 		DMLinkID:                  item.DMLinkID.String(),
 		GCSControllerID:           item.GCSControllerID.String(),
 		Status:                    string(item.Status),
+		PresenceStatus:            string(item.PresenceStatus),
 		CreatedAt:                 rfc3339UTC(item.CreatedAt),
 		UpdatedAt:                 rfc3339UTC(item.UpdatedAt),
 		DroneDisplayName:          item.DroneDisplayName,
@@ -89,6 +93,8 @@ func FromConnectionListItem(item connection.ListItem) ConnectionListItemResponse
 		DMLinkIdentifierID:        item.DMLinkIdentifierID,
 		GCSControllerDisplayName:  item.GCSControllerDisplayName,
 		GCSControllerIdentifierID: item.GCSControllerIdentifierID,
+		DMLinkPresence:            FromPresence(item.DMLinkPresence),
+		GCSControllerPresence:     FromPresence(item.GCSControllerPresence),
 	}
 }
 

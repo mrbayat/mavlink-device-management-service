@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
 )
 
 const maxDescription = 200
@@ -21,10 +22,11 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
-// ListFilter is the repository page. Search filters are reserved for later.
+// ListFilter is the repository page plus optional presence summary filter.
 type ListFilter struct {
-	Limit  int
-	Offset int
+	PresenceStatus PresenceStatus // empty = no presence filter
+	Limit          int
+	Offset         int
 }
 
 // ListItem is one connection row enriched with endpoint display fields.
@@ -43,6 +45,9 @@ type ListItem struct {
 	DMLinkIdentifierID        int64
 	GCSControllerDisplayName  string
 	GCSControllerIdentifierID int64
+	PresenceStatus            PresenceStatus
+	DMLinkPresence            *dompresence.EndpointStatus
+	GCSControllerPresence     *dompresence.EndpointStatus
 }
 
 // Connection links one drone, DM Link, and GCS Controller.

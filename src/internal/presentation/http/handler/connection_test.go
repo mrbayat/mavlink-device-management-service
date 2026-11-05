@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -133,12 +135,15 @@ func TestConnectionsGet_NotFound(t *testing.T) {
 func TestConnectionsList_OK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
+	session := uuid.Must(uuid.NewV7())
+	reason := "stale"
 	repo := &memConnectionsRepo{list: []domconnection.ListItem{{
 		ID:                        uuid.MustParse("01900000-0000-7000-8000-0000000000c1"),
 		DroneID:                   connTestDrone,
 		DMLinkID:                  connTestLink,
 		GCSControllerID:           connTestGCS,
 		Status:                    domconnection.StatusActive,
+		PresenceStatus:            domconnection.PresenceStatusPartial,
 		CreatedAt:                 now,
 		UpdatedAt:                 now,
 		DroneDisplayName:          "alpha-1",
@@ -147,6 +152,12 @@ func TestConnectionsList_OK(t *testing.T) {
 		DMLinkIdentifierID:        1000,
 		GCSControllerDisplayName:  "ctrl-1",
 		GCSControllerIdentifierID: 1000,
+		DMLinkPresence: &dompresence.EndpointStatus{
+			Online: true, CurrentSessionID: &session, UpdatedAt: now,
+		},
+		GCSControllerPresence: &dompresence.EndpointStatus{
+			Online: false, LastDisconnectedAt: &now, LastDisconnectReason: &reason, UpdatedAt: now,
+		},
 	}}}
 	h := NewConnections(
 		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
@@ -175,6 +186,112 @@ func TestConnectionsList_OK(t *testing.T) {
 	}
 	if item.GCSControllerDisplayName != "ctrl-1" || item.DroneID != connTestDrone.String() {
 		t.Fatalf("item=%+v", item)
+	}
+	if item.PresenceStatus != "partial" {
+		t.Fatalf("presence_status=%q", item.PresenceStatus)
+	}
+	if item.DMLinkPresence == nil || !item.DMLinkPresence.Online || item.DMLinkPresence.CurrentSessionID == nil {
+		t.Fatalf("dm_link_presence=%+v", item.DMLinkPresence)
+	}
+	if item.GCSControllerPresence == nil || item.GCSControllerPresence.Online || item.GCSControllerPresence.LastDisconnectReason == nil {
+		t.Fatalf("gcs_controller_presence=%+v", item.GCSControllerPresence)
+	}
+	if !strings.Contains(rec.Body.String(), `"dm_link_presence"`) || !strings.Contains(rec.Body.String(), `"gcs_controller_presence"`) {
+		t.Fatalf("body missing presence objects: %s", rec.Body.String())
+	}
+}
+
+func TestConnectionsList_RejectsBadPresenceStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _, _ := newConnectionsHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/connections?presence_status=maybe", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestConnectionsList_PresenceStatusFilter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	session := uuid.Must(uuid.NewV7())
+	online := &dompresence.EndpointStatus{Online: true, CurrentSessionID: &session, UpdatedAt: now}
+	offline := &dompresence.EndpointStatus{Online: false}
+	repo := &memConnectionsRepo{list: []domconnection.ListItem{
+		presenceListItem("01900000-0000-7000-8000-0000000000c1", domconnection.PresenceStatusOffline, now, offline, offline),
+		presenceListItem("01900000-0000-7000-8000-0000000000c2", domconnection.PresenceStatusOnline, now, online, online),
+		presenceListItem("01900000-0000-7000-8000-0000000000c3", domconnection.PresenceStatusPartial, now, online, offline),
+	}}
+	h := NewConnections(
+		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/connections?presence_status=online&limit=20&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.ConnectionListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].PresenceStatus != "online" {
+		t.Fatalf("items=%+v", got.Items)
+	}
+	if got.Items[0].DMLinkPresence == nil || !got.Items[0].DMLinkPresence.Online {
+		t.Fatalf("dm presence=%+v", got.Items[0].DMLinkPresence)
+	}
+	if got.Items[0].GCSControllerPresence == nil || !got.Items[0].GCSControllerPresence.Online {
+		t.Fatalf("gcs presence=%+v", got.Items[0].GCSControllerPresence)
+	}
+}
+
+func TestConnectionsList_SortsByPresenceSeverity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	older := now.Add(-time.Hour)
+	session := uuid.Must(uuid.NewV7())
+	online := &dompresence.EndpointStatus{Online: true, CurrentSessionID: &session}
+	offline := &dompresence.EndpointStatus{Online: false}
+	repo := &memConnectionsRepo{list: []domconnection.ListItem{
+		presenceListItem("01900000-0000-7000-8000-0000000000c1", domconnection.PresenceStatusOffline, older, offline, offline),
+		presenceListItem("01900000-0000-7000-8000-0000000000c2", domconnection.PresenceStatusOnline, now, online, online),
+		presenceListItem("01900000-0000-7000-8000-0000000000c3", domconnection.PresenceStatusPartial, older, online, offline),
+	}}
+	h := NewConnections(
+		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/connections?limit=20&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.ConnectionListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 3 {
+		t.Fatalf("items=%+v", got.Items)
+	}
+	want := []string{"online", "partial", "offline"}
+	for i, status := range want {
+		if got.Items[i].PresenceStatus != status {
+			t.Fatalf("order[%d]=%q want %q items=%+v", i, got.Items[i].PresenceStatus, status, got.Items)
+		}
 	}
 }
 
@@ -426,30 +543,96 @@ func (m *memConnectionsRepo) Get(_ context.Context, id uuid.UUID) (domconnection
 }
 
 func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+	var out []domconnection.ListItem
 	if len(m.list) > 0 {
-		out := m.list
-		if filter.Offset >= len(out) {
-			return nil, nil
+		out = append(out, m.list...)
+	} else {
+		out = make([]domconnection.ListItem, 0, len(m.rows))
+		for _, row := range m.rows {
+			out = append(out, domconnection.ListItem{
+				ID:              row.ID,
+				DroneID:         row.DroneID,
+				DMLinkID:        row.DMLinkID,
+				GCSControllerID: row.GCSControllerID,
+				Status:          row.Status,
+				CreatedAt:       row.CreatedAt,
+				UpdatedAt:       row.UpdatedAt,
+			})
 		}
-		end := filter.Offset + filter.Limit
-		if end > len(out) {
-			end = len(out)
+	}
+	filtered := make([]domconnection.ListItem, 0, len(out))
+	for _, item := range out {
+		item = ensureConnectionListPresence(item)
+		if filter.PresenceStatus != "" && item.PresenceStatus != filter.PresenceStatus {
+			continue
 		}
-		return out[filter.Offset:end], nil
+		filtered = append(filtered, item)
 	}
-	out := make([]domconnection.ListItem, 0, len(m.rows))
-	for _, row := range m.rows {
-		out = append(out, domconnection.ListItem{
-			ID:              row.ID,
-			DroneID:         row.DroneID,
-			DMLinkID:        row.DMLinkID,
-			GCSControllerID: row.GCSControllerID,
-			Status:          row.Status,
-			CreatedAt:       row.CreatedAt,
-			UpdatedAt:       row.UpdatedAt,
-		})
+	sort.SliceStable(filtered, func(i, j int) bool {
+		si, sj := presenceSeverity(filtered[i].PresenceStatus), presenceSeverity(filtered[j].PresenceStatus)
+		if si != sj {
+			return si < sj
+		}
+		if !filtered[i].CreatedAt.Equal(filtered[j].CreatedAt) {
+			return filtered[i].CreatedAt.Before(filtered[j].CreatedAt)
+		}
+		return filtered[i].ID.String() < filtered[j].ID.String()
+	})
+	if filter.Offset >= len(filtered) {
+		return nil, nil
 	}
-	return out, nil
+	end := filter.Offset + filter.Limit
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	return filtered[filter.Offset:end], nil
+}
+
+func presenceListItem(
+	id string,
+	status domconnection.PresenceStatus,
+	at time.Time,
+	dm, gcs *dompresence.EndpointStatus,
+) domconnection.ListItem {
+	return domconnection.ListItem{
+		ID:                    uuid.MustParse(id),
+		DroneID:               connTestDrone,
+		DMLinkID:              connTestLink,
+		GCSControllerID:       connTestGCS,
+		Status:                domconnection.StatusActive,
+		PresenceStatus:        status,
+		CreatedAt:             at,
+		UpdatedAt:             at,
+		DMLinkPresence:        dm,
+		GCSControllerPresence: gcs,
+	}
+}
+
+func ensureConnectionListPresence(item domconnection.ListItem) domconnection.ListItem {
+	if item.DMLinkPresence == nil {
+		item.DMLinkPresence = &dompresence.EndpointStatus{Online: false}
+	}
+	if item.GCSControllerPresence == nil {
+		item.GCSControllerPresence = &dompresence.EndpointStatus{Online: false}
+	}
+	if item.PresenceStatus == "" {
+		item.PresenceStatus = domconnection.DerivePresenceStatus(
+			item.DMLinkPresence.Online,
+			item.GCSControllerPresence.Online,
+		)
+	}
+	return item
+}
+
+func presenceSeverity(status domconnection.PresenceStatus) int {
+	switch status {
+	case domconnection.PresenceStatusOnline:
+		return 0
+	case domconnection.PresenceStatusPartial:
+		return 1
+	default:
+		return 2
+	}
 }
 
 func (m *memConnectionsRepo) ListAll(context.Context) ([]domconnection.Connection, error) {
@@ -520,7 +703,7 @@ func newConnPackageRefStore(t *testing.T) *connPackageRefs {
 			RouterAddress: "mavlink.router.local",
 			RouterPort:    "8086",
 			CreatedAt:     now,
-			UpdatedAt: now,
+			UpdatedAt:     now,
 		},
 	}
 }
