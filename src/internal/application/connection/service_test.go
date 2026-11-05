@@ -286,7 +286,8 @@ func TestCreatePackage_IncludesLatestAgentBinary(t *testing.T) {
 	pkgRepo := &memPackages{}
 	refs := packageRefs(t)
 	binary := append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte{0x01, 0x02, 0x03}...)
-	svc := newPackageServiceWithAgent(t, connRepo, pkgRepo, linuxDMLinkAgent("1.2.3", binary), &memDownloadTokens{}, refs)
+	const checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	svc := newPackageServiceWithAgent(t, connRepo, pkgRepo, linuxDMLinkAgent("1.2.3", binary, checksum), &memDownloadTokens{}, refs)
 	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
 	if err != nil {
 		t.Fatal(err)
@@ -298,17 +299,22 @@ func TestCreatePackage_IncludesLatestAgentBinary(t *testing.T) {
 	if string(got["dm_link/mavlink-device-agent-1.2.3.zip"]) != string(binary) {
 		t.Fatalf("agent binary=%v", got["dm_link/mavlink-device-agent-1.2.3.zip"])
 	}
+	if string(got["dm_link/checksum.sha256"]) != checksum {
+		t.Fatalf("checksum=%q", got["dm_link/checksum.sha256"])
+	}
 	assertZipHasCerts(t, pkgRepo.rows[0].BinaryData, refs.settings.CA.Certificate)
 }
 
 func TestCreatePackage_SkipsMissingOrEmptyAgentBinary(t *testing.T) {
 	t.Parallel()
+	const nonemptyChecksum = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	cases := []struct {
 		name  string
 		agent *memAgentBinaries
 	}{
 		{"missing", &memAgentBinaries{}},
-		{"empty_binary", linuxDMLinkAgent("9.9.9", nil)},
+		{"empty_binary", linuxDMLinkAgent("9.9.9", nil, nonemptyChecksum)},
+		{"empty_checksum", linuxDMLinkAgent("9.9.9", []byte{1, 2, 3}, "")},
 		{"inactive_treated_as_missing", &memAgentBinaries{err: domain.ErrSoftwarePackageNotFound}},
 	}
 	for _, tc := range cases {
@@ -326,6 +332,9 @@ func TestCreatePackage_SkipsMissingOrEmptyAgentBinary(t *testing.T) {
 				t.Fatal(err)
 			}
 			for name := range zipEntries(t, pkgRepo.rows[0].BinaryData) {
+				if name == "dm_link/checksum.sha256" {
+					t.Fatalf("unexpected checksum file in %s", tc.name)
+				}
 				if strings.HasPrefix(name, "dm_link/mavlink-device-agent-") {
 					t.Fatalf("unexpected agent binary %s", name)
 				}
@@ -461,7 +470,7 @@ type memAgentBinaries struct {
 	err error
 }
 
-func linuxDMLinkAgent(version string, binary []byte) *memAgentBinaries {
+func linuxDMLinkAgent(version string, binary []byte, checksum string) *memAgentBinaries {
 	return &memAgentBinaries{pkg: domsoftwarepackage.Package{
 		ID:           uuid.Must(uuid.NewV7()),
 		SoftwareType: domsoftwarepackage.SoftwareTypeDMLink,
@@ -470,6 +479,7 @@ func linuxDMLinkAgent(version string, binary []byte) *memAgentBinaries {
 		Status:       domsoftwarepackage.StatusActive,
 		IsLatest:     true,
 		FileFormat:   domsoftwarepackage.FileFormatZIP,
+		Checksum:     checksum,
 		BinaryData:   binary,
 	}}
 }

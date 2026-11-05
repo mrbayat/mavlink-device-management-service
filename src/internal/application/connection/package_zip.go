@@ -13,6 +13,7 @@ const (
 	fileCA              = "ca.pem"
 	fileClientCert      = "client.pem"
 	fileClientKey       = "client.key"
+	fileChecksumSHA256  = "checksum.sha256"
 )
 
 type certBundle struct {
@@ -21,14 +22,15 @@ type certBundle struct {
 	clientKey string
 }
 
-// agentBinaryFile is optional raw agent bytes under dm_link/. Empty filename or data skips the file.
+// agentBinaryFile is optional agent bytes + checksum under dm_link/. Empty filename, data, or checksum skips both.
 type agentBinaryFile struct {
 	filename string
 	data     []byte
+	checksum string
 }
 
 func (b agentBinaryFile) present() bool {
-	return strings.TrimSpace(b.filename) != "" && len(b.data) > 0
+	return strings.TrimSpace(b.filename) != "" && len(b.data) > 0 && strings.TrimSpace(b.checksum) != ""
 }
 
 func buildConnectionPackageZip(
@@ -82,8 +84,16 @@ func buildConnectionPackageZip(
 		return fail(err)
 	}
 	if agentBinary.present() {
-		if err := writeBytes(folderDMLink, strings.TrimSpace(agentBinary.filename), agentBinary.data); err != nil {
-			return fail(err)
+		for _, file := range []struct {
+			name string
+			data []byte
+		}{
+			{strings.TrimSpace(agentBinary.filename), agentBinary.data},
+			{fileChecksumSHA256, []byte(strings.TrimSpace(agentBinary.checksum))},
+		} {
+			if err := writeBytes(folderDMLink, file.name, file.data); err != nil {
+				return fail(err)
+			}
 		}
 	}
 	if err := w.Close(); err != nil {

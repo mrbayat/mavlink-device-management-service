@@ -241,20 +241,24 @@ func downloadURL(base string, token uuid.UUID) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + "/" + token.String()
 }
 
-// optionalAgentBinary loads the latest ACTIVE DMLINK/LINUX binary when present; missing/empty skips silently.
+// optionalAgentBinary loads the latest ACTIVE DMLINK/LINUX binary when present; incomplete payloads are skipped at zip time.
 func (s *Service) optionalAgentBinary(ctx context.Context) agentBinaryFile {
 	if s.softwarePkgs == nil {
 		return agentBinaryFile{}
 	}
 	pkg, err := s.softwarePkgs.GetLatestWithBinary(ctx, domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux)
-	if err != nil || len(pkg.BinaryData) == 0 {
+	if err != nil {
 		return agentBinaryFile{}
 	}
 	name := agentBinaryFilename(s.policy.Agent.BinaryFilenamePattern, pkg.Version, string(pkg.FileFormat))
 	if name == "" || strings.Contains(name, "{version}") {
 		return agentBinaryFile{}
 	}
-	return agentBinaryFile{filename: name, data: pkg.BinaryData}
+	return agentBinaryFile{
+		filename: name,
+		data:     pkg.BinaryData,
+		checksum: strings.TrimSpace(pkg.Checksum),
+	}
 }
 
 // Deactivate marks an existing connection inactive and stores the result.

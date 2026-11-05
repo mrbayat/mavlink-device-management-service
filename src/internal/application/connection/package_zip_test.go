@@ -12,24 +12,48 @@ func TestBuildConnectionPackageZip_OptionalAgentBinary(t *testing.T) {
 	dm := certBundle{caPEM: "ca", clientPEM: "c", clientKey: "k"}
 	gcs := certBundle{caPEM: "ca", clientPEM: "gc", clientKey: "gk"}
 	const agentName = "mavlink-device-agent-1.2.3"
-	raw, err := buildConnectionPackageZip(dm, gcs, "agent: true\n", "connector: true\n", agentBinaryFile{
-		filename: agentName,
-		data:     []byte{1, 2, 3},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := readZip(t, raw)
-	if string(got["dm_link/"+agentName]) != "\x01\x02\x03" {
-		t.Fatalf("binary=%v", got["dm_link/"+agentName])
-	}
+	const checksum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	agentPath := folderDMLink + "/" + agentName
+	checksumPath := folderDMLink + "/" + fileChecksumSHA256
 
-	raw, err = buildConnectionPackageZip(dm, gcs, "agent: true\n", "connector: true\n", agentBinaryFile{})
-	if err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name    string
+		agent   agentBinaryFile
+		include bool
+	}{
+		{
+			name:    "included",
+			agent:   agentBinaryFile{filename: agentName, data: []byte{1, 2, 3}, checksum: checksum},
+			include: true,
+		},
+		{name: "empty", agent: agentBinaryFile{}},
+		{name: "missing_checksum", agent: agentBinaryFile{filename: agentName, data: []byte{1}, checksum: ""}},
+		{name: "missing_data", agent: agentBinaryFile{filename: agentName, checksum: checksum}},
+		{name: "missing_filename", agent: agentBinaryFile{data: []byte{1}, checksum: checksum}},
 	}
-	if _, ok := readZip(t, raw)["dm_link/"+agentName]; ok {
-		t.Fatal("unexpected agent binary")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			raw, err := buildConnectionPackageZip(dm, gcs, "agent: true\n", "connector: true\n", tc.agent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := readZip(t, raw)
+			_, hasBinary := got[agentPath]
+			_, hasChecksum := got[checksumPath]
+			if !tc.include {
+				if hasBinary || hasChecksum {
+					t.Fatalf("unexpected agent files: binary=%v checksum=%v", hasBinary, hasChecksum)
+				}
+				return
+			}
+			if string(got[agentPath]) != string(tc.agent.data) {
+				t.Fatalf("binary=%v", got[agentPath])
+			}
+			if string(got[checksumPath]) != checksum {
+				t.Fatalf("checksum=%q", got[checksumPath])
+			}
+		})
 	}
 }
 
