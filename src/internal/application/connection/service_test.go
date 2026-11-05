@@ -523,7 +523,7 @@ func activeRefs() *refStore {
 		links: map[uuid.UUID]domdmlink.Link{
 			testLink: {
 				ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
-				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
 			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
@@ -606,6 +606,9 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 			t.Fatalf("%s=%q want %q", path, got[path], content)
 		}
 	}
+	if script := got["dm_link/install.sh"]; strings.TrimSpace(script) == "" {
+		t.Fatal("missing or empty dm_link/install.sh")
+	}
 	agent := got["dm_link/agent.yaml"]
 	for _, wantLine := range []string{
 		"router: mavlink.router.local:8086",
@@ -615,7 +618,7 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 		"key_file: /etc/mavlink-device-agent/certs/client.key",
 		"id: " + testLink.String(),
 		"mode: serial",
-		"device: /dev/ttyUSB0",
+		"device: /dev/ttyACM0",
 		"baud: 57600",
 		"identifier: 1000",
 	} {

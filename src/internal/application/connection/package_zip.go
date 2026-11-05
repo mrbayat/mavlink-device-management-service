@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
@@ -14,6 +15,7 @@ const (
 	fileClientCert      = "client.pem"
 	fileClientKey       = "client.key"
 	fileChecksumSHA256  = "checksum.sha256"
+	fileInstallScript   = "install.sh"
 )
 
 type certBundle struct {
@@ -44,13 +46,25 @@ func buildConnectionPackageZip(
 		_ = w.Close()
 		return nil, err
 	}
-	writeBytes := func(folder, name string, data []byte) error {
-		f, err := w.Create(folder + "/" + name)
+	writeFile := func(folder, name string, data []byte, mode fs.FileMode) error {
+		h := &zip.FileHeader{
+			Name:   folder + "/" + name,
+			Method: zip.Deflate,
+		}
+		h.SetMode(mode)
+		f, err := w.CreateHeader(h)
 		if err != nil {
 			return err
 		}
 		_, err = f.Write(data)
 		return err
+	}
+	const (
+		modeFile = 0o644
+		modeExec = 0o755
+	)
+	writeBytes := func(folder, name string, data []byte) error {
+		return writeFile(folder, name, data, modeFile)
 	}
 	writeText := func(folder, name, content string) error {
 		if content == "" {
@@ -81,6 +95,12 @@ func buildConnectionPackageZip(
 		return fail(err)
 	}
 	if err := writeText(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
+		return fail(err)
+	}
+	if len(bytes.TrimSpace(installScript)) == 0 {
+		return fail(fmt.Errorf("empty %s/%s asset", folderDMLink, fileInstallScript))
+	}
+	if err := writeFile(folderDMLink, fileInstallScript, installScript, modeExec); err != nil {
 		return fail(err)
 	}
 	if agentBinary.present() {
