@@ -1,0 +1,3 @@
+DROP TRIGGER IF EXISTS trigger_presence_endpoint_status_updated_at ON presence_endpoint_status;
+DROP INDEX IF EXISTS presence_endpoint_status_online_idx;
+DROP TABLE IF EXISTS presence_endpoint_status;

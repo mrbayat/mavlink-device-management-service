@@ -84,9 +84,10 @@ var (
 	ErrInvalidConnectionPackage  = errors.New("connection package is invalid")
 	ErrConnectionPackageNotFound = errors.New("connection package not found")
 
-	ErrPresenceEventInvalid       = errors.New("presence event is invalid")
-	ErrPresenceEventUnknown       = errors.New("presence event type is unknown")
-	ErrPresenceConnectionNotFound = errors.New("presence connection not found")
+	ErrPresenceEventInvalid            = errors.New("presence event is invalid")
+	ErrPresenceEventUnknown            = errors.New("presence event type is unknown")
+	ErrPresenceConnectionNotFound      = errors.New("presence connection not found")
+	ErrInvalidPresenceEndpointStatus   = errors.New("presence endpoint status is invalid")
 )
 
 // IsValidation reports input errors, not not-found or already-inactive.
@@ -132,7 +133,8 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidGCSControllerPort),
 		errors.Is(err, ErrInvalidConnection),
 		errors.Is(err, ErrInvalidConnectionPackage),
-		errors.Is(err, ErrPresenceEventInvalid):
+		errors.Is(err, ErrPresenceEventInvalid),
+		errors.Is(err, ErrInvalidPresenceEndpointStatus):
 		return true
 	}
 	return false
