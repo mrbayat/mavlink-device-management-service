@@ -23,7 +23,7 @@ func TestBuildAgentYAML(t *testing.T) {
 		domdmlink.Link{
 			ID:           dmLinkID,
 			IdentifierID: 1000,
-			ClientLink:   domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+			ClientLink:   domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
 		},
 	)
 	if err != nil {
@@ -35,7 +35,7 @@ func TestBuildAgentYAML(t *testing.T) {
 		"ca_file: /etc/mavlink-device-agent/certs/ca.pem\n",
 		"id: " + dmLinkID.String() + "\n",
 		"mode: serial\n",
-		"device: /dev/ttyUSB0\n",
+		"device: /dev/ttyACM0\n",
 		"baud: 57600\n",
 		"identifier: 1000\n",
 	} {

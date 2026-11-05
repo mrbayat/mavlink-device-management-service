@@ -49,7 +49,7 @@ connection_packages:
 dm_links:
   client_link:
     mode: serial
-    device: /dev/ttyUSB0
+    device: /dev/ttyACM0
     baud: 57600
 
 list:

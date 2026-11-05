@@ -679,7 +679,7 @@ func newConnRefStore() *connRefStore {
 		links: map[uuid.UUID]domdmlink.Link{
 			connTestLink: {
 				ID: connTestLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
-				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
 			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{

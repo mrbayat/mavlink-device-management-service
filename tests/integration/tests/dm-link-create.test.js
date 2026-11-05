@@ -15,7 +15,7 @@ describe('DMLinks/Create', () => {
     assert.match(link.fingerprint, FINGERPRINT_RE);
     assert.ok(link.identifier_id >= 1000);
     assert.match(link.created_at, RFC3339_UTC_RE);
-    assert.deepEqual(link.client_link, { mode: 'serial', device: '/dev/ttyUSB0', baud: 57600 });
+    assert.deepEqual(link.client_link, { mode: 'serial', device: '/dev/ttyACM0', baud: 57600 });
 
     const fetched = await dmLinkApi.get(link.id);
     assert.deepEqual(fetched, link);

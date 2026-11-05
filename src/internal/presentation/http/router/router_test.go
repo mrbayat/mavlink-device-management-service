@@ -420,7 +420,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			clientIssuer,
 			cipher,
 			memTx{},
-			domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600},
+			domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
 		), response.New(), listCfg),
 		GCSControllers: handler.NewGCSControllers(appgcscontroller.NewService(
 			memRouterGCSControllers{},
