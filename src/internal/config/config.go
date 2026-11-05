@@ -24,11 +24,21 @@ type Config struct {
 	Log                LogConfig                `yaml:"log"`
 	Outbox             OutboxConfig             `yaml:"outbox"`
 	Presence           PresenceConfig           `yaml:"presence"`
+	Scheduler          SchedulerConfig          `yaml:"scheduler"`
 	Auth               AuthConfig               `yaml:"auth"`
 	SoftwarePackages   SoftwarePackagesConfig   `yaml:"software_packages"`
 	ConnectionPackages ConnectionPackagesConfig `yaml:"connection_packages"`
 	DMLinks            DMLinksConfig            `yaml:"dm_links"`
 	Secrets            Secrets                  `yaml:"-"`
+}
+
+// SchedulerConfig tunes the in-process job poll loop.
+type SchedulerConfig struct {
+	Enabled           bool     `yaml:"enabled"`
+	PollInterval      Duration `yaml:"poll_interval"`
+	BatchSize         int      `yaml:"batch_size"`
+	MaxConcurrentJobs int      `yaml:"max_concurrent_jobs"`
+	LockGrace         Duration `yaml:"lock_grace"`
 }
 
 // DMLinksConfig is DM Link create defaults.
@@ -342,6 +352,17 @@ func (c *Config) Validate(env string) error {
 		}
 		v.requireString("outbox.policy_topic", c.Outbox.PolicyTopic)
 		v.requireDuration("outbox.poll_interval", c.Outbox.PollInterval)
+	}
+
+	if c.Scheduler.Enabled {
+		v.requireDuration("scheduler.poll_interval", c.Scheduler.PollInterval)
+		v.requireDuration("scheduler.lock_grace", c.Scheduler.LockGrace)
+		if c.Scheduler.BatchSize <= 0 {
+			v.add("scheduler.batch_size must be positive, got %d", c.Scheduler.BatchSize)
+		}
+		if c.Scheduler.MaxConcurrentJobs <= 0 {
+			v.add("scheduler.max_concurrent_jobs must be positive, got %d", c.Scheduler.MaxConcurrentJobs)
+		}
 	}
 
 	switch strings.ToLower(strings.TrimSpace(c.Log.Level)) {

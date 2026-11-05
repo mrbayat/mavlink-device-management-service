@@ -70,6 +70,13 @@ presence:
   topic: mavlink.router.presence.events
   group_id: mavlink-device-management-presence
 
+scheduler:
+  enabled: true
+  poll_interval: 5s
+  batch_size: 10
+  max_concurrent_jobs: 4
+  lock_grace: 30s
+
 auth:
   password:
     max_length: 128

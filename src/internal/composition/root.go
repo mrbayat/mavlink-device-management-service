@@ -21,12 +21,15 @@ import (
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apppresence "mavlink-device-management-service/internal/application/presence"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
+	apprunner "mavlink-device-management-service/internal/application/runner"
+	appscheduler "mavlink-device-management-service/internal/application/scheduler"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
+	domjob "mavlink-device-management-service/internal/domain/job"
 	"mavlink-device-management-service/internal/domain/port"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
 	"mavlink-device-management-service/internal/infrastructure/cache/redis"
@@ -43,6 +46,8 @@ import (
 	pgfamily "mavlink-device-management-service/internal/infrastructure/persistence/postgres/family"
 	pggcscontroller "mavlink-device-management-service/internal/infrastructure/persistence/postgres/gcs_controller"
 	pgidentifiercounter "mavlink-device-management-service/internal/infrastructure/persistence/postgres/identifier_counter"
+	pgjob "mavlink-device-management-service/internal/infrastructure/persistence/postgres/job"
+	pgjobexecution "mavlink-device-management-service/internal/infrastructure/persistence/postgres/job_execution"
 	pgoutbox "mavlink-device-management-service/internal/infrastructure/persistence/postgres/outbox"
 	pgpolicy "mavlink-device-management-service/internal/infrastructure/persistence/postgres/policy"
 	pgpresence "mavlink-device-management-service/internal/infrastructure/persistence/postgres/presence"
@@ -50,15 +55,18 @@ import (
 	pgsoftwarepackage "mavlink-device-management-service/internal/infrastructure/persistence/postgres/software_package"
 	pgsystemsettings "mavlink-device-management-service/internal/infrastructure/persistence/postgres/system_settings"
 	pguser "mavlink-device-management-service/internal/infrastructure/persistence/postgres/user"
+	"mavlink-device-management-service/internal/infrastructure/scheduling"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
 	"mavlink-device-management-service/internal/presentation/http/router"
+	"mavlink-device-management-service/pkg/instanceid"
 )
 
 // Root holds the HTTP server and infrastructure closers.
 type Root struct {
-	Cfg    *config.Config
-	Server *http.Server
+	Cfg        *config.Config
+	Server     *http.Server
+	InstanceID string
 
 	redis            *redis.Client
 	pg               *postgres.Pool
@@ -66,11 +74,14 @@ type Root struct {
 	producer         *kafka.Producer
 	relay            *outbox.Relay
 	presenceConsumer *kafka.Consumer
+
+	schedulerCancel context.CancelFunc
+	schedulerDone   chan struct{}
 }
 
 // Build connects Redis, PostgreSQL, then Kafka if enabled, then builds Gin.
 func Build(cfg *config.Config) (*Root, error) {
-	r := &Root{Cfg: cfg}
+	r := &Root{Cfg: cfg, InstanceID: instanceid.New()}
 	if err := r.initRedis(); err != nil {
 		return nil, err
 	}
@@ -79,6 +90,10 @@ func Build(cfg *config.Config) (*Root, error) {
 		return nil, err
 	}
 	if err := r.initKafka(); err != nil {
+		r.CloseInfra()
+		return nil, err
+	}
+	if err := r.startScheduler(); err != nil {
 		r.CloseInfra()
 		return nil, err
 	}
@@ -387,8 +402,80 @@ func (r *Root) startPresenceConsumer() error {
 	return nil
 }
 
-// CloseInfra stops the presence consumer and relay, then Kafka, Redis, and the pool.
+func (r *Root) startScheduler() error {
+	if !r.Cfg.Scheduler.Enabled {
+		slog.Info("scheduler disabled")
+		return nil
+	}
+	if r.pg == nil {
+		return fmt.Errorf("scheduler requires postgres")
+	}
+	if r.redis == nil {
+		return fmt.Errorf("scheduler requires redis")
+	}
+
+	registry := appscheduler.NewRegistry()
+	if err := registry.Register(
+		domjob.Target{Service: r.Cfg.Identity.ServiceName, Action: apprunner.LogAction},
+		apprunner.NewLog(),
+	); err != nil {
+		return r.fail("scheduler registry", err)
+	}
+
+	jobRepo := pgjob.NewRepository(r.pg)
+	execRepo := pgjobexecution.NewRepository(r.pg)
+	executor := appscheduler.NewExecutor(
+		r.pg,
+		execRepo,
+		redis.NewJobLock(r.redis),
+		registry,
+		r.InstanceID,
+		r.Cfg.Scheduler.LockGrace.Duration(),
+	)
+	sched, err := appscheduler.New(
+		r.pg,
+		jobRepo,
+		execRepo,
+		scheduling.NewCronPlanner(),
+		executor,
+		appscheduler.Config{
+			PollInterval:      r.Cfg.Scheduler.PollInterval.Duration(),
+			BatchSize:         r.Cfg.Scheduler.BatchSize,
+			MaxConcurrentJobs: r.Cfg.Scheduler.MaxConcurrentJobs,
+		},
+	)
+	if err != nil {
+		return r.fail("scheduler", err)
+	}
+
+	slog.Info("scheduler runners registered",
+		"targets", registry.Targets(),
+		"instance_id", r.InstanceID,
+	)
+
+	runCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	r.schedulerCancel = cancel
+	r.schedulerDone = done
+	go func() {
+		defer close(done)
+		if err := sched.Run(runCtx); err != nil {
+			slog.Error("scheduler stopped with error", "err", err)
+		}
+	}()
+	return nil
+}
+
+// CloseInfra stops the scheduler first, then presence/relay, Kafka, Redis, and the pool.
 func (r *Root) CloseInfra() {
+	if r.schedulerCancel != nil {
+		r.schedulerCancel()
+		r.schedulerCancel = nil
+		if r.schedulerDone != nil {
+			<-r.schedulerDone
+			r.schedulerDone = nil
+		}
+	}
 	if r.presenceConsumer != nil {
 		_ = r.presenceConsumer.Close()
 		r.presenceConsumer = nil
