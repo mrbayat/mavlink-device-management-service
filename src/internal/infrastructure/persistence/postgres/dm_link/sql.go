@@ -8,6 +8,20 @@ const dmLinkListColumns = `id, identifier_id, display_name, description, client_
 	fingerprint, not_before, not_after,
 	created_at, updated_at, deactivated_at, deleted_at, created_by, updated_by, deactivated_by, deleted_by`
 
+const dmLinkListColumnsQualified = `dm_links.id, dm_links.identifier_id, dm_links.display_name, dm_links.description,
+	dm_links.client_link, dm_links.status,
+	dm_links.fingerprint, dm_links.not_before, dm_links.not_after,
+	dm_links.created_at, dm_links.updated_at, dm_links.deactivated_at, dm_links.deleted_at,
+	dm_links.created_by, dm_links.updated_by, dm_links.deactivated_by, dm_links.deleted_by`
+
+const presenceListColumns = `COALESCE(pes.online, FALSE),
+	pes.current_session_id,
+	pes.router_instance_id,
+	pes.last_connected_at,
+	pes.last_disconnected_at,
+	pes.last_disconnect_reason,
+	pes.updated_at`
+
 const (
 	sqlDMLinkInsert = `
 INSERT INTO dm_links (
@@ -22,6 +36,15 @@ INSERT INTO dm_links (
 SELECT ` + dmLinkListColumns + `
 FROM dm_links
 WHERE deleted_at IS NULL`
+
+	sqlDMLinkListWithPresence = `
+SELECT ` + dmLinkListColumnsQualified + `,
+	` + presenceListColumns + `
+FROM dm_links
+LEFT JOIN presence_endpoint_status pes
+  ON pes.endpoint_id = dm_links.id
+ AND pes.endpoint_type = 'dm_link'
+WHERE dm_links.deleted_at IS NULL`
 
 	sqlDMLinkListAll = `
 SELECT ` + dmLinkListColumns + `

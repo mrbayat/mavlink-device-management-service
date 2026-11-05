@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"mavlink-device-management-service/internal/domain"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
 )
 
 const (
@@ -41,6 +42,7 @@ type ListFilter struct {
 	Status       Status
 	DisplayName  string
 	IdentifierID int64 // 0 = unset
+	Online       *bool // nil = no presence filter
 	Limit        int
 	Offset       int
 }
@@ -75,6 +77,8 @@ type Link struct {
 	UpdatedBy     uuid.UUID
 	DeactivatedBy *uuid.UUID
 	DeletedBy     *uuid.UUID
+	// Presence is filled by List via LEFT JOIN; nil means treated as offline on the wire.
+	Presence *dompresence.EndpointStatus
 }
 
 // New builds an active DM Link. identifierID must already be allocated.

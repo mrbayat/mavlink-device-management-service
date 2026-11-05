@@ -17,6 +17,7 @@ import (
 	"mavlink-device-management-service/internal/config"
 	"mavlink-device-management-service/internal/domain"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -112,8 +113,71 @@ func TestDMLinksList_OK(t *testing.T) {
 	if got.Items[0].DisplayName != "link-1" || got.Items[0].DaysUntilExpiry < 9 {
 		t.Fatalf("item=%+v", got.Items[0])
 	}
+	if got.Items[0].Presence == nil || got.Items[0].Presence.Online {
+		t.Fatalf("presence=%+v", got.Items[0].Presence)
+	}
 	if strings.Contains(rec.Body.String(), "material_enc") {
 		t.Fatalf("list must omit material: %s", rec.Body.String())
+	}
+}
+
+func TestDMLinksList_RejectsBadOnline(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := newDMLinksHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links?online=maybe", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDMLinksList_OnlineFilter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	session := uuid.Must(uuid.NewV7())
+	now := time.Now().UTC()
+	repo := &memDMLinksRepo{rows: []storedDMLinkRow{
+		{link: domdmlink.Link{
+			ID: uuid.Must(uuid.NewV7()), DisplayName: "offline-link", Status: domdmlink.StatusActive,
+			IdentifierID: 1000, Fingerprint: strings.Repeat("ab", 32),
+			NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(0, 0, 10),
+			CreatedBy: testActor, UpdatedBy: testActor,
+		}},
+		{link: domdmlink.Link{
+			ID: uuid.Must(uuid.NewV7()), DisplayName: "online-link", Status: domdmlink.StatusActive,
+			IdentifierID: 1001, Fingerprint: strings.Repeat("cd", 32),
+			NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(0, 0, 10),
+			CreatedBy: testActor, UpdatedBy: testActor,
+			Presence: &dompresence.EndpointStatus{
+				Online: true, CurrentSessionID: &session, UpdatedAt: now,
+			},
+		}},
+	}}
+	h := NewDMLinks(
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}, domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyUSB0", Baud: 57600}),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/dm-links?online=true&limit=20&page=1", nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.DMLinkListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].DisplayName != "online-link" {
+		t.Fatalf("items=%+v", got.Items)
+	}
+	if got.Items[0].Presence == nil || !got.Items[0].Presence.Online {
+		t.Fatalf("presence=%+v", got.Items[0].Presence)
 	}
 }
 
@@ -444,7 +508,15 @@ func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([
 		if filter.IdentifierID > 0 && row.link.IdentifierID != filter.IdentifierID {
 			continue
 		}
-		out = append(out, row.link)
+		online := row.link.Presence != nil && row.link.Presence.Online
+		if filter.Online != nil && *filter.Online != online {
+			continue
+		}
+		item := row.link
+		if item.Presence == nil {
+			item.Presence = &dompresence.EndpointStatus{Online: false}
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

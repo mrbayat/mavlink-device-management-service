@@ -80,6 +80,7 @@ func TestCreate_RejectsLowIdentifier(t *testing.T) {
 
 func TestList_AppliesFiltersAndOffset(t *testing.T) {
 	t.Parallel()
+	online := true
 	repo := &memDMLinks{rows: []storedDMLink{
 		{link: domdmlink.Link{DisplayName: "link-1", Status: domdmlink.StatusActive, IdentifierID: 1000}},
 		{link: domdmlink.Link{DisplayName: "other", Status: domdmlink.StatusInactive, IdentifierID: 1001}},
@@ -87,7 +88,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 	}}
 	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
 	got, err := svc.List(context.Background(), appdmlink.ListInput{
-		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "link", IdentifierID: 0,
+		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "link", IdentifierID: 0, Online: &online,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +98,9 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 	}
 	if repo.last.Status != domdmlink.StatusActive || repo.last.DisplayName != "link" {
 		t.Fatalf("filter=%+v", repo.last)
+	}
+	if repo.last.Online == nil || !*repo.last.Online {
+		t.Fatalf("online filter=%v", repo.last.Online)
 	}
 	if repo.last.Limit != 1 || repo.last.Offset != 1 {
 		t.Fatalf("page=%+v", repo.last)

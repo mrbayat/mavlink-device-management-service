@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
+	dompresence "mavlink-device-management-service/internal/domain/presence"
+	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 )
 
 // DMLinkRepository is the PostgreSQL DMLinkRepository port.
@@ -99,7 +101,7 @@ func (r *DMLinkRepository) GetMaterial(ctx context.Context, id uuid.UUID) (domdm
 	return link, materialEnc, encKeyID, err
 }
 
-// List returns a page ordered by created_at then id. Sealed material is not loaded.
+// List returns a page with presence status, online-first then created_at/id.
 func (r *DMLinkRepository) List(ctx context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
 	q, args := dmLinkListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
@@ -107,7 +109,7 @@ func (r *DMLinkRepository) List(ctx context.Context, filter domdmlink.ListFilter
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domdmlink.Link, error) {
-		return scanDMLink(row)
+		return scanDMLinkWithPresence(row)
 	})
 }
 
@@ -124,8 +126,8 @@ func (r *DMLinkRepository) ListAll(ctx context.Context) ([]domdmlink.Link, error
 
 func dmLinkListQuery(filter domdmlink.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlDMLinkList)
-	args := make([]any, 0, 5)
+	b.WriteString(sqlDMLinkListWithPresence)
+	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
 		b.WriteString(" AND ")
@@ -134,15 +136,25 @@ func dmLinkListQuery(filter domdmlink.ListFilter) (string, []any) {
 		n++
 	}
 	if filter.Status != "" {
-		and("status = $%d", string(filter.Status))
+		and("dm_links.status = $%d", string(filter.Status))
 	}
 	if filter.DisplayName != "" {
-		and(`display_name LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.DisplayName))
+		and(`dm_links.display_name LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.DisplayName))
 	}
 	if filter.IdentifierID > 0 {
-		and("identifier_id = $%d", filter.IdentifierID)
+		and("dm_links.identifier_id = $%d", filter.IdentifierID)
 	}
-	fmt.Fprintf(&b, " ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n, n+1)
+	if filter.Online != nil {
+		if *filter.Online {
+			and("pes.online = $%d", true)
+		} else {
+			and("COALESCE(pes.online, FALSE) = $%d", false)
+		}
+	}
+	fmt.Fprintf(&b,
+		" ORDER BY COALESCE(pes.online, FALSE) DESC, dm_links.created_at ASC, dm_links.id ASC LIMIT $%d OFFSET $%d",
+		n, n+1,
+	)
 	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
 }
@@ -163,6 +175,53 @@ func scanDMLink(row pg.RowScanner) (domdmlink.Link, error) {
 	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
 		return domdmlink.Link{}, err
 	}
+	return link, nil
+}
+
+func scanDMLinkWithPresence(row pg.RowScanner) (domdmlink.Link, error) {
+	var (
+		link                 domdmlink.Link
+		clientLinkRaw        []byte
+		online               bool
+		currentSessionID     *uuid.UUID
+		routerInstanceID     *uuid.UUID
+		lastConnectedAt      *time.Time
+		lastDisconnectedAt   *time.Time
+		lastDisconnectReason *string
+		presenceUpdatedAt    *time.Time
+	)
+	if err := row.Scan(
+		&link.ID, &link.IdentifierID, &link.DisplayName, &link.Description, &clientLinkRaw, &link.Status,
+		&link.Fingerprint, &link.NotBefore, &link.NotAfter,
+		&link.CreatedAt, &link.UpdatedAt, &link.DeactivatedAt, &link.DeletedAt,
+		&link.CreatedBy, &link.UpdatedBy, &link.DeactivatedBy, &link.DeletedBy,
+		&online,
+		&currentSessionID,
+		&routerInstanceID,
+		&lastConnectedAt,
+		&lastDisconnectedAt,
+		&lastDisconnectReason,
+		&presenceUpdatedAt,
+	); err != nil {
+		return domdmlink.Link{}, err
+	}
+	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
+		return domdmlink.Link{}, err
+	}
+	st := &dompresence.EndpointStatus{
+		EndpointType:         dompresence.TypeDMLink,
+		EndpointID:           link.ID,
+		Online:               online,
+		CurrentSessionID:     currentSessionID,
+		RouterInstanceID:     routerInstanceID,
+		LastConnectedAt:      lastConnectedAt,
+		LastDisconnectedAt:   lastDisconnectedAt,
+		LastDisconnectReason: lastDisconnectReason,
+	}
+	if presenceUpdatedAt != nil {
+		st.UpdatedAt = presenceUpdatedAt.UTC()
+	}
+	link.Presence = st
 	return link, nil
 }
 
