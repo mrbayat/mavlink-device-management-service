@@ -31,3 +31,12 @@ type PresenceRouterLiveness interface {
 	// Alive is true when the configured router presence Redis key exists. Redis errors must be returned, not treated as dead.
 	Alive(ctx context.Context, routerInstanceID uuid.UUID) (bool, error)
 }
+
+// PresenceEndpointStatusRepository upserts the latest known status per endpoint.
+type PresenceEndpointStatusRepository interface {
+	// MarkOnline promotes the endpoint to online with the given session (always wins).
+	MarkOnline(ctx context.Context, endpointType string, endpointID, sessionID, routerInstanceID uuid.UUID, connectedAt time.Time) error
+	// MarkOfflineIfSession sets offline only when current_session_id matches sessionID (or no row yet).
+	// routerInstanceID is stored on insert; on update the existing router_instance_id is kept.
+	MarkOfflineIfSession(ctx context.Context, endpointType string, endpointID, sessionID, routerInstanceID uuid.UUID, disconnectedAt time.Time, reason string) error
+}

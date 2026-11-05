@@ -71,19 +71,26 @@ type StaleResult struct {
 
 // StaleRecovery closes open presence rows whose router instance heartbeat is gone.
 type StaleRecovery struct {
-	tx    port.Tx
-	rows  port.PresenceConnectionRepository
-	live  port.PresenceRouterLiveness
-	now   func() time.Time
+	tx     port.Tx
+	rows   port.PresenceConnectionRepository
+	status port.PresenceEndpointStatusRepository
+	live   port.PresenceRouterLiveness
+	now    func() time.Time
 }
 
-// NewStaleRecovery wires Postgres presence rows and Redis router liveness.
-func NewStaleRecovery(tx port.Tx, rows port.PresenceConnectionRepository, live port.PresenceRouterLiveness) *StaleRecovery {
+// NewStaleRecovery wires Postgres presence rows/status and Redis router liveness.
+func NewStaleRecovery(
+	tx port.Tx,
+	rows port.PresenceConnectionRepository,
+	status port.PresenceEndpointStatusRepository,
+	live port.PresenceRouterLiveness,
+) *StaleRecovery {
 	return &StaleRecovery{
-		tx:   tx,
-		rows: rows,
-		live: live,
-		now:  func() time.Time { return time.Now().UTC() },
+		tx:     tx,
+		rows:   rows,
+		status: status,
+		live:   live,
+		now:    func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -123,7 +130,18 @@ func (s *StaleRecovery) Recover(ctx context.Context, cfg StaleConfig) (StaleResu
 		}
 
 		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-			return s.rows.Close(ctx, row.SessionID, now, dompresence.ReasonStale, uuid.Nil)
+			if err := s.rows.Close(ctx, row.SessionID, now, dompresence.ReasonStale, uuid.Nil); err != nil {
+				return err
+			}
+			return s.status.MarkOfflineIfSession(
+				ctx,
+				row.EndpointType,
+				row.EndpointID,
+				row.SessionID,
+				row.RouterInstanceID,
+				now,
+				dompresence.ReasonStale,
+			)
 		})
 		if errors.Is(err, domain.ErrPresenceConnectionNotFound) {
 			result.SkippedRace++

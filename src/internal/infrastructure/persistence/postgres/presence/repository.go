@@ -117,6 +117,85 @@ func (r *PresenceConnectionRepository) Close(
 	return nil
 }
 
+// PresenceEndpointStatusRepository upserts presence_endpoint_status.
+type PresenceEndpointStatusRepository struct {
+	pool *pg.Pool
+}
+
+// NewPresenceEndpointStatusRepository uses the single existing pool.
+func NewPresenceEndpointStatusRepository(pool *pg.Pool) *PresenceEndpointStatusRepository {
+	return &PresenceEndpointStatusRepository{pool: pool}
+}
+
+// MarkOnline promotes the endpoint to online with the new session.
+func (r *PresenceEndpointStatusRepository) MarkOnline(
+	ctx context.Context,
+	endpointType string,
+	endpointID, sessionID, routerInstanceID uuid.UUID,
+	connectedAt time.Time,
+) error {
+	now := time.Now().UTC()
+	status := dompresence.EndpointStatus{
+		EndpointType:     endpointType,
+		EndpointID:       endpointID,
+		Online:           true,
+		CurrentSessionID: &sessionID,
+		RouterInstanceID: &routerInstanceID,
+		LastConnectedAt:  ptrTime(connectedAt.UTC()),
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	if err := status.Validate(); err != nil {
+		return err
+	}
+	_, err := r.pool.Exec(ctx, sqlPresenceEndpointStatusMarkOnline,
+		endpointType,
+		endpointID,
+		sessionID,
+		routerInstanceID,
+		connectedAt.UTC(),
+		now,
+	)
+	return err
+}
+
+// MarkOfflineIfSession sets offline when the row is still on sessionID (or inserts offline).
+func (r *PresenceEndpointStatusRepository) MarkOfflineIfSession(
+	ctx context.Context,
+	endpointType string,
+	endpointID, sessionID, routerInstanceID uuid.UUID,
+	disconnectedAt time.Time,
+	reason string,
+) error {
+	now := time.Now().UTC()
+	reasonCopy := reason
+	status := dompresence.EndpointStatus{
+		EndpointType:         endpointType,
+		EndpointID:           endpointID,
+		Online:               false,
+		RouterInstanceID:     &routerInstanceID,
+		LastDisconnectedAt:   ptrTime(disconnectedAt.UTC()),
+		LastDisconnectReason: &reasonCopy,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+	}
+	if err := status.Validate(); err != nil {
+		return err
+	}
+	_, err := r.pool.Exec(ctx, sqlPresenceEndpointStatusMarkOfflineIfSession,
+		endpointType,
+		endpointID,
+		routerInstanceID,
+		disconnectedAt.UTC(),
+		reason,
+		now,
+		sessionID,
+	)
+	return err
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }
+
 func scanPresenceConnection(row pg.RowScanner) (dompresence.Connection, error) {
 	var c dompresence.Connection
 	err := row.Scan(

@@ -391,6 +391,7 @@ func (r *Root) startPresenceConsumer() error {
 	svc := apppresence.NewService(
 		pgpresence.NewPresenceEventInboxRepository(r.pg),
 		pgpresence.NewPresenceConnectionRepository(r.pg),
+		pgpresence.NewPresenceEndpointStatusRepository(r.pg),
 		r.pg,
 	)
 	cons, err := r.kafka.Consume(topic, groupID, svc.HandleKafkaValue, nil)
@@ -424,6 +425,7 @@ func (r *Root) startScheduler() error {
 	staleRecovery := apppresence.NewStaleRecovery(
 		r.pg,
 		pgpresence.NewPresenceConnectionRepository(r.pg),
+		pgpresence.NewPresenceEndpointStatusRepository(r.pg),
 		redis.NewPresenceRouterLiveness(r.redis, r.Cfg.Presence.RedisKeys.RouterPrefix),
 	)
 	if err := registry.Register(

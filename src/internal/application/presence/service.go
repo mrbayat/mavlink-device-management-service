@@ -15,14 +15,20 @@ import (
 
 // Service applies router presence events into Postgres.
 type Service struct {
-	inbox port.PresenceEventInbox
-	rows  port.PresenceConnectionRepository
-	tx    port.Tx
+	inbox  port.PresenceEventInbox
+	rows   port.PresenceConnectionRepository
+	status port.PresenceEndpointStatusRepository
+	tx     port.Tx
 }
 
-// NewService wires inbox, connection repository, and transactions.
-func NewService(inbox port.PresenceEventInbox, rows port.PresenceConnectionRepository, tx port.Tx) *Service {
-	return &Service{inbox: inbox, rows: rows, tx: tx}
+// NewService wires inbox, connection/status repositories, and transactions.
+func NewService(
+	inbox port.PresenceEventInbox,
+	rows port.PresenceConnectionRepository,
+	status port.PresenceEndpointStatusRepository,
+	tx port.Tx,
+) *Service {
+	return &Service{inbox: inbox, rows: rows, status: status, tx: tx}
 }
 
 // HandleKafkaValue parses one Kafka value and applies it. Returns nil when the
@@ -74,7 +80,7 @@ func (s *Service) ApplyConnected(ctx context.Context, ev dompresence.Parsed) err
 			return err
 		}
 		now := time.Now().UTC()
-		return s.rows.Create(ctx, dompresence.Connection{
+		if err := s.rows.Create(ctx, dompresence.Connection{
 			SessionID:        ev.SessionID,
 			EndpointType:     ev.EndpointType,
 			EndpointID:       ev.EndpointID,
@@ -83,7 +89,10 @@ func (s *Service) ApplyConnected(ctx context.Context, ev dompresence.Parsed) err
 			ConnectedEventID: ev.EventID,
 			CreatedAt:        now,
 			UpdatedAt:        now,
-		})
+		}); err != nil {
+			return err
+		}
+		return s.status.MarkOnline(ctx, ev.EndpointType, ev.EndpointID, ev.SessionID, ev.RouterInstanceID, ev.At)
 	})
 }
 
@@ -107,6 +116,17 @@ func (s *Service) ApplyDisconnected(ctx context.Context, ev dompresence.Parsed) 
 		if got.DisconnectedAt != nil {
 			return nil
 		}
-		return s.rows.Close(ctx, ev.SessionID, ev.At, ev.Reason, ev.EventID)
+		if err := s.rows.Close(ctx, ev.SessionID, ev.At, ev.Reason, ev.EventID); err != nil {
+			return err
+		}
+		return s.status.MarkOfflineIfSession(
+			ctx,
+			got.EndpointType,
+			got.EndpointID,
+			ev.SessionID,
+			got.RouterInstanceID,
+			ev.At,
+			ev.Reason,
+		)
 	})
 }

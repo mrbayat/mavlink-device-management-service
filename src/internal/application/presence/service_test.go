@@ -17,8 +17,8 @@ import (
 
 func TestApplyConnected_OpensRow(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	ev := sampleConnected()
 	if err := svc.ApplyConnected(context.Background(), ev); err != nil {
 		t.Fatal(err)
@@ -36,12 +36,16 @@ func TestApplyConnected_OpensRow(t *testing.T) {
 	if got.EndpointType != dompresence.TypeDMLink {
 		t.Fatalf("endpoint_type=%q", got.EndpointType)
 	}
+	st := status.mustGet(t, ev.EndpointType, ev.EndpointID)
+	if !st.Online || st.CurrentSessionID == nil || *st.CurrentSessionID != ev.SessionID {
+		t.Fatalf("status=%+v", st)
+	}
 }
 
 func TestApplyDisconnected_ClosesWithReason(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	conn := sampleConnected()
 	if err := svc.ApplyConnected(context.Background(), conn); err != nil {
 		t.Fatal(err)
@@ -63,12 +67,19 @@ func TestApplyDisconnected_ClosesWithReason(t *testing.T) {
 	if got.DisconnectedEventID == nil || *got.DisconnectedEventID != disc.EventID {
 		t.Fatalf("disconnected_event_id=%v", got.DisconnectedEventID)
 	}
+	st := status.mustGet(t, conn.EndpointType, conn.EndpointID)
+	if st.Online || st.CurrentSessionID != nil {
+		t.Fatalf("status=%+v", st)
+	}
+	if st.LastDisconnectReason == nil || *st.LastDisconnectReason != dompresence.ReasonDetach {
+		t.Fatalf("status reason=%v", st.LastDisconnectReason)
+	}
 }
 
 func TestApplyConnected_DuplicateEventID_NoOp(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	ev := sampleConnected()
 	if err := svc.ApplyConnected(context.Background(), ev); err != nil {
 		t.Fatal(err)
@@ -79,12 +90,15 @@ func TestApplyConnected_DuplicateEventID_NoOp(t *testing.T) {
 	if rows.createCount != 1 {
 		t.Fatalf("createCount=%d", rows.createCount)
 	}
+	if status.markOnlineCount != 1 {
+		t.Fatalf("markOnlineCount=%d", status.markOnlineCount)
+	}
 }
 
 func TestApplyConnected_ReconcilesOpenEndpoint(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	first := sampleConnected()
 	if err := svc.ApplyConnected(context.Background(), first); err != nil {
 		t.Fatal(err)
@@ -113,12 +127,59 @@ func TestApplyConnected_ReconcilesOpenEndpoint(t *testing.T) {
 	if open.DisconnectedAt != nil {
 		t.Fatalf("second should be open: %+v", open)
 	}
+	st := status.mustGet(t, first.EndpointType, first.EndpointID)
+	if !st.Online || st.CurrentSessionID == nil || *st.CurrentSessionID != second.SessionID {
+		t.Fatalf("status after reconcile=%+v", st)
+	}
+}
+
+func TestApplyDisconnected_OldSessionDoesNotClobberNew(t *testing.T) {
+	t.Parallel()
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
+	first := sampleConnected()
+	if err := svc.ApplyConnected(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	second := sampleConnected()
+	second.EndpointID = first.EndpointID
+	second.EndpointType = first.EndpointType
+	second.At = first.At.Add(time.Minute)
+	if err := svc.ApplyConnected(context.Background(), second); err != nil {
+		t.Fatal(err)
+	}
+	// Late disconnect for the reconciled (already closed) first session — no-op on connection.
+	late := sampleDisconnected(first.SessionID, first.EndpointID)
+	late.At = second.At.Add(time.Second)
+	if err := svc.ApplyDisconnected(context.Background(), late); err != nil {
+		t.Fatal(err)
+	}
+	st := status.mustGet(t, first.EndpointType, first.EndpointID)
+	if !st.Online || st.CurrentSessionID == nil || *st.CurrentSessionID != second.SessionID {
+		t.Fatalf("status clobbered by late disconnect: %+v", st)
+	}
+	// Direct offline for the old session must also leave status on the new session.
+	if err := status.MarkOfflineIfSession(
+		context.Background(),
+		first.EndpointType,
+		first.EndpointID,
+		first.SessionID,
+		first.RouterInstanceID,
+		late.At,
+		dompresence.ReasonDetach,
+	); err != nil {
+		t.Fatal(err)
+	}
+	st = status.mustGet(t, first.EndpointType, first.EndpointID)
+	if !st.Online || st.CurrentSessionID == nil || *st.CurrentSessionID != second.SessionID {
+		t.Fatalf("status clobbered by MarkOfflineIfSession: %+v", st)
+	}
 }
 
 func TestApplyDisconnected_MissingSession_NoOp(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	disc := sampleDisconnected(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()))
 	if err := svc.ApplyDisconnected(context.Background(), disc); err != nil {
 		t.Fatal(err)
@@ -126,12 +187,15 @@ func TestApplyDisconnected_MissingSession_NoOp(t *testing.T) {
 	if rows.createCount != 0 {
 		t.Fatalf("createCount=%d", rows.createCount)
 	}
+	if status.markOfflineCount != 0 {
+		t.Fatalf("markOfflineCount=%d", status.markOfflineCount)
+	}
 }
 
 func TestApplyDisconnected_AlreadyClosed_NoOp(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	conn := sampleConnected()
 	if err := svc.ApplyConnected(context.Background(), conn); err != nil {
 		t.Fatal(err)
@@ -152,12 +216,15 @@ func TestApplyDisconnected_AlreadyClosed_NoOp(t *testing.T) {
 	if got.DisconnectedEventID == nil || *got.DisconnectedEventID != disc.EventID {
 		t.Fatalf("disconnected_event_id should stay first close: %v", got.DisconnectedEventID)
 	}
+	if status.markOfflineCount != 1 {
+		t.Fatalf("markOfflineCount=%d", status.markOfflineCount)
+	}
 }
 
 func TestHandleKafkaValue_UnknownType_SkipAck(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	raw, _ := json.Marshal(map[string]any{
 		"event_id":           uuid.Must(uuid.NewV7()).String(),
 		"event_type":         "endpoint.other",
@@ -177,8 +244,8 @@ func TestHandleKafkaValue_UnknownType_SkipAck(t *testing.T) {
 
 func TestHandleKafkaValue_Invalid_SkipAckNoApply(t *testing.T) {
 	t.Parallel()
-	inbox, rows := newMem()
-	svc := apppresence.NewService(inbox, rows, memTx{})
+	inbox, rows, status := newMem()
+	svc := apppresence.NewService(inbox, rows, status, memTx{})
 	if err := svc.HandleKafkaValue(context.Background(), []byte(`{"event_type":"endpoint.connected"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -230,8 +297,22 @@ type memRows struct {
 	createCount int
 }
 
-func newMem() (*memInbox, *memRows) {
-	return &memInbox{seen: map[uuid.UUID]struct{}{}}, &memRows{bySession: map[uuid.UUID]dompresence.Connection{}}
+type statusKey struct {
+	typ string
+	id  uuid.UUID
+}
+
+type memStatus struct {
+	mu               sync.Mutex
+	byKey            map[statusKey]dompresence.EndpointStatus
+	markOnlineCount  int
+	markOfflineCount int
+}
+
+func newMem() (*memInbox, *memRows, *memStatus) {
+	return &memInbox{seen: map[uuid.UUID]struct{}{}},
+		&memRows{bySession: map[uuid.UUID]dompresence.Connection{}},
+		&memStatus{byKey: map[statusKey]dompresence.EndpointStatus{}}
 }
 
 func (m *memInbox) TryInsert(_ context.Context, eventID uuid.UUID, _ time.Time) (bool, error) {
@@ -313,4 +394,98 @@ func (m *memRows) Close(_ context.Context, sessionID uuid.UUID, disconnectedAt t
 	got.UpdatedAt = time.Now().UTC()
 	m.bySession[sessionID] = got
 	return nil
+}
+
+func (m *memStatus) MarkOnline(
+	_ context.Context,
+	endpointType string,
+	endpointID, sessionID, routerInstanceID uuid.UUID,
+	connectedAt time.Time,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	key := statusKey{typ: endpointType, id: endpointID}
+	prev := m.byKey[key]
+	sid := sessionID
+	rid := routerInstanceID
+	at := connectedAt.UTC()
+	st := dompresence.EndpointStatus{
+		EndpointType:         endpointType,
+		EndpointID:           endpointID,
+		Online:               true,
+		CurrentSessionID:     &sid,
+		RouterInstanceID:     &rid,
+		LastConnectedAt:      &at,
+		LastDisconnectedAt:   prev.LastDisconnectedAt,
+		LastDisconnectReason: prev.LastDisconnectReason,
+		CreatedAt:            prev.CreatedAt,
+		UpdatedAt:            now,
+	}
+	if st.CreatedAt.IsZero() {
+		st.CreatedAt = now
+	}
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	m.byKey[key] = st
+	m.markOnlineCount++
+	return nil
+}
+
+func (m *memStatus) MarkOfflineIfSession(
+	_ context.Context,
+	endpointType string,
+	endpointID, sessionID, routerInstanceID uuid.UUID,
+	disconnectedAt time.Time,
+	reason string,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC()
+	key := statusKey{typ: endpointType, id: endpointID}
+	prev, exists := m.byKey[key]
+	if exists {
+		if !prev.Online || prev.CurrentSessionID == nil || *prev.CurrentSessionID != sessionID {
+			return nil
+		}
+	}
+	rid := routerInstanceID
+	if exists && prev.RouterInstanceID != nil {
+		rid = *prev.RouterInstanceID
+	}
+	at := disconnectedAt.UTC()
+	r := reason
+	st := dompresence.EndpointStatus{
+		EndpointType:         endpointType,
+		EndpointID:           endpointID,
+		Online:               false,
+		CurrentSessionID:     nil,
+		RouterInstanceID:     &rid,
+		LastConnectedAt:      prev.LastConnectedAt,
+		LastDisconnectedAt:   &at,
+		LastDisconnectReason: &r,
+		CreatedAt:            prev.CreatedAt,
+		UpdatedAt:            now,
+	}
+	if st.CreatedAt.IsZero() {
+		st.CreatedAt = now
+	}
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	m.byKey[key] = st
+	m.markOfflineCount++
+	return nil
+}
+
+func (m *memStatus) mustGet(t *testing.T, endpointType string, endpointID uuid.UUID) dompresence.EndpointStatus {
+	t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, ok := m.byKey[statusKey{typ: endpointType, id: endpointID}]
+	if !ok {
+		t.Fatalf("missing status for %s/%s", endpointType, endpointID)
+	}
+	return st
 }

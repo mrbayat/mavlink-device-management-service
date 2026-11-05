@@ -26,7 +26,7 @@ func (m memLive) Alive(_ context.Context, id uuid.UUID) (bool, error) {
 
 func TestStaleRecovery_ClosesDeadRouter(t *testing.T) {
 	t.Parallel()
-	_, rows := newMem()
+	_, rows, status := newMem()
 	deadRouter := uuid.Must(uuid.NewV7())
 	aliveRouter := uuid.Must(uuid.NewV7())
 	old := time.Now().UTC().Add(-2 * time.Minute)
@@ -52,8 +52,10 @@ func TestStaleRecovery_ClosesDeadRouter(t *testing.T) {
 	}
 	_ = rows.Create(context.Background(), orphan)
 	_ = rows.Create(context.Background(), live)
+	_ = status.MarkOnline(context.Background(), orphan.EndpointType, orphan.EndpointID, orphan.SessionID, orphan.RouterInstanceID, orphan.ConnectedAt)
+	_ = status.MarkOnline(context.Background(), live.EndpointType, live.EndpointID, live.SessionID, live.RouterInstanceID, live.ConnectedAt)
 
-	svc := apppresence.NewStaleRecovery(memTx{}, rows, memLive{alive: map[uuid.UUID]bool{
+	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{alive: map[uuid.UUID]bool{
 		deadRouter:  false,
 		aliveRouter: true,
 	}})
@@ -82,11 +84,22 @@ func TestStaleRecovery_ClosesDeadRouter(t *testing.T) {
 	if stillOpen.DisconnectedAt != nil {
 		t.Fatal("alive router row must stay open")
 	}
+	st := status.mustGet(t, orphan.EndpointType, orphan.EndpointID)
+	if st.Online || st.CurrentSessionID != nil {
+		t.Fatalf("orphan status not offline: %+v", st)
+	}
+	if st.LastDisconnectReason == nil || *st.LastDisconnectReason != dompresence.ReasonStale {
+		t.Fatalf("orphan status reason=%v", st.LastDisconnectReason)
+	}
+	liveStatus := status.mustGet(t, live.EndpointType, live.EndpointID)
+	if !liveStatus.Online {
+		t.Fatalf("alive endpoint status must stay online: %+v", liveStatus)
+	}
 }
 
 func TestStaleRecovery_RedisErrorDoesNotClose(t *testing.T) {
 	t.Parallel()
-	_, rows := newMem()
+	_, rows, status := newMem()
 	old := time.Now().UTC().Add(-time.Hour)
 	row := dompresence.Connection{
 		SessionID:        uuid.Must(uuid.NewV7()),
@@ -100,7 +113,7 @@ func TestStaleRecovery_RedisErrorDoesNotClose(t *testing.T) {
 	}
 	_ = rows.Create(context.Background(), row)
 
-	svc := apppresence.NewStaleRecovery(memTx{}, rows, memLive{err: errors.New("redis down")})
+	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{err: errors.New("redis down")})
 	_, err := svc.Recover(context.Background(), apppresence.StaleConfig{
 		MinAge:    time.Second,
 		BatchSize: 10,
@@ -119,7 +132,7 @@ func TestStaleRecovery_RedisErrorDoesNotClose(t *testing.T) {
 
 func TestStaleRecovery_SkipsYoungRows(t *testing.T) {
 	t.Parallel()
-	_, rows := newMem()
+	_, rows, status := newMem()
 	young := time.Now().UTC().Add(-5 * time.Second)
 	row := dompresence.Connection{
 		SessionID:        uuid.Must(uuid.NewV7()),
@@ -133,7 +146,7 @@ func TestStaleRecovery_SkipsYoungRows(t *testing.T) {
 	}
 	_ = rows.Create(context.Background(), row)
 
-	svc := apppresence.NewStaleRecovery(memTx{}, rows, memLive{alive: map[uuid.UUID]bool{}})
+	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{alive: map[uuid.UUID]bool{}})
 	got, err := svc.Recover(context.Background(), apppresence.StaleConfig{
 		MinAge:    45 * time.Second,
 		BatchSize: 10,
