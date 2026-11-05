@@ -21,6 +21,7 @@ func TestValidate_SchedulerRequiredWhenEnabled(t *testing.T) {
 	for _, want := range []string{
 		"scheduler.poll_interval",
 		"scheduler.lock_grace",
+		"scheduler.lock_key_prefix",
 		"scheduler.batch_size",
 		"scheduler.max_concurrent_jobs",
 	} {
@@ -50,6 +51,7 @@ func TestValidate_SchedulerOK(t *testing.T) {
 		BatchSize:         10,
 		MaxConcurrentJobs: 4,
 		LockGrace:         mustDuration("30s"),
+		LockKeyPrefix:     "job:lock:",
 	}
 	if err := cfg.Validate("local"); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,6 @@ package presence
 import (
 	"context"
 	"errors"
-	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +10,7 @@ import (
 
 	"mavlink-device-management-service/internal/domain"
 	dompresence "mavlink-device-management-service/internal/domain/presence"
+	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 )
 
 // PresenceEventInboxRepository is the PostgreSQL PresenceEventInbox port.
@@ -68,6 +68,31 @@ func (r *PresenceConnectionRepository) GetBySessionID(ctx context.Context, sessi
 // GetOpenByEndpoint locks and returns the open row for the endpoint, if any.
 func (r *PresenceConnectionRepository) GetOpenByEndpoint(ctx context.Context, endpointType string, endpointID uuid.UUID) (dompresence.Connection, error) {
 	return scanPresenceConnection(r.pool.QueryRow(ctx, sqlPresenceConnectionGetOpenByEndpoint, endpointType, endpointID))
+}
+
+// ListOpenOlderThan returns open intervals connected at or before olderThan.
+func (r *PresenceConnectionRepository) ListOpenOlderThan(ctx context.Context, olderThan time.Time, limit int) ([]dompresence.Connection, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, sqlPresenceConnectionListOpenOlderThan, olderThan.UTC(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]dompresence.Connection, 0, limit)
+	for rows.Next() {
+		c, err := scanPresenceConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Close sets disconnect fields when the row is still open.

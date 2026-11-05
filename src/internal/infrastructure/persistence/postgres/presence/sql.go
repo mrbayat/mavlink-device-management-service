@@ -28,6 +28,14 @@ FROM presence_connections
 WHERE endpoint_type = $1 AND endpoint_id = $2 AND disconnected_at IS NULL
 FOR UPDATE`
 
+	sqlPresenceConnectionListOpenOlderThan = `
+SELECT ` + presenceConnectionColumns + `
+FROM presence_connections
+WHERE disconnected_at IS NULL
+  AND connected_at <= $1
+ORDER BY connected_at
+LIMIT $2`
+
 	sqlPresenceConnectionClose = `
 UPDATE presence_connections
 SET disconnected_at = $2,

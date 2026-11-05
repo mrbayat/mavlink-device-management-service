@@ -12,16 +12,21 @@ func TestValidate_PresenceRequiredWhenKafkaEnabled(t *testing.T) {
 	cfg.Kafka.Enabled = true
 	cfg.Presence.Topic = ""
 	cfg.Presence.GroupID = ""
+	cfg.Presence.RedisKeys = PresenceRedisKeys{}
 	err := cfg.Validate("local")
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "presence.topic") {
-		t.Fatalf("missing presence.topic in %q", msg)
-	}
-	if !strings.Contains(msg, "presence.group_id") {
-		t.Fatalf("missing presence.group_id in %q", msg)
+	for _, want := range []string{
+		"presence.topic",
+		"presence.group_id",
+		"presence.redis_keys.router_prefix",
+		"presence.redis_keys.session_prefix",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("missing %s in %q", want, msg)
+		}
 	}
 }
 
@@ -42,6 +47,10 @@ func TestValidate_PresenceOK(t *testing.T) {
 	cfg.Kafka.Enabled = true
 	cfg.Presence.Topic = "mavlink.router.presence.events"
 	cfg.Presence.GroupID = "mavlink-device-management-presence"
+	cfg.Presence.RedisKeys = PresenceRedisKeys{
+		RouterPrefix:  "presence:router:",
+		SessionPrefix: "presence:",
+	}
 	if err := cfg.Validate("local"); err != nil {
 		t.Fatal(err)
 	}

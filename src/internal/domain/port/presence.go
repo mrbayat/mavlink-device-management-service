@@ -20,6 +20,14 @@ type PresenceConnectionRepository interface {
 	Create(ctx context.Context, row presence.Connection) error
 	GetBySessionID(ctx context.Context, sessionID uuid.UUID) (presence.Connection, error)
 	GetOpenByEndpoint(ctx context.Context, endpointType string, endpointID uuid.UUID) (presence.Connection, error)
-	// Close sets disconnect fields. disconnectedEventID may be uuid.Nil for reconcile closes.
+	// ListOpenOlderThan returns open rows with connected_at at or before olderThan, oldest first.
+	ListOpenOlderThan(ctx context.Context, olderThan time.Time, limit int) ([]presence.Connection, error)
+	// Close sets disconnect fields. disconnectedEventID may be uuid.Nil for reconcile/stale closes.
 	Close(ctx context.Context, sessionID uuid.UUID, disconnectedAt time.Time, reason string, disconnectedEventID uuid.UUID) error
+}
+
+// PresenceRouterLiveness reports whether a router instance heartbeat key is alive in Redis.
+type PresenceRouterLiveness interface {
+	// Alive is true when the configured router presence Redis key exists. Redis errors must be returned, not treated as dead.
+	Alive(ctx context.Context, routerInstanceID uuid.UUID) (bool, error)
 }

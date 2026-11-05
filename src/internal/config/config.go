@@ -39,6 +39,7 @@ type SchedulerConfig struct {
 	BatchSize         int      `yaml:"batch_size"`
 	MaxConcurrentJobs int      `yaml:"max_concurrent_jobs"`
 	LockGrace         Duration `yaml:"lock_grace"`
+	LockKeyPrefix     string   `yaml:"lock_key_prefix"`
 }
 
 // DMLinksConfig is DM Link create defaults.
@@ -55,8 +56,15 @@ type DMLinkClientLinkConfig struct {
 
 // PresenceConfig is the Kafka consumer for router presence connection events.
 type PresenceConfig struct {
-	Topic   string `yaml:"topic"`
-	GroupID string `yaml:"group_id"`
+	Topic     string             `yaml:"topic"`
+	GroupID   string             `yaml:"group_id"`
+	RedisKeys PresenceRedisKeys  `yaml:"redis_keys"`
+}
+
+// PresenceRedisKeys are Redis key prefixes shared with the Router presence writer.
+type PresenceRedisKeys struct {
+	RouterPrefix  string `yaml:"router_prefix"`
+	SessionPrefix string `yaml:"session_prefix"`
 }
 
 // SoftwarePackagesConfig is upload limits for installable Agent/GCS packages.
@@ -291,6 +299,8 @@ func (c *Config) Validate(env string) error {
 		v.requireString("KAFKA_PASSWORD", c.Secrets.KafkaPassword)
 		v.requireString("presence.topic", c.Presence.Topic)
 		v.requireString("presence.group_id", c.Presence.GroupID)
+		v.requireString("presence.redis_keys.router_prefix", c.Presence.RedisKeys.RouterPrefix)
+		v.requireString("presence.redis_keys.session_prefix", c.Presence.RedisKeys.SessionPrefix)
 	}
 
 	v.requireString("postgres.database", c.Postgres.Database)
@@ -357,6 +367,7 @@ func (c *Config) Validate(env string) error {
 	if c.Scheduler.Enabled {
 		v.requireDuration("scheduler.poll_interval", c.Scheduler.PollInterval)
 		v.requireDuration("scheduler.lock_grace", c.Scheduler.LockGrace)
+		v.requireString("scheduler.lock_key_prefix", c.Scheduler.LockKeyPrefix)
 		if c.Scheduler.BatchSize <= 0 {
 			v.add("scheduler.batch_size must be positive, got %d", c.Scheduler.BatchSize)
 		}

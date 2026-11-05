@@ -421,13 +421,24 @@ func (r *Root) startScheduler() error {
 	); err != nil {
 		return r.fail("scheduler registry", err)
 	}
+	staleRecovery := apppresence.NewStaleRecovery(
+		r.pg,
+		pgpresence.NewPresenceConnectionRepository(r.pg),
+		redis.NewPresenceRouterLiveness(r.redis, r.Cfg.Presence.RedisKeys.RouterPrefix),
+	)
+	if err := registry.Register(
+		domjob.Target{Service: r.Cfg.Identity.ServiceName, Action: apprunner.PresenceStaleAction},
+		apprunner.NewPresenceStale(staleRecovery),
+	); err != nil {
+		return r.fail("scheduler registry", err)
+	}
 
 	jobRepo := pgjob.NewRepository(r.pg)
 	execRepo := pgjobexecution.NewRepository(r.pg)
 	executor := appscheduler.NewExecutor(
 		r.pg,
 		execRepo,
-		redis.NewJobLock(r.redis),
+		redis.NewJobLock(r.redis, r.Cfg.Scheduler.LockKeyPrefix),
 		registry,
 		r.InstanceID,
 		r.Cfg.Scheduler.LockGrace.Duration(),

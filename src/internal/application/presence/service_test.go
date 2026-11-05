@@ -276,6 +276,25 @@ func (m *memRows) GetOpenByEndpoint(_ context.Context, endpointType string, endp
 	return dompresence.Connection{}, domain.ErrPresenceConnectionNotFound
 }
 
+func (m *memRows) ListOpenOlderThan(_ context.Context, olderThan time.Time, limit int) ([]dompresence.Connection, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []dompresence.Connection
+	for _, row := range m.bySession {
+		if row.DisconnectedAt != nil {
+			continue
+		}
+		if row.ConnectedAt.After(olderThan) {
+			continue
+		}
+		out = append(out, row)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
+}
+
 func (m *memRows) Close(_ context.Context, sessionID uuid.UUID, disconnectedAt time.Time, reason string, disconnectedEventID uuid.UUID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

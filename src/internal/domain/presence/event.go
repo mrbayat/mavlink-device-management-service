@@ -21,6 +21,7 @@ const (
 	ReasonSuperseded     = "superseded"
 	ReasonRouterShutdown = "router_shutdown"
 	ReasonReconciled     = "reconciled"
+	ReasonStale          = "stale"
 )
 
 // Event is one router presence edge payload from Kafka.
