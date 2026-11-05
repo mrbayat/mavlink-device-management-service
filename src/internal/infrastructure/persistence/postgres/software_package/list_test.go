@@ -9,7 +9,7 @@ import (
 
 func TestSoftwarePackageListQuery_NewestFirstAndFilters(t *testing.T) {
 	q, args := softwarePackageListQuery(domsoftwarepackage.ListFilter{
-		SoftwareType: domsoftwarepackage.SoftwareTypeAgent,
+		SoftwareType: domsoftwarepackage.SoftwareTypeDMLink,
 		OSType:       domsoftwarepackage.OSTypeLinux,
 		Version:      "1.0.0",
 		Status:       domsoftwarepackage.StatusActive,
@@ -33,7 +33,7 @@ func TestSoftwarePackageListQuery_NewestFirstAndFilters(t *testing.T) {
 			t.Fatalf("list must omit %s: %s", col, q)
 		}
 	}
-	if args[0] != "AGENT" || args[1] != "LINUX" || args[2] != "1.0.0" || args[3] != "ACTIVE" {
+	if args[0] != "DMLINK" || args[1] != "LINUX" || args[2] != "1.0.0" || args[3] != "ACTIVE" {
 		t.Fatalf("filter args=%v", args[:4])
 	}
 	if args[4] != 20 || args[5] != 40 {

@@ -18,7 +18,7 @@ describe('SoftwarePackages/Create', () => {
 
     assert.match(pkg.id, UUID_RE);
     assert.equal(pkg.status, 'ACTIVE');
-    assert.equal(pkg.software_type, 'AGENT');
+    assert.equal(pkg.software_type, 'DMLINK');
     assert.equal(pkg.os_type, 'LINUX');
     assert.equal(pkg.is_latest, true);
     assert.equal(pkg.file_size, content.length);

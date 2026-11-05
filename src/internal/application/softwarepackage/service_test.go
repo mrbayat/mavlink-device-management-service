@@ -25,7 +25,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name:             "agent",
 		Description:      "desc",
-		SoftwareType:     "AGENT",
+		SoftwareType:     "DMLINK",
 		OSType:           "LINUX",
 		Version:          "1.2.3",
 		IsLatest:         false,
@@ -47,7 +47,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
-	stored, ok := repo.byKey["AGENT|LINUX|1.2.3"]
+	stored, ok := repo.byKey["DMLINK|LINUX|1.2.3"]
 	if !ok || stored.ID != got.ID {
 		t.Fatalf("repo: %+v", repo.byKey)
 	}
@@ -63,7 +63,7 @@ func TestCreate_RejectsTooLarge(t *testing.T) {
 	}
 	_, err = svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name:             "agent",
-		SoftwareType:     "AGENT",
+		SoftwareType:     "DMLINK",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
@@ -85,7 +85,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", IsLatest: true,
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", IsLatest: true,
 		BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -95,7 +95,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 		t.Fatal("first should be latest")
 	}
 	second, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "2.0.0", IsLatest: true,
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "2.0.0", IsLatest: true,
 		BinaryData: []byte("2"), OriginalFilename: "b.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
@@ -113,7 +113,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 	}
 	trueVal := true
 	latest, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
-		Limit: 10, Page: 1, SoftwareType: "AGENT", OSType: "LINUX", IsLatest: &trueVal,
+		Limit: 10, Page: 1, SoftwareType: "DMLINK", OSType: "LINUX", IsLatest: &trueVal,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestCreate_Conflict(t *testing.T) {
 	}
 	in := appsoftwarepackage.CreateInput{
 		Name:             "agent",
-		SoftwareType:     "AGENT",
+		SoftwareType:     "DMLINK",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
@@ -158,7 +158,7 @@ func TestCreate_RejectsNilActor(t *testing.T) {
 	}
 	_, err = svc.Create(context.Background(), uuid.Nil, appsoftwarepackage.CreateInput{
 		Name:             "agent",
-		SoftwareType:     "AGENT",
+		SoftwareType:     "DMLINK",
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
@@ -180,8 +180,8 @@ func TestList_FiltersAndPagination(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, in := range []appsoftwarepackage.CreateInput{
-		{Name: "a", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream"},
-		{Name: "b", SoftwareType: "AGENT", OSType: "WINDOWS", Version: "1.0.0", BinaryData: []byte("2"), OriginalFilename: "b.exe", ContentType: "application/octet-stream"},
+		{Name: "a", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream"},
+		{Name: "b", SoftwareType: "DMLINK", OSType: "WINDOWS", Version: "1.0.0", BinaryData: []byte("2"), OriginalFilename: "b.exe", ContentType: "application/octet-stream"},
 		{Name: "c", SoftwareType: "GCS_CONNECTOR", OSType: "LINUX", Version: "2.0.0", BinaryData: []byte("3"), OriginalFilename: "c.bin", ContentType: "application/octet-stream"},
 	} {
 		if _, err := svc.Create(context.Background(), actor, in); err != nil {
@@ -189,7 +189,7 @@ func TestList_FiltersAndPagination(t *testing.T) {
 		}
 	}
 	got, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
-		Limit: 10, Page: 1, SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0", Status: "ACTIVE",
+		Limit: 10, Page: 1, SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", Status: "ACTIVE",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -259,7 +259,7 @@ func TestGet_ReturnsMetadataWithoutBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", Description: "note", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -290,7 +290,7 @@ func TestDownload_RequiresActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -321,7 +321,7 @@ func TestDelete_RemovesRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})

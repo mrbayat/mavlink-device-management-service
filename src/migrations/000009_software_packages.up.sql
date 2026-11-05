@@ -1,4 +1,4 @@
--- Installable Agent and GCS Connector packages for operations download.
+-- Installable DM Link and GCS Connector packages for operations download.
 -- Version uniqueness is per (software_type, os_type). Binary is stored in-row.
 -- checksum is a hex digest written by the application layer (SHA-256).
 -- is_latest marks the current installer for a (software_type, os_type) family.
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS software_packages (
     CONSTRAINT software_packages_content_type_ck CHECK (content_type <> ''),
     CONSTRAINT software_packages_file_size_ck CHECK (file_size > 0),
     CONSTRAINT software_packages_binary_ck CHECK (octet_length(binary_data) > 0),
-    CONSTRAINT software_packages_software_type_ck CHECK (software_type IN ('AGENT', 'GCS_CONNECTOR')),
+    CONSTRAINT software_packages_software_type_ck CHECK (software_type IN ('DMLINK', 'GCS_CONNECTOR')),
     CONSTRAINT software_packages_os_type_ck CHECK (os_type IN ('LINUX', 'WINDOWS')),
     CONSTRAINT software_packages_status_ck CHECK (status IN ('ACTIVE', 'INACTIVE')),
     CONSTRAINT software_packages_type_os_version_uk UNIQUE (software_type, os_type, version),

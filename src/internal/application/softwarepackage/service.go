@@ -215,7 +215,7 @@ func (s *Service) MaxUploadBytes() int64 {
 
 func listFilter(in ListInput) (pkg.ListFilter, error) {
 	softwareType := pkg.SoftwareType(strings.TrimSpace(in.SoftwareType))
-	if softwareType != "" && softwareType != pkg.SoftwareTypeAgent && softwareType != pkg.SoftwareTypeGCSConnector {
+	if softwareType != "" && softwareType != pkg.SoftwareTypeDMLink && softwareType != pkg.SoftwareTypeGCSConnector {
 		return pkg.ListFilter{}, domain.ErrInvalidSoftwareType
 	}
 	osType := pkg.OSType(strings.TrimSpace(in.OSType))

@@ -21,11 +21,11 @@ const (
 	checksumLen    = 64
 )
 
-// SoftwareType is AGENT or GCS_CONNECTOR.
+// SoftwareType is DMLINK or GCS_CONNECTOR.
 type SoftwareType string
 
 const (
-	SoftwareTypeAgent        SoftwareType = "AGENT"
+	SoftwareTypeDMLink       SoftwareType = "DMLINK"
 	SoftwareTypeGCSConnector SoftwareType = "GCS_CONNECTOR"
 )
 
@@ -199,7 +199,7 @@ func requireActor(actor uuid.UUID) error {
 
 func parseSoftwareType(t SoftwareType) (SoftwareType, error) {
 	switch t {
-	case SoftwareTypeAgent, SoftwareTypeGCSConnector:
+	case SoftwareTypeDMLink, SoftwareTypeGCSConnector:
 		return t, nil
 	default:
 		return "", domain.ErrInvalidSoftwareType

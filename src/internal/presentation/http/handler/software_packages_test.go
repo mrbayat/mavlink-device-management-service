@@ -39,7 +39,7 @@ func TestSoftwarePackagesCreate_Created(t *testing.T) {
 	w := multipart.NewWriter(body)
 	_ = w.WriteField("name", "agent")
 	_ = w.WriteField("description", "build")
-	_ = w.WriteField("software_type", "AGENT")
+	_ = w.WriteField("software_type", "DMLINK")
 	_ = w.WriteField("os_type", "LINUX")
 	_ = w.WriteField("version", "1.0.0")
 	_ = w.WriteField("is_latest", "false")
@@ -72,7 +72,7 @@ func TestSoftwarePackagesCreate_Created(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Name != "agent" || got.SoftwareType != "AGENT" || got.OSType != "LINUX" || got.Version != "1.0.0" {
+	if got.Name != "agent" || got.SoftwareType != "DMLINK" || got.OSType != "LINUX" || got.Version != "1.0.0" {
 		t.Fatalf("response: %+v", got)
 	}
 	if got.OriginalFilename != "agent.bin" || got.FileSize != 7 || got.Checksum == "" {
@@ -101,7 +101,7 @@ func TestSoftwarePackagesCreate_Conflict(t *testing.T) {
 		body := &bytes.Buffer{}
 		w := multipart.NewWriter(body)
 		_ = w.WriteField("name", "agent")
-		_ = w.WriteField("software_type", "AGENT")
+		_ = w.WriteField("software_type", "DMLINK")
 		_ = w.WriteField("os_type", "LINUX")
 		_ = w.WriteField("version", "1.0.0")
 		_ = w.WriteField("is_latest", "false")
@@ -143,14 +143,14 @@ func TestSoftwarePackagesList_OK(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	h := handler.NewSoftwarePackages(svc, response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
-	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages?software_type=AGENT&os_type=LINUX&status=ACTIVE&version=1.0.0&limit=10&page=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/management/v1/software-packages?software_type=DMLINK&os_type=LINUX&status=ACTIVE&version=1.0.0&limit=10&page=1", nil)
 	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{
 		UserID: actor,
 		Role:   user.RoleAdmin,
@@ -298,7 +298,7 @@ func TestSoftwarePackagesDeactivate_OK(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
@@ -337,7 +337,7 @@ func TestSoftwarePackagesGet_OK(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", Description: "note", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", Description: "note", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -404,7 +404,7 @@ func TestSoftwarePackagesDownload_OK(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -445,7 +445,7 @@ func TestSoftwarePackagesDownload_InactiveConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
@@ -480,7 +480,7 @@ func TestSoftwarePackagesActivate_OK(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
@@ -522,7 +522,7 @@ func TestSoftwarePackagesDelete_NoContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
-		Name: "agent", SoftwareType: "AGENT", OSType: "LINUX", Version: "1.0.0",
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
 		BinaryData: []byte("a"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})

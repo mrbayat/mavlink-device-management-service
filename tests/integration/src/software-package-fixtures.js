@@ -58,7 +58,7 @@ export function softwarePackageScope(t) {
       const pkg = await softwarePackageApi.create({
         name: `${token}-${label}`,
         description: '',
-        software_type: 'AGENT',
+        software_type: 'DMLINK',
         os_type: 'LINUX',
         version,
         is_latest: false,
