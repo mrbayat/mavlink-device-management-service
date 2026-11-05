@@ -433,6 +433,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		Connections: handler.NewConnections(appconnection.NewService(
 			memRouterConnections{},
 			memRouterConnectionPackages{},
+			memPackages{},
 			memRouterDrones{},
 			memRouterDMLinks{},
 			memRouterGCSControllers{},
@@ -443,9 +444,10 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 				DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 				DownloadTokenTTL: time.Hour,
 				Agent: appconnection.AgentPaths{
-					CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
-					CertFile: "/etc/mavlink-device-agent/certs/client.pem",
-					KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+					CAFile:                "/etc/mavlink-device-agent/certs/ca.pem",
+					CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
+					KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
+					BinaryFilenamePattern: "mavlink-device-agent-{version}",
 				},
 				GCSConnector: appconnection.GCSConnectorPaths{
 					DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
@@ -528,6 +530,10 @@ func (memPackages) Get(context.Context, uuid.UUID) (pkg.Package, error) {
 }
 
 func (memPackages) GetWithBinary(context.Context, uuid.UUID) (pkg.Package, error) {
+	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
+}
+
+func (memPackages) GetLatestWithBinary(context.Context, pkg.SoftwareType, pkg.OSType) (pkg.Package, error) {
 	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
 }
 

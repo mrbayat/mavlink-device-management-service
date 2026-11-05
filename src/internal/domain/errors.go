@@ -45,6 +45,7 @@ var (
 	ErrInvalidSoftwarePackageVersion     = errors.New("software package version is invalid")
 	ErrInvalidSoftwarePackageChecksum    = errors.New("software package checksum is invalid")
 	ErrInvalidSoftwarePackageBinary      = errors.New("software package binary is invalid")
+	ErrInvalidSoftwarePackageFormat      = errors.New("software package format must be zip")
 	ErrInvalidSoftwarePackageFilename    = errors.New("software package filename is invalid")
 	ErrInvalidSoftwarePackageContentType = errors.New("software package content type is invalid")
 	ErrInvalidSoftwarePackageIsLatest    = errors.New("software package is_latest is invalid")
@@ -120,6 +121,7 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidSoftwarePackageVersion),
 		errors.Is(err, ErrInvalidSoftwarePackageChecksum),
 		errors.Is(err, ErrInvalidSoftwarePackageBinary),
+		errors.Is(err, ErrInvalidSoftwarePackageFormat),
 		errors.Is(err, ErrInvalidSoftwarePackageFilename),
 		errors.Is(err, ErrInvalidSoftwarePackageContentType),
 		errors.Is(err, ErrInvalidSoftwarePackageIsLatest),

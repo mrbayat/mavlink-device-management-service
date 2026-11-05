@@ -79,11 +79,12 @@ type ConnectionPackagesConfig struct {
 	GCSConnector     GCSConnectorPackageConfig `yaml:"gcs_connector"`
 }
 
-// AgentPackageConfig is the Linux cert paths written into agent.yaml.
+// AgentPackageConfig is the Linux cert paths and agent binary name written into the package.
 type AgentPackageConfig struct {
-	CAFile   string `yaml:"ca_file"`
-	CertFile string `yaml:"cert_file"`
-	KeyFile  string `yaml:"key_file"`
+	CAFile                string `yaml:"ca_file"`
+	CertFile              string `yaml:"cert_file"`
+	KeyFile               string `yaml:"key_file"`
+	BinaryFilenamePattern string `yaml:"binary_filename_pattern"`
 }
 
 // GCSConnectorPackageConfig is the Windows ProgramData layout written into connector.yaml.
@@ -330,6 +331,10 @@ func (c *Config) Validate(env string) error {
 	v.requireString("connection_packages.agent.ca_file", c.ConnectionPackages.Agent.CAFile)
 	v.requireString("connection_packages.agent.cert_file", c.ConnectionPackages.Agent.CertFile)
 	v.requireString("connection_packages.agent.key_file", c.ConnectionPackages.Agent.KeyFile)
+	v.requireAgentBinaryFilenamePattern(
+		"connection_packages.agent.binary_filename_pattern",
+		c.ConnectionPackages.Agent.BinaryFilenamePattern,
+	)
 	v.requireString("connection_packages.gcs_connector.data_dir", c.ConnectionPackages.GCSConnector.DataDir)
 	v.requireString("connection_packages.gcs_connector.ca_file", c.ConnectionPackages.GCSConnector.CAFile)
 	v.requireString("connection_packages.gcs_connector.cert_file", c.ConnectionPackages.GCSConnector.CertFile)
@@ -469,6 +474,16 @@ func (p *problems) add(format string, args ...any) {
 func (p *problems) requireString(name, value string) {
 	if strings.TrimSpace(value) == "" {
 		p.add("%s must not be empty", name)
+	}
+}
+
+func (p *problems) requireAgentBinaryFilenamePattern(name, value string) {
+	raw := strings.TrimSpace(value)
+	switch {
+	case raw == "":
+		p.add("%s must not be empty", name)
+	case !strings.Contains(raw, "{version}"):
+		p.add("%s must contain {version}", name)
 	}
 }
 

@@ -161,6 +161,7 @@ func Build(cfg *config.Config) (*Root, error) {
 	connections := handler.NewConnections(appconnection.NewService(
 		connectionRepo,
 		pgconnectionpackage.NewConnectionPackageRepository(r.pg),
+		pkgRepo,
 		droneRepo,
 		dmLinkRepo,
 		gcsControllerRepo,
@@ -171,9 +172,10 @@ func Build(cfg *config.Config) (*Root, error) {
 			DownloadURLBase:  cfg.ConnectionPackages.DownloadURLBase,
 			DownloadTokenTTL: cfg.ConnectionPackages.DownloadTokenTTL.Duration(),
 			Agent: appconnection.AgentPaths{
-				CAFile:   cfg.ConnectionPackages.Agent.CAFile,
-				CertFile: cfg.ConnectionPackages.Agent.CertFile,
-				KeyFile:  cfg.ConnectionPackages.Agent.KeyFile,
+				CAFile:                cfg.ConnectionPackages.Agent.CAFile,
+				CertFile:              cfg.ConnectionPackages.Agent.CertFile,
+				KeyFile:               cfg.ConnectionPackages.Agent.KeyFile,
+				BinaryFilenamePattern: cfg.ConnectionPackages.Agent.BinaryFilenamePattern,
 			},
 			GCSConnector: appconnection.GCSConnectorPaths{
 				DataDir:  cfg.ConnectionPackages.GCSConnector.DataDir,

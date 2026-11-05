@@ -22,6 +22,7 @@ import (
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
 	dompresence "mavlink-device-management-service/internal/domain/presence"
+	domsoftwarepackage "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 	"mavlink-device-management-service/internal/presentation/http/dto"
@@ -160,7 +161,7 @@ func TestConnectionsList_OK(t *testing.T) {
 		},
 	}}}
 	h := NewConnections(
-		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		appconnection.NewService(repo, &memConnPackages{}, memConnAgentBinaries{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -226,7 +227,7 @@ func TestConnectionsList_PresenceStatusFilter(t *testing.T) {
 		presenceListItem("01900000-0000-7000-8000-0000000000c3", domconnection.PresenceStatusPartial, now, online, offline),
 	}}
 	h := NewConnections(
-		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		appconnection.NewService(repo, &memConnPackages{}, memConnAgentBinaries{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -267,7 +268,7 @@ func TestConnectionsList_SortsByPresenceSeverity(t *testing.T) {
 		presenceListItem("01900000-0000-7000-8000-0000000000c3", domconnection.PresenceStatusPartial, older, online, offline),
 	}}
 	h := NewConnections(
-		appconnection.NewService(repo, &memConnPackages{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		appconnection.NewService(repo, &memConnPackages{}, memConnAgentBinaries{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -461,6 +462,7 @@ func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo, *me
 	return NewConnections(appconnection.NewService(
 		repo,
 		&memConnPackages{},
+		memConnAgentBinaries{},
 		memConnDrones{refs},
 		memConnDMLinks{refs},
 		memConnGCSControllers{refs},
@@ -480,6 +482,7 @@ func newConnectionsPackageHandler(t *testing.T) (*Connections, *memConnPackages,
 	return NewConnections(appconnection.NewService(
 		repo,
 		pkgs,
+		memConnAgentBinaries{},
 		memConnDrones{refs.connRefStore},
 		memConnDMLinks{refs.connRefStore},
 		memConnGCSControllers{refs.connRefStore},
@@ -495,9 +498,10 @@ func testConnPackagePolicy() appconnection.Policy {
 		DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 		DownloadTokenTTL: time.Hour,
 		Agent: appconnection.AgentPaths{
-			CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
-			CertFile: "/etc/mavlink-device-agent/certs/client.pem",
-			KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+			CAFile:                "/etc/mavlink-device-agent/certs/ca.pem",
+			CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
+			KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
+			BinaryFilenamePattern: "mavlink-device-agent-{version}",
 		},
 		GCSConnector: appconnection.GCSConnectorPaths{
 			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
@@ -506,6 +510,16 @@ func testConnPackagePolicy() appconnection.Policy {
 			KeyFile:  "client.key",
 		},
 	}
+}
+
+type memConnAgentBinaries struct{}
+
+func (memConnAgentBinaries) GetLatestWithBinary(
+	context.Context,
+	domsoftwarepackage.SoftwareType,
+	domsoftwarepackage.OSType,
+) (domsoftwarepackage.Package, error) {
+	return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
 }
 
 type memConnectionsRepo struct {

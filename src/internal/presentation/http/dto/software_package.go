@@ -17,6 +17,7 @@ type SoftwarePackageResponse struct {
 	Checksum         string  `json:"checksum"`
 	OriginalFilename string  `json:"original_filename"`
 	ContentType      string  `json:"content_type"`
+	FileFormat       string  `json:"file_format"`
 	FileSize         int64   `json:"file_size"`
 	CreatedAt        string  `json:"created_at"`
 	UpdatedAt        string  `json:"updated_at"`
@@ -36,6 +37,7 @@ type SoftwarePackageListItem struct {
 	Status        string  `json:"status"`
 	IsLatest      bool    `json:"is_latest"`
 	ContentType   string  `json:"content_type"`
+	FileFormat    string  `json:"file_format"`
 	FileSize      int64   `json:"file_size"`
 	CreatedAt     string  `json:"created_at"`
 	UpdatedAt     string  `json:"updated_at"`
@@ -66,6 +68,7 @@ func FromSoftwarePackage(pkg softwarepackage.Package) SoftwarePackageResponse {
 		Checksum:         pkg.Checksum,
 		OriginalFilename: pkg.OriginalFilename,
 		ContentType:      pkg.ContentType,
+		FileFormat:       string(pkg.FileFormat),
 		FileSize:         pkg.FileSize,
 		CreatedAt:        rfc3339UTC(pkg.CreatedAt),
 		UpdatedAt:        rfc3339UTC(pkg.UpdatedAt),
@@ -87,6 +90,7 @@ func FromSoftwarePackageListItem(pkg softwarepackage.Package) SoftwarePackageLis
 		Status:        string(pkg.Status),
 		IsLatest:      pkg.IsLatest,
 		ContentType:   pkg.ContentType,
+		FileFormat:    string(pkg.FileFormat),
 		FileSize:      pkg.FileSize,
 		CreatedAt:     rfc3339UTC(pkg.CreatedAt),
 		UpdatedAt:     rfc3339UTC(pkg.UpdatedAt),

@@ -1,6 +1,16 @@
 import { Blob } from 'node:buffer';
 import { authed } from './auth.js';
 
+/** Minimal ZIP local-file magic + payload for create uploads. */
+function zipBytes(extra = '') {
+  const prefix = Uint8Array.of(0x50, 0x4b, 0x03, 0x04);
+  const rest = typeof extra === 'string' ? new TextEncoder().encode(extra) : extra;
+  const out = new Uint8Array(prefix.length + rest.length);
+  out.set(prefix, 0);
+  out.set(rest, prefix.length);
+  return out;
+}
+
 function q(params) {
   const usp = new URLSearchParams();
   for (const [k, v] of Object.entries(params || {})) {
@@ -32,9 +42,9 @@ export const softwarePackageApi = Object.freeze({
     form.set('os_type', fields.os_type);
     form.set('version', fields.version);
     form.set('is_latest', fields.is_latest ? 'true' : 'false');
-    const bytes = fields.content ?? new TextEncoder().encode('integration-package-bytes');
-    const blob = new Blob([bytes], { type: 'application/octet-stream' });
-    form.set('file', blob, fields.filename || `${fields.name}.bin`);
+    const bytes = fields.content ?? zipBytes('integration-package-bytes');
+    const blob = new Blob([bytes], { type: 'application/zip' });
+    form.set('file', blob, fields.filename || `${fields.name}.zip`);
     const res = await authed({ method: 'POST', path: '/api/management/v1/software-packages', formData: form });
     return res.json;
   },

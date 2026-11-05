@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"strings"
 )
 
 const (
@@ -20,44 +21,70 @@ type certBundle struct {
 	clientKey string
 }
 
-func buildConnectionPackageZip(dmLink, gcsController certBundle, agentYAML, gcsConnectorYAML string) ([]byte, error) {
+// agentBinaryFile is optional raw agent bytes under dm_link/. Empty filename or data skips the file.
+type agentBinaryFile struct {
+	filename string
+	data     []byte
+}
+
+func (b agentBinaryFile) present() bool {
+	return strings.TrimSpace(b.filename) != "" && len(b.data) > 0
+}
+
+func buildConnectionPackageZip(
+	dmLink, gcsController certBundle,
+	agentYAML, gcsConnectorYAML string,
+	agentBinary agentBinaryFile,
+) ([]byte, error) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
-	write := func(folder, name, content string) error {
-		if content == "" {
-			return fmt.Errorf("empty %s/%s", folder, name)
-		}
+	fail := func(err error) ([]byte, error) {
+		_ = w.Close()
+		return nil, err
+	}
+	writeBytes := func(folder, name string, data []byte) error {
 		f, err := w.Create(folder + "/" + name)
 		if err != nil {
 			return err
 		}
-		_, err = f.Write([]byte(content))
+		_, err = f.Write(data)
 		return err
 	}
-	for folder, bundle := range map[string]certBundle{
-		folderDMLink:        dmLink,
-		folderGCSController: gcsController,
+	writeText := func(folder, name, content string) error {
+		if content == "" {
+			return fmt.Errorf("empty %s/%s", folder, name)
+		}
+		return writeBytes(folder, name, []byte(content))
+	}
+	for _, entry := range []struct {
+		folder string
+		bundle certBundle
+	}{
+		{folderDMLink, dmLink},
+		{folderGCSController, gcsController},
 	} {
-		if err := write(folder, fileCA, bundle.caPEM); err != nil {
-			_ = w.Close()
-			return nil, err
-		}
-		if err := write(folder, fileClientCert, bundle.clientPEM); err != nil {
-			_ = w.Close()
-			return nil, err
-		}
-		if err := write(folder, fileClientKey, bundle.clientKey); err != nil {
-			_ = w.Close()
-			return nil, err
+		for _, file := range []struct {
+			name, content string
+		}{
+			{fileCA, entry.bundle.caPEM},
+			{fileClientCert, entry.bundle.clientPEM},
+			{fileClientKey, entry.bundle.clientKey},
+		} {
+			if err := writeText(entry.folder, file.name, file.content); err != nil {
+				return fail(err)
+			}
 		}
 	}
-	if err := write(folderDMLink, fileAgentYAML, agentYAML); err != nil {
-		_ = w.Close()
-		return nil, err
+	if err := writeText(folderDMLink, fileAgentYAML, agentYAML); err != nil {
+		return fail(err)
 	}
-	if err := write(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
-		_ = w.Close()
-		return nil, err
+	if err := writeText(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
+		return fail(err)
+	}
+	if agentBinary.present() {
+		if err := writeBytes(folderDMLink, strings.TrimSpace(agentBinary.filename), agentBinary.data); err != nil {
+			return fail(err)
+		}
 	}
 	if err := w.Close(); err != nil {
 		return nil, err
@@ -67,4 +94,13 @@ func buildConnectionPackageZip(dmLink, gcsController certBundle, agentYAML, gcsC
 		return nil, fmt.Errorf("empty zip")
 	}
 	return out, nil
+}
+
+func agentBinaryFilename(pattern, version, fileFormat string) string {
+	base := strings.ReplaceAll(strings.TrimSpace(pattern), "{version}", strings.TrimSpace(version))
+	format := strings.TrimSpace(fileFormat)
+	if base == "" || format == "" {
+		return base
+	}
+	return base + "." + format
 }

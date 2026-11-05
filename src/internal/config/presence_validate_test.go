@@ -99,9 +99,10 @@ func minimalValidConfig() *Config {
 			DownloadURLBase:  "http://localhost:8080/api/management/v1/connection-packages",
 			DownloadTokenTTL: d("1h"),
 			Agent: AgentPackageConfig{
-				CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
-				CertFile: "/etc/mavlink-device-agent/certs/client.pem",
-				KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+				CAFile:                "/etc/mavlink-device-agent/certs/ca.pem",
+				CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
+				KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
+				BinaryFilenamePattern: "mavlink-device-agent-{version}",
 			},
 			GCSConnector: GCSConnectorPackageConfig{
 				DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,

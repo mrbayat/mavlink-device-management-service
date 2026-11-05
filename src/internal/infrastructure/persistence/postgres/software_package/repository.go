@@ -39,6 +39,7 @@ func (r *SoftwarePackageRepository) Create(ctx context.Context, pkg domsoftwarep
 		pkg.BinaryData,
 		pkg.OriginalFilename,
 		pkg.ContentType,
+		string(pkg.FileFormat),
 		pkg.FileSize,
 		pkg.CreatedAt,
 		pkg.UpdatedAt,
@@ -65,6 +66,21 @@ func (r *SoftwarePackageRepository) Get(ctx context.Context, id uuid.UUID) (doms
 // GetWithBinary returns one package including binary_data, or ErrSoftwarePackageNotFound.
 func (r *SoftwarePackageRepository) GetWithBinary(ctx context.Context, id uuid.UUID) (domsoftwarepackage.Package, error) {
 	got, err := scanSoftwarePackageWithBinary(r.pool.QueryRow(ctx, sqlSoftwarePackageGetWithBinary, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
+	}
+	return got, err
+}
+
+// GetLatestWithBinary returns the ACTIVE is_latest package for a type/os pair, with binary_data.
+func (r *SoftwarePackageRepository) GetLatestWithBinary(
+	ctx context.Context,
+	softwareType domsoftwarepackage.SoftwareType,
+	osType domsoftwarepackage.OSType,
+) (domsoftwarepackage.Package, error) {
+	got, err := scanSoftwarePackageWithBinary(
+		r.pool.QueryRow(ctx, sqlSoftwarePackageGetLatestWithBinary, string(softwareType), string(osType)),
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
 	}
@@ -158,7 +174,7 @@ func softwarePackageListQuery(filter domsoftwarepackage.ListFilter) (string, []a
 
 func scanSoftwarePackageGet(row pg.RowScanner) (domsoftwarepackage.Package, error) {
 	var pkg domsoftwarepackage.Package
-	var softwareType, osType, status string
+	var softwareType, osType, status, fileFormat string
 	if err := row.Scan(
 		&pkg.ID,
 		&pkg.Name,
@@ -171,6 +187,7 @@ func scanSoftwarePackageGet(row pg.RowScanner) (domsoftwarepackage.Package, erro
 		&pkg.Checksum,
 		&pkg.OriginalFilename,
 		&pkg.ContentType,
+		&fileFormat,
 		&pkg.FileSize,
 		&pkg.CreatedAt,
 		&pkg.UpdatedAt,
@@ -181,12 +198,12 @@ func scanSoftwarePackageGet(row pg.RowScanner) (domsoftwarepackage.Package, erro
 	); err != nil {
 		return domsoftwarepackage.Package{}, err
 	}
-	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status, fileFormat), nil
 }
 
 func scanSoftwarePackageWithBinary(row pg.RowScanner) (domsoftwarepackage.Package, error) {
 	var pkg domsoftwarepackage.Package
-	var softwareType, osType, status string
+	var softwareType, osType, status, fileFormat string
 	if err := row.Scan(
 		&pkg.ID,
 		&pkg.Name,
@@ -200,6 +217,7 @@ func scanSoftwarePackageWithBinary(row pg.RowScanner) (domsoftwarepackage.Packag
 		&pkg.BinaryData,
 		&pkg.OriginalFilename,
 		&pkg.ContentType,
+		&fileFormat,
 		&pkg.FileSize,
 		&pkg.CreatedAt,
 		&pkg.UpdatedAt,
@@ -210,12 +228,12 @@ func scanSoftwarePackageWithBinary(row pg.RowScanner) (domsoftwarepackage.Packag
 	); err != nil {
 		return domsoftwarepackage.Package{}, err
 	}
-	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status, fileFormat), nil
 }
 
 func scanSoftwarePackageList(row pg.RowScanner) (domsoftwarepackage.Package, error) {
 	var pkg domsoftwarepackage.Package
-	var softwareType, osType, status string
+	var softwareType, osType, status, fileFormat string
 	if err := row.Scan(
 		&pkg.ID,
 		&pkg.Name,
@@ -225,6 +243,7 @@ func scanSoftwarePackageList(row pg.RowScanner) (domsoftwarepackage.Package, err
 		&status,
 		&pkg.IsLatest,
 		&pkg.ContentType,
+		&fileFormat,
 		&pkg.FileSize,
 		&pkg.CreatedAt,
 		&pkg.UpdatedAt,
@@ -235,13 +254,14 @@ func scanSoftwarePackageList(row pg.RowScanner) (domsoftwarepackage.Package, err
 	); err != nil {
 		return domsoftwarepackage.Package{}, err
 	}
-	return finishSoftwarePackageScan(&pkg, softwareType, osType, status), nil
+	return finishSoftwarePackageScan(&pkg, softwareType, osType, status, fileFormat), nil
 }
 
-func finishSoftwarePackageScan(pkg *domsoftwarepackage.Package, softwareType, osType, status string) domsoftwarepackage.Package {
+func finishSoftwarePackageScan(pkg *domsoftwarepackage.Package, softwareType, osType, status, fileFormat string) domsoftwarepackage.Package {
 	pkg.SoftwareType = domsoftwarepackage.SoftwareType(softwareType)
 	pkg.OSType = domsoftwarepackage.OSType(osType)
 	pkg.Status = domsoftwarepackage.Status(status)
+	pkg.FileFormat = domsoftwarepackage.FileFormat(fileFormat)
 	pkg.CreatedAt = pkg.CreatedAt.UTC()
 	pkg.UpdatedAt = pkg.UpdatedAt.UTC()
 	pkg.DeactivatedAt = pg.UTCPtr(pkg.DeactivatedAt)

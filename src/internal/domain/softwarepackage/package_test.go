@@ -17,7 +17,7 @@ var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
 func TestNew_ActivePackage(t *testing.T) {
 	t.Parallel()
-	binary := []byte("agent-binary")
+	binary := append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte("agent-binary")...)
 	sum := sha256.Sum256(binary)
 	got, err := softwarepackage.New(
 		"agent linux",
@@ -48,6 +48,9 @@ func TestNew_ActivePackage(t *testing.T) {
 	if got.SoftwareType != softwarepackage.SoftwareTypeDMLink || got.OSType != softwarepackage.OSTypeLinux {
 		t.Fatalf("type/os: %+v", got)
 	}
+	if got.FileFormat != softwarepackage.FileFormatZIP {
+		t.Fatalf("file_format=%q", got.FileFormat)
+	}
 	if got.Version != "1.0.0" || got.FileSize != int64(len(binary)) {
 		t.Fatalf("version/size: %+v", got)
 	}
@@ -67,11 +70,11 @@ func TestNew_ActivePackage(t *testing.T) {
 
 func TestDeactivate_MarksInactive(t *testing.T) {
 	t.Parallel()
-	binary := []byte("x")
+	binary := []byte{0x50, 0x4b, 0x03, 0x04, 'x'}
 	digest := sha256.Sum256(binary)
 	got, err := softwarepackage.New(
 		"pkg", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1.0.0",
-		hex.EncodeToString(digest[:]), binary, "pkg.bin", "application/octet-stream", 1, false, testActor,
+		hex.EncodeToString(digest[:]), binary, "pkg.bin", "application/octet-stream", int64(len(binary)), false, testActor,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -102,11 +105,11 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 
 func TestNew_RejectsNilActor(t *testing.T) {
 	t.Parallel()
-	binary := []byte("x")
+	binary := []byte{0x50, 0x4b, 0x03, 0x04, 'x'}
 	sum := sha256.Sum256(binary)
 	_, err := softwarepackage.New(
 		"pkg", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1.0.0",
-		hex.EncodeToString(sum[:]), binary, "pkg.bin", "application/octet-stream", 1, false, uuid.Nil,
+		hex.EncodeToString(sum[:]), binary, "pkg.bin", "application/octet-stream", int64(len(binary)), false, uuid.Nil,
 	)
 	if err != domain.ErrInvalidCreatedBy || !domain.IsValidation(err) {
 		t.Fatalf("got %v", err)
@@ -115,11 +118,11 @@ func TestNew_RejectsNilActor(t *testing.T) {
 
 func TestNew_TrimsFields(t *testing.T) {
 	t.Parallel()
-	binary := []byte("x")
+	binary := []byte{0x50, 0x4b, 0x03, 0x04, 'x'}
 	sum := sha256.Sum256(binary)
 	got, err := softwarepackage.New(
 		" agent ", " note ", softwarepackage.SoftwareTypeGCSConnector, softwarepackage.OSTypeWindows, " 2.0.0 ",
-		hex.EncodeToString(sum[:]), binary, " gcs.exe ", " application/octet-stream ", 1, false, testActor,
+		hex.EncodeToString(sum[:]), binary, " gcs.exe ", " application/octet-stream ", int64(len(binary)), false, testActor,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +137,7 @@ func TestNew_TrimsFields(t *testing.T) {
 
 func TestNew_InvalidInputs(t *testing.T) {
 	t.Parallel()
-	binary := []byte("x")
+	binary := []byte{0x50, 0x4b, 0x03, 0x04, 'x'}
 	digest := sha256.Sum256(binary)
 	sum := hex.EncodeToString(digest[:])
 	cases := []struct {
@@ -145,7 +148,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "empty name",
 			fn: func() error {
-				_, err := softwarepackage.New("", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwarePackageName,
@@ -153,7 +156,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "bad type",
 			fn: func() error {
-				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareType("OTHER"), softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareType("OTHER"), softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwareType,
@@ -161,7 +164,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "bad os",
 			fn: func() error {
-				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSType("MACOS"), "1", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSType("MACOS"), "1", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidOSType,
@@ -169,7 +172,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "empty version",
 			fn: func() error {
-				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwarePackageVersion,
@@ -177,7 +180,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "bad checksum",
 			fn: func() error {
-				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", "zz", binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("n", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", "zz", binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwarePackageChecksum,
@@ -193,7 +196,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "control in name",
 			fn: func() error {
-				_, err := softwarepackage.New("a\nb", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("a\nb", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwarePackageName,
@@ -201,7 +204,7 @@ func TestNew_InvalidInputs(t *testing.T) {
 		{
 			name: "long description",
 			fn: func() error {
-				_, err := softwarepackage.New("n", strings.Repeat("x", 513), softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", 1, false, testActor)
+				_, err := softwarepackage.New("n", strings.Repeat("x", 513), softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1", sum, binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor)
 				return err
 			},
 			want: domain.ErrInvalidSoftwarePackageDescription,
@@ -215,5 +218,18 @@ func TestNew_InvalidInputs(t *testing.T) {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestNew_RejectsNonZIP(t *testing.T) {
+	t.Parallel()
+	binary := []byte("not-a-zip")
+	sum := sha256.Sum256(binary)
+	_, err := softwarepackage.New(
+		"pkg", "", softwarepackage.SoftwareTypeDMLink, softwarepackage.OSTypeLinux, "1.0.0",
+		hex.EncodeToString(sum[:]), binary, "a.bin", "application/octet-stream", int64(len(binary)), false, testActor,
+	)
+	if err != domain.ErrInvalidSoftwarePackageFormat || !domain.IsValidation(err) {
+		t.Fatalf("got %v", err)
 	}
 }

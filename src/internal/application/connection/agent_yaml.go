@@ -13,11 +13,12 @@ import (
 
 const fileAgentYAML = "agent.yaml"
 
-// AgentPaths is the Linux cert layout written into agent.yaml.
+// AgentPaths is the Linux cert layout and optional binary filename pattern for the package zip.
 type AgentPaths struct {
-	CAFile   string
-	CertFile string
-	KeyFile  string
+	CAFile                string
+	CertFile              string
+	KeyFile               string
+	BinaryFilenamePattern string
 }
 
 type agentYAML struct {

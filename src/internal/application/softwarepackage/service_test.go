@@ -13,6 +13,11 @@ import (
 	pkg "mavlink-device-management-service/internal/domain/softwarepackage"
 )
 
+
+func zipBinary(extra string) []byte {
+	return append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte(extra)...)
+}
+
 func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	t.Parallel()
 	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
@@ -21,7 +26,7 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary := []byte("hello-agent")
+	binary := zipBinary("hello-agent")
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name:             "agent",
 		Description:      "desc",
@@ -47,9 +52,28 @@ func TestCreate_ComputesChecksumAndPersists(t *testing.T) {
 	if got.CreatedBy == domain.LegacySystemActorID {
 		t.Fatal("created_by must not be SystemActorID")
 	}
+	if got.FileFormat != pkg.FileFormatZIP {
+		t.Fatalf("file_format=%q", got.FileFormat)
+	}
 	stored, ok := repo.byKey["DMLINK|LINUX|1.2.3"]
 	if !ok || stored.ID != got.ID {
 		t.Fatalf("repo: %+v", repo.byKey)
+	}
+}
+
+func TestCreate_RejectsNonZIP(t *testing.T) {
+	t.Parallel()
+	actor := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	svc, err := appsoftwarepackage.NewService(&memPackages{byKey: map[string]pkg.Package{}}, memTx{}, appsoftwarepackage.Policy{MaxUploadBytes: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
+		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
+		BinaryData: []byte("not-zip"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+	})
+	if err != domain.ErrInvalidSoftwarePackageFormat {
+		t.Fatalf("got %v", err)
 	}
 }
 
@@ -67,7 +91,7 @@ func TestCreate_RejectsTooLarge(t *testing.T) {
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
-		BinaryData:       []byte("12345"),
+		BinaryData:       zipBinary("12345"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
 	})
@@ -86,7 +110,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 	}
 	first, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", IsLatest: true,
-		BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +120,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 	}
 	second, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "2.0.0", IsLatest: true,
-		BinaryData: []byte("2"), OriginalFilename: "b.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("2"), OriginalFilename: "b.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +161,7 @@ func TestCreate_Conflict(t *testing.T) {
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
-		BinaryData:       []byte("bin"),
+		BinaryData:       zipBinary("bin"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
 	}
@@ -162,7 +186,7 @@ func TestCreate_RejectsNilActor(t *testing.T) {
 		OSType:           "LINUX",
 		Version:          "1.0.0",
 		IsLatest:         false,
-		BinaryData:       []byte("bin"),
+		BinaryData:       zipBinary("bin"),
 		OriginalFilename: "agent.bin",
 		ContentType:      "application/octet-stream",
 	})
@@ -180,9 +204,9 @@ func TestList_FiltersAndPagination(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, in := range []appsoftwarepackage.CreateInput{
-		{Name: "a", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", BinaryData: []byte("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream"},
-		{Name: "b", SoftwareType: "DMLINK", OSType: "WINDOWS", Version: "1.0.0", BinaryData: []byte("2"), OriginalFilename: "b.exe", ContentType: "application/octet-stream"},
-		{Name: "c", SoftwareType: "GCS_CONNECTOR", OSType: "LINUX", Version: "2.0.0", BinaryData: []byte("3"), OriginalFilename: "c.bin", ContentType: "application/octet-stream"},
+		{Name: "a", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", BinaryData: zipBinary("1"), OriginalFilename: "a.bin", ContentType: "application/octet-stream"},
+		{Name: "b", SoftwareType: "DMLINK", OSType: "WINDOWS", Version: "1.0.0", BinaryData: zipBinary("2"), OriginalFilename: "b.exe", ContentType: "application/octet-stream"},
+		{Name: "c", SoftwareType: "GCS_CONNECTOR", OSType: "LINUX", Version: "2.0.0", BinaryData: zipBinary("3"), OriginalFilename: "c.bin", ContentType: "application/octet-stream"},
 	} {
 		if _, err := svc.Create(context.Background(), actor, in); err != nil {
 			t.Fatal(err)
@@ -223,7 +247,7 @@ func TestDeactivate_MarksInactive(t *testing.T) {
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
-		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +285,7 @@ func TestGet_ReturnsMetadataWithoutBinary(t *testing.T) {
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", Description: "note", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
-		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +316,7 @@ func TestDownload_RequiresActive(t *testing.T) {
 	created, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
-		BinaryData: []byte("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("payload"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -301,7 +325,7 @@ func TestDownload_RequiresActive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got.BinaryData) != "payload" || got.OriginalFilename != "agent.bin" {
+	if string(got.BinaryData) != string(zipBinary("payload")) || got.OriginalFilename != "agent.bin" {
 		t.Fatalf("download=%+v", got)
 	}
 	if _, err := svc.Deactivate(context.Background(), actor, created.ID); err != nil {
@@ -323,7 +347,7 @@ func TestDelete_RemovesRow(t *testing.T) {
 	got, err := svc.Create(context.Background(), actor, appsoftwarepackage.CreateInput{
 		Name: "agent", SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0",
 		IsLatest:   false,
-		BinaryData: []byte("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
+		BinaryData: zipBinary("bin"), OriginalFilename: "agent.bin", ContentType: "application/octet-stream",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -382,6 +406,16 @@ func (m *memPackages) GetWithBinary(_ context.Context, id uuid.UUID) (pkg.Packag
 		return pkg.Package{}, domain.ErrSoftwarePackageNotFound
 	}
 	return p, nil
+}
+
+func (m *memPackages) GetLatestWithBinary(_ context.Context, softwareType pkg.SoftwareType, osType pkg.OSType) (pkg.Package, error) {
+	m.ensure()
+	for _, p := range m.byKey {
+		if p.SoftwareType == softwareType && p.OSType == osType && p.IsLatest && p.Status == pkg.StatusActive {
+			return p, nil
+		}
+	}
+	return pkg.Package{}, domain.ErrSoftwarePackageNotFound
 }
 
 func (m *memPackages) Update(_ context.Context, p pkg.Package) error {

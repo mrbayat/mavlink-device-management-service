@@ -70,6 +70,7 @@ type Package struct {
 	BinaryData       []byte
 	OriginalFilename string
 	ContentType      string
+	FileFormat       FileFormat
 	FileSize         int64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
@@ -130,6 +131,10 @@ func New(
 	if err := validateBinary(binaryData, fileSize); err != nil {
 		return Package{}, err
 	}
+	fileFormat, err := DetectFileFormat(binaryData)
+	if err != nil {
+		return Package{}, err
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Package{}, err
@@ -148,6 +153,7 @@ func New(
 		BinaryData:       binaryData,
 		OriginalFilename: originalFilename,
 		ContentType:      contentType,
+		FileFormat:       fileFormat,
 		FileSize:         fileSize,
 		CreatedAt:        now,
 		UpdatedAt:        now,

@@ -7,11 +7,11 @@ import { expectHttpError } from '../src/http-errors.js';
 describe('SoftwarePackages/Download', () => {
   test('downloads binary bytes for ACTIVE package', async (t) => {
     const s = softwarePackageScope(t);
-    const content = new TextEncoder().encode('download-me-please');
-    const pkg = await s.create({ content, filename: 'dl.bin' });
+    const content = Uint8Array.of(0x50, 0x4b, 0x03, 0x04, ...new TextEncoder().encode('download-me-please'));
+    const pkg = await s.create({ content, filename: 'dl.zip' });
     const res = await softwarePackageApi.download(pkg.id);
     assert.equal(res.status, 200);
-    assert.equal(res.body, 'download-me-please');
+    assert.ok(Buffer.from(res.body, 'binary').equals(Buffer.from(content)));
   });
 
   test('download rejects INACTIVE package', async (t) => {

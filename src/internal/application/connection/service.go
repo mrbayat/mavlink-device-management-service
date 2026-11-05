@@ -14,6 +14,7 @@ import (
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
 	"mavlink-device-management-service/internal/domain/port"
+	domsoftwarepackage "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
@@ -49,10 +50,16 @@ type DownloadTokenCache interface {
 	Get(ctx context.Context, token uuid.UUID) (packageID uuid.UUID, ok bool, err error)
 }
 
+// AgentBinarySource loads the latest ACTIVE DMLINK/LINUX installer binary for packaging.
+type AgentBinarySource interface {
+	GetLatestWithBinary(ctx context.Context, softwareType domsoftwarepackage.SoftwareType, osType domsoftwarepackage.OSType) (domsoftwarepackage.Package, error)
+}
+
 // Service runs connection use cases.
 type Service struct {
 	repo           port.ConnectionRepository
 	packages       port.ConnectionPackageRepository
+	softwarePkgs   AgentBinarySource
 	drones         port.DroneRepository
 	dmLinks        port.DMLinkRepository
 	gcsControllers port.GCSControllerRepository
@@ -66,6 +73,7 @@ type Service struct {
 func NewService(
 	repo port.ConnectionRepository,
 	packages port.ConnectionPackageRepository,
+	softwarePkgs AgentBinarySource,
 	drones port.DroneRepository,
 	dmLinks port.DMLinkRepository,
 	gcsControllers port.GCSControllerRepository,
@@ -77,6 +85,7 @@ func NewService(
 	return &Service{
 		repo:           repo,
 		packages:       packages,
+		softwarePkgs:   softwarePkgs,
 		drones:         drones,
 		dmLinks:        dmLinks,
 		gcsControllers: gcsControllers,
@@ -184,6 +193,7 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 		certBundle{caPEM: settings.CA.Certificate, clientPEM: gcs.Certificate, clientKey: gcs.PrivateKey},
 		agentYAML,
 		connectorYAML,
+		s.optionalAgentBinary(ctx),
 	)
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
@@ -229,6 +239,22 @@ func (s *Service) DownloadPackage(ctx context.Context, token uuid.UUID) (domconn
 
 func downloadURL(base string, token uuid.UUID) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + "/" + token.String()
+}
+
+// optionalAgentBinary loads the latest ACTIVE DMLINK/LINUX binary when present; missing/empty skips silently.
+func (s *Service) optionalAgentBinary(ctx context.Context) agentBinaryFile {
+	if s.softwarePkgs == nil {
+		return agentBinaryFile{}
+	}
+	pkg, err := s.softwarePkgs.GetLatestWithBinary(ctx, domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux)
+	if err != nil || len(pkg.BinaryData) == 0 {
+		return agentBinaryFile{}
+	}
+	name := agentBinaryFilename(s.policy.Agent.BinaryFilenamePattern, pkg.Version, string(pkg.FileFormat))
+	if name == "" || strings.Contains(name, "{version}") {
+		return agentBinaryFile{}
+	}
+	return agentBinaryFile{filename: name, data: pkg.BinaryData}
 }
 
 // Deactivate marks an existing connection inactive and stores the result.
