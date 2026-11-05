@@ -71,7 +71,6 @@ presence:
   group_id: mavlink-device-management-presence
   redis_keys:
     router_prefix: "presence:router:"
-    session_prefix: "presence:"
 
 scheduler:
   enabled: true

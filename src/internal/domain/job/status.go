@@ -10,23 +10,7 @@ const (
 	StatusDisabled  Status = "DISABLED"
 )
 
-func (s Status) Valid() bool {
-	switch s {
-	case StatusActive, StatusPaused, StatusCompleted, StatusDisabled:
-		return true
-	}
-	return false
-}
-
 func (s Status) String() string { return string(s) }
-
-func ParseStatus(v string) (Status, error) {
-	s := Status(v)
-	if !s.Valid() {
-		return "", ErrInvalidJobStatus
-	}
-	return s, nil
-}
 
 // ExecutionStatus is the outcome state of a single execution.
 // DISPATCHED is intentionally omitted: Management runs runners in-process.
@@ -55,25 +39,6 @@ func (s ExecutionStatus) Valid() bool {
 }
 
 func (s ExecutionStatus) String() string { return string(s) }
-
-func (s ExecutionStatus) Terminal() bool {
-	switch s {
-	case ExecutionStatusSucceeded,
-		ExecutionStatusFailed,
-		ExecutionStatusTimedOut,
-		ExecutionStatusSkipped:
-		return true
-	}
-	return false
-}
-
-func ParseExecutionStatus(v string) (ExecutionStatus, error) {
-	s := ExecutionStatus(v)
-	if !s.Valid() {
-		return "", ErrInvalidExecStatus
-	}
-	return s, nil
-}
 
 const (
 	ErrorCodeRunnerNotRegistered = "RUNNER_NOT_REGISTERED"

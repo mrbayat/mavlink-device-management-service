@@ -14,16 +14,6 @@ const (
 	ScheduleTypeOneTime ScheduleType = "ONE_TIME"
 )
 
-func (t ScheduleType) Valid() bool {
-	switch t {
-	case ScheduleTypeCron, ScheduleTypeOneTime:
-		return true
-	}
-	return false
-}
-
-func (t ScheduleType) String() string { return string(t) }
-
 // Schedule is the timing definition of a job.
 type Schedule struct {
 	Type           ScheduleType

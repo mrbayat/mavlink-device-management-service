@@ -116,12 +116,7 @@ func (e *Executor) Execute(ctx context.Context, c Claim) {
 		return
 	}
 
-	invocation := job.Invocation{
-		Job:           j,
-		ExecutionID:   c.ExecutionID,
-		AttemptNumber: firstAttempt,
-		ScheduledAt:   c.ScheduledAt,
-	}
+	invocation := job.Invocation{Job: j}
 
 	slog.InfoContext(ctx, "job execution started", append(logAttrs,
 		"target", j.Target.Key(),

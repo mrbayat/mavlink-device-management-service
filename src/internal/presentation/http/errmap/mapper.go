@@ -29,7 +29,6 @@ func Status(err error) int {
 	}
 	switch {
 	case errors.Is(err, appauth.ErrInvalidCredentials),
-		errors.Is(err, applogout.ErrAccessTokenInvalid),
 		errors.Is(err, middleware.ErrAccessRequired),
 		errors.Is(err, appchangepassword.ErrCurrentPasswordInvalid):
 		return http.StatusUnauthorized

@@ -18,9 +18,6 @@ import (
 // An already revoked family is not this error: logout can be repeated.
 var ErrSessionNotFound = errors.New("session not found")
 
-// ErrAccessTokenInvalid is a missing or unusable access cookie.
-var ErrAccessTokenInvalid = errors.New("access token invalid")
-
 // Service logs one session out. The caller is already identified.
 type Service struct {
 	sessions refreshtoken.FamilyRepository

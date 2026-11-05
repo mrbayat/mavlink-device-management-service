@@ -38,35 +38,9 @@ type Job struct {
 	UpdatedAt      time.Time
 }
 
-func (j Job) Validate() error {
-	if j.ID == uuid.Nil {
-		return ErrEmptyJobID
-	}
-	if strings.TrimSpace(j.Name) == "" {
-		return ErrEmptyJobName
-	}
-	if j.Target.IsZero() {
-		return ErrEmptyTarget
-	}
-	if !j.Status.Valid() {
-		return ErrInvalidJobStatus
-	}
-	if j.MaxRetries < 0 {
-		return ErrNegativeMaxRetries
-	}
-	if j.TimeoutSeconds < 0 {
-		return ErrNegativeTimeout
-	}
-	return j.Schedule.Validate()
-}
-
 func (j Job) Timeout() time.Duration {
 	if j.TimeoutSeconds <= 0 {
 		return DefaultTimeout
 	}
 	return time.Duration(j.TimeoutSeconds) * time.Second
-}
-
-func (j Job) Schedulable() bool {
-	return j.Status == StatusActive && j.NextRunAt != nil
 }

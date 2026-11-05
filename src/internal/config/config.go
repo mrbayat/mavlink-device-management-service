@@ -63,8 +63,7 @@ type PresenceConfig struct {
 
 // PresenceRedisKeys are Redis key prefixes shared with the Router presence writer.
 type PresenceRedisKeys struct {
-	RouterPrefix  string `yaml:"router_prefix"`
-	SessionPrefix string `yaml:"session_prefix"`
+	RouterPrefix string `yaml:"router_prefix"`
 }
 
 // SoftwarePackagesConfig is upload limits for installable Agent/GCS packages.
@@ -300,7 +299,6 @@ func (c *Config) Validate(env string) error {
 		v.requireString("presence.topic", c.Presence.Topic)
 		v.requireString("presence.group_id", c.Presence.GroupID)
 		v.requireString("presence.redis_keys.router_prefix", c.Presence.RedisKeys.RouterPrefix)
-		v.requireString("presence.redis_keys.session_prefix", c.Presence.RedisKeys.SessionPrefix)
 	}
 
 	v.requireString("postgres.database", c.Postgres.Database)
