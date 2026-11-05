@@ -24,21 +24,22 @@ type certBundle struct {
 	clientKey string
 }
 
-// agentBinaryFile is optional agent bytes + checksum under dm_link/. Empty filename, data, or checksum skips both.
-type agentBinaryFile struct {
+// packageBinaryFile is optional software bytes + checksum under a package folder.
+// Empty filename, data, or checksum skips both files.
+type packageBinaryFile struct {
 	filename string
 	data     []byte
 	checksum string
 }
 
-func (b agentBinaryFile) present() bool {
+func (b packageBinaryFile) present() bool {
 	return strings.TrimSpace(b.filename) != "" && len(b.data) > 0 && strings.TrimSpace(b.checksum) != ""
 }
 
 func buildConnectionPackageZip(
 	dmLink, gcsController certBundle,
 	agentYAML, gcsConnectorYAML string,
-	agentBinary agentBinaryFile,
+	agentBinary, gcsBinary packageBinaryFile,
 ) ([]byte, error) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
@@ -72,6 +73,15 @@ func buildConnectionPackageZip(
 		}
 		return writeBytes(folder, name, []byte(content))
 	}
+	writeOptionalBinary := func(folder string, binary packageBinaryFile) error {
+		if !binary.present() {
+			return nil
+		}
+		if err := writeBytes(folder, strings.TrimSpace(binary.filename), binary.data); err != nil {
+			return err
+		}
+		return writeBytes(folder, fileChecksumSHA256, []byte(strings.TrimSpace(binary.checksum)))
+	}
 	for _, entry := range []struct {
 		folder string
 		bundle certBundle
@@ -103,17 +113,15 @@ func buildConnectionPackageZip(
 	if err := writeFile(folderDMLink, fileInstallScript, installScript, modeExec); err != nil {
 		return fail(err)
 	}
-	if agentBinary.present() {
-		for _, file := range []struct {
-			name string
-			data []byte
-		}{
-			{strings.TrimSpace(agentBinary.filename), agentBinary.data},
-			{fileChecksumSHA256, []byte(strings.TrimSpace(agentBinary.checksum))},
-		} {
-			if err := writeBytes(folderDMLink, file.name, file.data); err != nil {
-				return fail(err)
-			}
+	for _, entry := range []struct {
+		folder string
+		binary packageBinaryFile
+	}{
+		{folderDMLink, agentBinary},
+		{folderGCSController, gcsBinary},
+	} {
+		if err := writeOptionalBinary(entry.folder, entry.binary); err != nil {
+			return fail(err)
 		}
 	}
 	if err := w.Close(); err != nil {
@@ -126,7 +134,7 @@ func buildConnectionPackageZip(
 	return out, nil
 }
 
-func agentBinaryFilename(pattern, version, fileFormat string) string {
+func packageBinaryFilename(pattern, version, fileFormat string) string {
 	base := strings.ReplaceAll(strings.TrimSpace(pattern), "{version}", strings.TrimSpace(version))
 	format := strings.TrimSpace(fileFormat)
 	if base == "" || format == "" {

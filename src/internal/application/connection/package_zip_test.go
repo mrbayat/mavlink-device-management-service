@@ -9,68 +9,94 @@ import (
 
 func TestBuildConnectionPackageZip_AlwaysIncludesInstallScript(t *testing.T) {
 	t.Parallel()
-	raw := mustBuildPackageZip(t, agentBinaryFile{})
+	raw := mustBuildPackageZip(t, packageBinaryFile{}, packageBinaryFile{})
 	assertInstallScript(t, raw)
 }
 
-func TestBuildConnectionPackageZip_OptionalAgentBinary(t *testing.T) {
+func TestBuildConnectionPackageZip_OptionalBinaries(t *testing.T) {
 	t.Parallel()
-	const agentName = "mavlink-device-agent-1.2.3"
-	const checksum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	agentPath := folderDMLink + "/" + agentName
-	checksumPath := folderDMLink + "/" + fileChecksumSHA256
+	const (
+		agentName   = "mavlink-device-agent-1.2.3"
+		gcsName     = "mavlink-device-gcs-connector-2.0.0"
+		checksum    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+		gcsChecksum = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+	)
 
 	cases := []struct {
-		name    string
-		agent   agentBinaryFile
-		include bool
+		name      string
+		agent     packageBinaryFile
+		gcs       packageBinaryFile
+		wantAgent bool
+		wantGCS   bool
 	}{
 		{
-			name:    "included",
-			agent:   agentBinaryFile{filename: agentName, data: []byte{1, 2, 3}, checksum: checksum},
-			include: true,
+			name:      "both_included",
+			agent:     packageBinaryFile{filename: agentName, data: []byte{1, 2, 3}, checksum: checksum},
+			gcs:       packageBinaryFile{filename: gcsName, data: []byte{4, 5}, checksum: gcsChecksum},
+			wantAgent: true,
+			wantGCS:   true,
 		},
-		{name: "empty", agent: agentBinaryFile{}},
-		{name: "missing_checksum", agent: agentBinaryFile{filename: agentName, data: []byte{1}, checksum: ""}},
-		{name: "missing_data", agent: agentBinaryFile{filename: agentName, checksum: checksum}},
-		{name: "missing_filename", agent: agentBinaryFile{data: []byte{1}, checksum: checksum}},
+		{
+			name:      "agent_only",
+			agent:     packageBinaryFile{filename: agentName, data: []byte{1, 2, 3}, checksum: checksum},
+			wantAgent: true,
+		},
+		{
+			name:    "gcs_only",
+			gcs:     packageBinaryFile{filename: gcsName, data: []byte{4, 5}, checksum: gcsChecksum},
+			wantGCS: true,
+		},
+		{name: "empty"},
+		{name: "agent_missing_checksum", agent: packageBinaryFile{filename: agentName, data: []byte{1}, checksum: ""}},
+		{name: "gcs_missing_data", gcs: packageBinaryFile{filename: gcsName, checksum: gcsChecksum}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			raw := mustBuildPackageZip(t, tc.agent)
+			raw := mustBuildPackageZip(t, tc.agent, tc.gcs)
 			assertInstallScript(t, raw)
 			got := readZip(t, raw)
-			_, hasBinary := got[agentPath]
-			_, hasChecksum := got[checksumPath]
-			if !tc.include {
-				if hasBinary || hasChecksum {
-					t.Fatalf("unexpected agent files: binary=%v checksum=%v", hasBinary, hasChecksum)
-				}
-				return
-			}
-			if string(got[agentPath]) != string(tc.agent.data) {
-				t.Fatalf("binary=%v", got[agentPath])
-			}
-			if string(got[checksumPath]) != checksum {
-				t.Fatalf("checksum=%q", got[checksumPath])
-			}
+			assertOptionalBinary(t, got, folderDMLink, agentName, checksum, tc.agent.data, tc.wantAgent)
+			assertOptionalBinary(t, got, folderGCSController, gcsName, gcsChecksum, tc.gcs.data, tc.wantGCS)
 		})
 	}
 }
 
-func TestAgentBinaryFilename(t *testing.T) {
+func TestPackageBinaryFilename(t *testing.T) {
 	t.Parallel()
-	if got := agentBinaryFilename("mavlink-device-agent-{version}", "1.2.3", "zip"); got != "mavlink-device-agent-1.2.3.zip" {
-		t.Fatalf("got=%q", got)
+	if got := packageBinaryFilename("mavlink-device-agent-{version}", "1.2.3", "zip"); got != "mavlink-device-agent-1.2.3.zip" {
+		t.Fatalf("agent got=%q", got)
+	}
+	if got := packageBinaryFilename("mavlink-device-gcs-connector-{version}", "2.0.0", "zip"); got != "mavlink-device-gcs-connector-2.0.0.zip" {
+		t.Fatalf("gcs got=%q", got)
 	}
 }
 
-func mustBuildPackageZip(t *testing.T, agent agentBinaryFile) []byte {
+func assertOptionalBinary(t *testing.T, got map[string][]byte, folder, name, checksum string, data []byte, want bool) {
+	t.Helper()
+	binaryPath := folder + "/" + name
+	checksumPath := folder + "/" + fileChecksumSHA256
+	_, hasBinary := got[binaryPath]
+	_, hasChecksum := got[checksumPath]
+	if !want {
+		if hasBinary || hasChecksum {
+			t.Fatalf("unexpected %s files: binary=%v checksum=%v", folder, hasBinary, hasChecksum)
+		}
+		return
+	}
+	if string(got[binaryPath]) != string(data) {
+		t.Fatalf("%s binary=%v", folder, got[binaryPath])
+	}
+	if string(got[checksumPath]) != checksum {
+		t.Fatalf("%s checksum=%q", folder, got[checksumPath])
+	}
+}
+
+func mustBuildPackageZip(t *testing.T, agent, gcs packageBinaryFile) []byte {
 	t.Helper()
 	dm := certBundle{caPEM: "ca", clientPEM: "c", clientKey: "k"}
-	gcs := certBundle{caPEM: "ca", clientPEM: "gc", clientKey: "gk"}
-	raw, err := buildConnectionPackageZip(dm, gcs, "agent: true\n", "connector: true\n", agent)
+	gcsCerts := certBundle{caPEM: "ca", clientPEM: "gc", clientKey: "gk"}
+	raw, err := buildConnectionPackageZip(dm, gcsCerts, "agent: true\n", "connector: true\n", agent, gcs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,23 +106,29 @@ func mustBuildPackageZip(t *testing.T, agent agentBinaryFile) []byte {
 func assertInstallScript(t *testing.T, raw []byte) {
 	t.Helper()
 	path := folderDMLink + "/" + fileInstallScript
+	gcsInstall := folderGCSController + "/" + fileInstallScript
+	var script *zip.File
 	for _, f := range zipReader(t, raw).File {
-		if f.Name != path {
-			continue
+		switch f.Name {
+		case gcsInstall:
+			t.Fatal("gcs_controller must not include install.sh")
+		case path:
+			script = f
 		}
-		body := readZipEntry(t, f)
-		if len(bytes.TrimSpace(body)) == 0 {
-			t.Fatal("empty install.sh")
-		}
-		if !bytes.Contains(body, []byte("mavlink-device-agent")) {
-			t.Fatal("install.sh missing service name")
-		}
-		if f.Mode()&0o111 == 0 {
-			t.Fatalf("install.sh mode=%v want executable", f.Mode())
-		}
-		return
 	}
-	t.Fatalf("missing %s", path)
+	if script == nil {
+		t.Fatalf("missing %s", path)
+	}
+	body := readZipEntry(t, script)
+	if len(bytes.TrimSpace(body)) == 0 {
+		t.Fatal("empty install.sh")
+	}
+	if !bytes.Contains(body, []byte("mavlink-device-agent")) {
+		t.Fatal("install.sh missing service name")
+	}
+	if script.Mode()&0o111 == 0 {
+		t.Fatalf("install.sh mode=%v want executable", script.Mode())
+	}
 }
 
 func zipReader(t *testing.T, raw []byte) *zip.Reader {

@@ -178,10 +178,11 @@ func Build(cfg *config.Config) (*Root, error) {
 				BinaryFilenamePattern: cfg.ConnectionPackages.Agent.BinaryFilenamePattern,
 			},
 			GCSConnector: appconnection.GCSConnectorPaths{
-				DataDir:  cfg.ConnectionPackages.GCSConnector.DataDir,
-				CAFile:   cfg.ConnectionPackages.GCSConnector.CAFile,
-				CertFile: cfg.ConnectionPackages.GCSConnector.CertFile,
-				KeyFile:  cfg.ConnectionPackages.GCSConnector.KeyFile,
+				DataDir:               cfg.ConnectionPackages.GCSConnector.DataDir,
+				CAFile:                cfg.ConnectionPackages.GCSConnector.CAFile,
+				CertFile:              cfg.ConnectionPackages.GCSConnector.CertFile,
+				KeyFile:               cfg.ConnectionPackages.GCSConnector.KeyFile,
+				BinaryFilenamePattern: cfg.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 			},
 		},
 	), resp, cfg.List)

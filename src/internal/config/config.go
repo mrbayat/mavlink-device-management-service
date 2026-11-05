@@ -87,12 +87,13 @@ type AgentPackageConfig struct {
 	BinaryFilenamePattern string `yaml:"binary_filename_pattern"`
 }
 
-// GCSConnectorPackageConfig is the Windows ProgramData layout written into connector.yaml.
+// GCSConnectorPackageConfig is the Windows ProgramData layout and binary name written into the package.
 type GCSConnectorPackageConfig struct {
-	DataDir  string `yaml:"data_dir"`
-	CAFile   string `yaml:"ca_file"`
-	CertFile string `yaml:"cert_file"`
-	KeyFile  string `yaml:"key_file"`
+	DataDir               string `yaml:"data_dir"`
+	CAFile                string `yaml:"ca_file"`
+	CertFile              string `yaml:"cert_file"`
+	KeyFile               string `yaml:"key_file"`
+	BinaryFilenamePattern string `yaml:"binary_filename_pattern"`
 }
 
 // AuthConfig is login password, lockout, JWT, cookie, and refresh policy.
@@ -331,7 +332,7 @@ func (c *Config) Validate(env string) error {
 	v.requireString("connection_packages.agent.ca_file", c.ConnectionPackages.Agent.CAFile)
 	v.requireString("connection_packages.agent.cert_file", c.ConnectionPackages.Agent.CertFile)
 	v.requireString("connection_packages.agent.key_file", c.ConnectionPackages.Agent.KeyFile)
-	v.requireAgentBinaryFilenamePattern(
+	v.requireBinaryFilenamePattern(
 		"connection_packages.agent.binary_filename_pattern",
 		c.ConnectionPackages.Agent.BinaryFilenamePattern,
 	)
@@ -339,6 +340,10 @@ func (c *Config) Validate(env string) error {
 	v.requireString("connection_packages.gcs_connector.ca_file", c.ConnectionPackages.GCSConnector.CAFile)
 	v.requireString("connection_packages.gcs_connector.cert_file", c.ConnectionPackages.GCSConnector.CertFile)
 	v.requireString("connection_packages.gcs_connector.key_file", c.ConnectionPackages.GCSConnector.KeyFile)
+	v.requireBinaryFilenamePattern(
+		"connection_packages.gcs_connector.binary_filename_pattern",
+		c.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
+	)
 
 	v.requireString("dm_links.client_link.mode", c.DMLinks.ClientLink.Mode)
 	v.requireString("dm_links.client_link.device", c.DMLinks.ClientLink.Device)
@@ -477,7 +482,7 @@ func (p *problems) requireString(name, value string) {
 	}
 }
 
-func (p *problems) requireAgentBinaryFilenamePattern(name, value string) {
+func (p *problems) requireBinaryFilenamePattern(name, value string) {
 	raw := strings.TrimSpace(value)
 	switch {
 	case raw == "":

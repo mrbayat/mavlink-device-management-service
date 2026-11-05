@@ -280,14 +280,22 @@ func TestDownloadPackage_MissingToken(t *testing.T) {
 	}
 }
 
-func TestCreatePackage_IncludesLatestAgentBinary(t *testing.T) {
+func TestCreatePackage_IncludesLatestSoftwareBinaries(t *testing.T) {
 	t.Parallel()
 	connRepo := &memConnections{}
 	pkgRepo := &memPackages{}
 	refs := packageRefs(t)
-	binary := append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte{0x01, 0x02, 0x03}...)
-	const checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	svc := newPackageServiceWithAgent(t, connRepo, pkgRepo, linuxDMLinkAgent("1.2.3", binary, checksum), &memDownloadTokens{}, refs)
+	agentBinary := append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte{0x01, 0x02, 0x03}...)
+	gcsBinary := append([]byte{0x50, 0x4b, 0x03, 0x04}, []byte{0x0a, 0x0b}...)
+	const (
+		agentChecksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		gcsChecksum   = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	)
+	pkgs := &memSoftwarePackages{pkgs: []domsoftwarepackage.Package{
+		softwarePkg(domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux, "1.2.3", agentBinary, agentChecksum),
+		softwarePkg(domsoftwarepackage.SoftwareTypeGCSConnector, domsoftwarepackage.OSTypeWindows, "2.0.0", gcsBinary, gcsChecksum),
+	}}
+	svc := newPackageServiceWithSoftware(t, connRepo, pkgRepo, pkgs, &memDownloadTokens{}, refs)
 	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
 	if err != nil {
 		t.Fatal(err)
@@ -296,26 +304,31 @@ func TestCreatePackage_IncludesLatestAgentBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := zipEntries(t, pkgRepo.rows[0].BinaryData)
-	if string(got["dm_link/mavlink-device-agent-1.2.3.zip"]) != string(binary) {
-		t.Fatalf("agent binary=%v", got["dm_link/mavlink-device-agent-1.2.3.zip"])
-	}
-	if string(got["dm_link/checksum.sha256"]) != checksum {
-		t.Fatalf("checksum=%q", got["dm_link/checksum.sha256"])
+	assertZipEntry(t, got, "dm_link/mavlink-device-agent-1.2.3.zip", agentBinary)
+	assertZipEntry(t, got, "dm_link/checksum.sha256", []byte(agentChecksum))
+	assertZipEntry(t, got, "gcs_controller/mavlink-device-gcs-connector-2.0.0.zip", gcsBinary)
+	assertZipEntry(t, got, "gcs_controller/checksum.sha256", []byte(gcsChecksum))
+	if _, ok := got["gcs_controller/install.sh"]; ok {
+		t.Fatal("gcs_controller must not include install.sh")
 	}
 	assertZipHasCerts(t, pkgRepo.rows[0].BinaryData, refs.settings.CA.Certificate)
 }
 
-func TestCreatePackage_SkipsMissingOrEmptyAgentBinary(t *testing.T) {
+func TestCreatePackage_SkipsMissingOrEmptySoftwareBinaries(t *testing.T) {
 	t.Parallel()
 	const nonemptyChecksum = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	cases := []struct {
-		name  string
-		agent *memAgentBinaries
+		name string
+		pkgs *memSoftwarePackages
 	}{
-		{"missing", &memAgentBinaries{}},
-		{"empty_binary", linuxDMLinkAgent("9.9.9", nil, nonemptyChecksum)},
-		{"empty_checksum", linuxDMLinkAgent("9.9.9", []byte{1, 2, 3}, "")},
-		{"inactive_treated_as_missing", &memAgentBinaries{err: domain.ErrSoftwarePackageNotFound}},
+		{"missing", &memSoftwarePackages{}},
+		{"empty_agent_binary", &memSoftwarePackages{pkgs: []domsoftwarepackage.Package{
+			softwarePkg(domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux, "9.9.9", nil, nonemptyChecksum),
+		}}},
+		{"empty_gcs_checksum", &memSoftwarePackages{pkgs: []domsoftwarepackage.Package{
+			softwarePkg(domsoftwarepackage.SoftwareTypeGCSConnector, domsoftwarepackage.OSTypeWindows, "9.9.9", []byte{1, 2, 3}, ""),
+		}}},
+		{"inactive_treated_as_missing", &memSoftwarePackages{err: domain.ErrSoftwarePackageNotFound}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,7 +336,7 @@ func TestCreatePackage_SkipsMissingOrEmptyAgentBinary(t *testing.T) {
 			connRepo := &memConnections{}
 			pkgRepo := &memPackages{}
 			refs := packageRefs(t)
-			svc := newPackageServiceWithAgent(t, connRepo, pkgRepo, tc.agent, &memDownloadTokens{}, refs)
+			svc := newPackageServiceWithSoftware(t, connRepo, pkgRepo, tc.pkgs, &memDownloadTokens{}, refs)
 			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
 			if err != nil {
 				t.Fatal(err)
@@ -332,11 +345,11 @@ func TestCreatePackage_SkipsMissingOrEmptyAgentBinary(t *testing.T) {
 				t.Fatal(err)
 			}
 			for name := range zipEntries(t, pkgRepo.rows[0].BinaryData) {
-				if name == "dm_link/checksum.sha256" {
-					t.Fatalf("unexpected checksum file in %s", tc.name)
+				if name == "dm_link/checksum.sha256" || name == "gcs_controller/checksum.sha256" {
+					t.Fatalf("unexpected checksum file %s in %s", name, tc.name)
 				}
-				if strings.HasPrefix(name, "dm_link/mavlink-device-agent-") {
-					t.Fatalf("unexpected agent binary %s", name)
+				if strings.HasPrefix(name, "dm_link/mavlink-device-agent-") || strings.HasPrefix(name, "gcs_controller/mavlink-device-gcs-connector-") {
+					t.Fatalf("unexpected software binary %s", name)
 				}
 			}
 			assertZipHasCerts(t, pkgRepo.rows[0].BinaryData, refs.settings.CA.Certificate)
@@ -426,24 +439,31 @@ func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
 const testDownloadURLBase = "http://localhost:8080/api/management/v1/connection-packages"
 
 func newService(repo *memConnections, refs *refStore) *appconnection.Service {
-	return appconnection.NewService(repo, &memPackages{}, &memAgentBinaries{}, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{}, &stubCipher{}, &memDownloadTokens{}, testPackagePolicy())
+	return appconnection.NewService(repo, &memPackages{}, &memSoftwarePackages{}, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{}, &stubCipher{}, &memDownloadTokens{}, testPackagePolicy())
 }
 
 func newPackageService(t *testing.T, repo *memConnections, packages *memPackages, tokens *memDownloadTokens, refs *refStore) *appconnection.Service {
 	t.Helper()
-	return newPackageServiceWithAgent(t, repo, packages, &memAgentBinaries{}, tokens, refs)
+	return newPackageServiceWithSoftware(t, repo, packages, &memSoftwarePackages{}, tokens, refs)
 }
 
-func newPackageServiceWithAgent(
+func newPackageServiceWithSoftware(
 	t *testing.T,
 	repo *memConnections,
 	packages *memPackages,
-	agent appconnection.AgentBinarySource,
+	software appconnection.SoftwareBinarySource,
 	tokens *memDownloadTokens,
 	refs *refStore,
 ) *appconnection.Service {
 	t.Helper()
-	return appconnection.NewService(repo, packages, agent, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{settings: refs.settings}, mustCipher(t), tokens, testPackagePolicy())
+	return appconnection.NewService(repo, packages, software, memDrones{refs}, memDMLinks{refs}, memGCSControllers{refs}, &memCASource{settings: refs.settings}, mustCipher(t), tokens, testPackagePolicy())
+}
+
+func assertZipEntry(t *testing.T, got map[string][]byte, path string, want []byte) {
+	t.Helper()
+	if string(got[path]) != string(want) {
+		t.Fatalf("%s=%v", path, got[path])
+	}
 }
 
 func testPackagePolicy() appconnection.Policy {
@@ -457,34 +477,41 @@ func testPackagePolicy() appconnection.Policy {
 			BinaryFilenamePattern: "mavlink-device-agent-{version}",
 		},
 		GCSConnector: appconnection.GCSConnectorPaths{
-			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
-			CAFile:   "ca.pem",
-			CertFile: "client.pem",
-			KeyFile:  "client.key",
+			DataDir:               `C:\ProgramData\mavlink-device-gcs-connector`,
+			CAFile:                "ca.pem",
+			CertFile:              "client.pem",
+			KeyFile:               "client.key",
+			BinaryFilenamePattern: "mavlink-device-gcs-connector-{version}",
 		},
 	}
 }
 
-type memAgentBinaries struct {
-	pkg domsoftwarepackage.Package
-	err error
+type memSoftwarePackages struct {
+	pkgs []domsoftwarepackage.Package
+	err  error
 }
 
-func linuxDMLinkAgent(version string, binary []byte, checksum string) *memAgentBinaries {
-	return &memAgentBinaries{pkg: domsoftwarepackage.Package{
+func softwarePkg(
+	softwareType domsoftwarepackage.SoftwareType,
+	osType domsoftwarepackage.OSType,
+	version string,
+	binary []byte,
+	checksum string,
+) domsoftwarepackage.Package {
+	return domsoftwarepackage.Package{
 		ID:           uuid.Must(uuid.NewV7()),
-		SoftwareType: domsoftwarepackage.SoftwareTypeDMLink,
-		OSType:       domsoftwarepackage.OSTypeLinux,
+		SoftwareType: softwareType,
+		OSType:       osType,
 		Version:      version,
 		Status:       domsoftwarepackage.StatusActive,
 		IsLatest:     true,
 		FileFormat:   domsoftwarepackage.FileFormatZIP,
 		Checksum:     checksum,
 		BinaryData:   binary,
-	}}
+	}
 }
 
-func (m *memAgentBinaries) GetLatestWithBinary(
+func (m *memSoftwarePackages) GetLatestWithBinary(
 	_ context.Context,
 	softwareType domsoftwarepackage.SoftwareType,
 	osType domsoftwarepackage.OSType,
@@ -492,13 +519,12 @@ func (m *memAgentBinaries) GetLatestWithBinary(
 	if m.err != nil {
 		return domsoftwarepackage.Package{}, m.err
 	}
-	if m.pkg.ID == uuid.Nil {
-		return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
+	for _, pkg := range m.pkgs {
+		if pkg.SoftwareType == softwareType && pkg.OSType == osType {
+			return pkg, nil
+		}
 	}
-	if softwareType != domsoftwarepackage.SoftwareTypeDMLink || osType != domsoftwarepackage.OSTypeLinux {
-		return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
-	}
-	return m.pkg, nil
+	return domsoftwarepackage.Package{}, domain.ErrSoftwarePackageNotFound
 }
 
 type refStore struct {

@@ -50,8 +50,9 @@ type DownloadTokenCache interface {
 	Get(ctx context.Context, token uuid.UUID) (packageID uuid.UUID, ok bool, err error)
 }
 
-// AgentBinarySource loads the latest ACTIVE DMLINK/LINUX installer binary for packaging.
-type AgentBinarySource interface {
+// SoftwareBinarySource loads latest ACTIVE software package binaries for packaging
+// (DMLINK/LINUX agent, GCS_CONNECTOR/WINDOWS connector).
+type SoftwareBinarySource interface {
 	GetLatestWithBinary(ctx context.Context, softwareType domsoftwarepackage.SoftwareType, osType domsoftwarepackage.OSType) (domsoftwarepackage.Package, error)
 }
 
@@ -59,7 +60,7 @@ type AgentBinarySource interface {
 type Service struct {
 	repo           port.ConnectionRepository
 	packages       port.ConnectionPackageRepository
-	softwarePkgs   AgentBinarySource
+	softwarePkgs   SoftwareBinarySource
 	drones         port.DroneRepository
 	dmLinks        port.DMLinkRepository
 	gcsControllers port.GCSControllerRepository
@@ -73,7 +74,7 @@ type Service struct {
 func NewService(
 	repo port.ConnectionRepository,
 	packages port.ConnectionPackageRepository,
-	softwarePkgs AgentBinarySource,
+	softwarePkgs SoftwareBinarySource,
 	drones port.DroneRepository,
 	dmLinks port.DMLinkRepository,
 	gcsControllers port.GCSControllerRepository,
@@ -194,6 +195,7 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 		agentYAML,
 		connectorYAML,
 		s.optionalAgentBinary(ctx),
+		s.optionalGCSConnectorBinary(ctx),
 	)
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
@@ -241,20 +243,34 @@ func downloadURL(base string, token uuid.UUID) string {
 	return strings.TrimRight(strings.TrimSpace(base), "/") + "/" + token.String()
 }
 
-// optionalAgentBinary loads the latest ACTIVE DMLINK/LINUX binary when present; incomplete payloads are skipped at zip time.
-func (s *Service) optionalAgentBinary(ctx context.Context) agentBinaryFile {
+// optionalAgentBinary loads latest ACTIVE DMLINK/LINUX binary; incomplete payloads are omitted from the zip.
+func (s *Service) optionalAgentBinary(ctx context.Context) packageBinaryFile {
+	return s.optionalPackageBinary(ctx, domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux, s.policy.Agent.BinaryFilenamePattern)
+}
+
+// optionalGCSConnectorBinary loads latest ACTIVE GCS_CONNECTOR/WINDOWS binary; incomplete payloads are omitted from the zip.
+func (s *Service) optionalGCSConnectorBinary(ctx context.Context) packageBinaryFile {
+	return s.optionalPackageBinary(ctx, domsoftwarepackage.SoftwareTypeGCSConnector, domsoftwarepackage.OSTypeWindows, s.policy.GCSConnector.BinaryFilenamePattern)
+}
+
+func (s *Service) optionalPackageBinary(
+	ctx context.Context,
+	softwareType domsoftwarepackage.SoftwareType,
+	osType domsoftwarepackage.OSType,
+	filenamePattern string,
+) packageBinaryFile {
 	if s.softwarePkgs == nil {
-		return agentBinaryFile{}
+		return packageBinaryFile{}
 	}
-	pkg, err := s.softwarePkgs.GetLatestWithBinary(ctx, domsoftwarepackage.SoftwareTypeDMLink, domsoftwarepackage.OSTypeLinux)
+	pkg, err := s.softwarePkgs.GetLatestWithBinary(ctx, softwareType, osType)
 	if err != nil {
-		return agentBinaryFile{}
+		return packageBinaryFile{}
 	}
-	name := agentBinaryFilename(s.policy.Agent.BinaryFilenamePattern, pkg.Version, string(pkg.FileFormat))
+	name := packageBinaryFilename(filenamePattern, pkg.Version, string(pkg.FileFormat))
 	if name == "" || strings.Contains(name, "{version}") {
-		return agentBinaryFile{}
+		return packageBinaryFile{}
 	}
-	return agentBinaryFile{
+	return packageBinaryFile{
 		filename: name,
 		data:     pkg.BinaryData,
 		checksum: strings.TrimSpace(pkg.Checksum),

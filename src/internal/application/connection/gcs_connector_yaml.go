@@ -15,12 +15,13 @@ import (
 
 const fileConnectorYAML = "connector.yaml"
 
-// GCSConnectorPaths is the Windows install layout used inside connector.yaml.
+// GCSConnectorPaths is the Windows install layout and optional binary filename pattern for the package zip.
 type GCSConnectorPaths struct {
-	DataDir  string
-	CAFile   string
-	CertFile string
-	KeyFile  string
+	DataDir               string
+	CAFile                string
+	CertFile              string
+	KeyFile               string
+	BinaryFilenamePattern string
 }
 
 type gcsConnectorYAML struct {

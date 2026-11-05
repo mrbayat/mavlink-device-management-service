@@ -504,10 +504,11 @@ func testConnPackagePolicy() appconnection.Policy {
 			BinaryFilenamePattern: "mavlink-device-agent-{version}",
 		},
 		GCSConnector: appconnection.GCSConnectorPaths{
-			DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
-			CAFile:   "ca.pem",
-			CertFile: "client.pem",
-			KeyFile:  "client.key",
+			DataDir:               `C:\ProgramData\mavlink-device-gcs-connector`,
+			CAFile:                "ca.pem",
+			CertFile:              "client.pem",
+			KeyFile:               "client.key",
+			BinaryFilenamePattern: "mavlink-device-gcs-connector-{version}",
 		},
 	}
 }

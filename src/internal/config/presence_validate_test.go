@@ -105,10 +105,11 @@ func minimalValidConfig() *Config {
 				BinaryFilenamePattern: "mavlink-device-agent-{version}",
 			},
 			GCSConnector: GCSConnectorPackageConfig{
-				DataDir:  `C:\ProgramData\mavlink-device-gcs-connector`,
-				CAFile:   "ca.pem",
-				CertFile: "client.pem",
-				KeyFile:  "client.key",
+				DataDir:               `C:\ProgramData\mavlink-device-gcs-connector`,
+				CAFile:                "ca.pem",
+				CertFile:              "client.pem",
+				KeyFile:               "client.key",
+				BinaryFilenamePattern: "mavlink-device-gcs-connector-{version}",
 			},
 		},
 		DMLinks: DMLinksConfig{
