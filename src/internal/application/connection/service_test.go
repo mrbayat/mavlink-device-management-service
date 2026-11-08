@@ -308,9 +308,6 @@ func TestCreatePackage_IncludesLatestSoftwareBinaries(t *testing.T) {
 	assertZipEntry(t, got, "dm_link/checksum.sha256", []byte(agentChecksum))
 	assertZipEntry(t, got, "gcs_controller/mavlink-device-gcs-connector-2.0.0.zip", gcsBinary)
 	assertZipEntry(t, got, "gcs_controller/checksum.sha256", []byte(gcsChecksum))
-	if _, ok := got["gcs_controller/install.sh"]; ok {
-		t.Fatal("gcs_controller must not include install.sh")
-	}
 	assertZipHasCerts(t, pkgRepo.rows[0].BinaryData, refs.settings.CA.Certificate)
 }
 
@@ -612,6 +609,19 @@ func mustCipher(t *testing.T) *appcrypto.SettingsCipher {
 	return cipher
 }
 
+func assertZipInstallScripts(t *testing.T, got map[string]string) {
+	t.Helper()
+	if strings.TrimSpace(got["dm_link/install.sh"]) == "" {
+		t.Fatal("missing or empty dm_link/install.sh")
+	}
+	if strings.TrimSpace(got["gcs_controller/install.ps1"]) == "" {
+		t.Fatal("missing or empty gcs_controller/install.ps1")
+	}
+	if _, ok := got["gcs_controller/install.sh"]; ok {
+		t.Fatal("gcs_controller must not include install.sh")
+	}
+}
+
 func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 	t.Helper()
 	entries := zipEntries(t, raw)
@@ -632,9 +642,7 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 			t.Fatalf("%s=%q want %q", path, got[path], content)
 		}
 	}
-	if script := got["dm_link/install.sh"]; strings.TrimSpace(script) == "" {
-		t.Fatal("missing or empty dm_link/install.sh")
-	}
+	assertZipInstallScripts(t, got)
 	agent := got["dm_link/agent.yaml"]
 	for _, wantLine := range []string{
 		"router: mavlink.router.local:8086",

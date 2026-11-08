@@ -11,11 +11,12 @@ import (
 const (
 	folderDMLink        = "dm_link"
 	folderGCSController = "gcs_controller"
-	fileCA              = "ca.pem"
-	fileClientCert      = "client.pem"
-	fileClientKey       = "client.key"
-	fileChecksumSHA256  = "checksum.sha256"
-	fileInstallScript   = "install.sh"
+	fileCA                  = "ca.pem"
+	fileClientCert          = "client.pem"
+	fileClientKey           = "client.key"
+	fileChecksumSHA256      = "checksum.sha256"
+	fileDMLinkInstallScript = "install.sh"
+	fileGCSInstallScript    = "install.ps1"
 )
 
 type certBundle struct {
@@ -82,6 +83,12 @@ func buildConnectionPackageZip(
 		}
 		return writeBytes(folder, fileChecksumSHA256, []byte(strings.TrimSpace(binary.checksum)))
 	}
+	writeInstallAsset := func(folder, name string, data []byte, mode fs.FileMode) error {
+		if len(bytes.TrimSpace(data)) == 0 {
+			return fmt.Errorf("empty %s/%s asset", folder, name)
+		}
+		return writeFile(folder, name, data, mode)
+	}
 	for _, entry := range []struct {
 		folder string
 		bundle certBundle
@@ -107,10 +114,10 @@ func buildConnectionPackageZip(
 	if err := writeText(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
 		return fail(err)
 	}
-	if len(bytes.TrimSpace(installScript)) == 0 {
-		return fail(fmt.Errorf("empty %s/%s asset", folderDMLink, fileInstallScript))
+	if err := writeInstallAsset(folderDMLink, fileDMLinkInstallScript, dmLinkInstallScript, modeExec); err != nil {
+		return fail(err)
 	}
-	if err := writeFile(folderDMLink, fileInstallScript, installScript, modeExec); err != nil {
+	if err := writeInstallAsset(folderGCSController, fileGCSInstallScript, gcsInstallScript, modeFile); err != nil {
 		return fail(err)
 	}
 	for _, entry := range []struct {

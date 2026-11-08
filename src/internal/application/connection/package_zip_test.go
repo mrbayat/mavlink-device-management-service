@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-func TestBuildConnectionPackageZip_AlwaysIncludesInstallScript(t *testing.T) {
+func TestBuildConnectionPackageZip_AlwaysIncludesInstallScripts(t *testing.T) {
 	t.Parallel()
 	raw := mustBuildPackageZip(t, packageBinaryFile{}, packageBinaryFile{})
-	assertInstallScript(t, raw)
+	assertInstallScripts(t, raw)
 }
 
 func TestBuildConnectionPackageZip_OptionalBinaries(t *testing.T) {
@@ -54,7 +54,7 @@ func TestBuildConnectionPackageZip_OptionalBinaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			raw := mustBuildPackageZip(t, tc.agent, tc.gcs)
-			assertInstallScript(t, raw)
+			assertInstallScripts(t, raw)
 			got := readZip(t, raw)
 			assertOptionalBinary(t, got, folderDMLink, agentName, checksum, tc.agent.data, tc.wantAgent)
 			assertOptionalBinary(t, got, folderGCSController, gcsName, gcsChecksum, tc.gcs.data, tc.wantGCS)
@@ -103,31 +103,34 @@ func mustBuildPackageZip(t *testing.T, agent, gcs packageBinaryFile) []byte {
 	return raw
 }
 
-func assertInstallScript(t *testing.T, raw []byte) {
+func assertInstallScripts(t *testing.T, raw []byte) {
 	t.Helper()
-	path := folderDMLink + "/" + fileInstallScript
-	gcsInstall := folderGCSController + "/" + fileInstallScript
-	var script *zip.File
+	files := map[string]*zip.File{}
 	for _, f := range zipReader(t, raw).File {
-		switch f.Name {
-		case gcsInstall:
-			t.Fatal("gcs_controller must not include install.sh")
-		case path:
-			script = f
-		}
+		files[f.Name] = f
 	}
-	if script == nil {
+	if _, ok := files[folderGCSController+"/"+fileDMLinkInstallScript]; ok {
+		t.Fatal("gcs_controller must not include install.sh")
+	}
+	assertInstallScript(t, files, folderDMLink+"/"+fileDMLinkInstallScript, "mavlink-device-agent", true)
+	assertInstallScript(t, files, folderGCSController+"/"+fileGCSInstallScript, "mavlink-device-gcs-connector", false)
+}
+
+func assertInstallScript(t *testing.T, files map[string]*zip.File, path, serviceMarker string, wantExec bool) {
+	t.Helper()
+	f := files[path]
+	if f == nil {
 		t.Fatalf("missing %s", path)
 	}
-	body := readZipEntry(t, script)
+	body := readZipEntry(t, f)
 	if len(bytes.TrimSpace(body)) == 0 {
-		t.Fatal("empty install.sh")
+		t.Fatalf("empty %s", path)
 	}
-	if !bytes.Contains(body, []byte("mavlink-device-agent")) {
-		t.Fatal("install.sh missing service name")
+	if !bytes.Contains(body, []byte(serviceMarker)) {
+		t.Fatalf("%s missing %q", path, serviceMarker)
 	}
-	if script.Mode()&0o111 == 0 {
-		t.Fatalf("install.sh mode=%v want executable", script.Mode())
+	if wantExec && f.Mode()&0o111 == 0 {
+		t.Fatalf("%s mode=%v want executable", path, f.Mode())
 	}
 }
 
