@@ -617,6 +617,9 @@ func assertZipInstallScripts(t *testing.T, got map[string]string) {
 	if strings.TrimSpace(got["gcs_controller/install.ps1"]) == "" {
 		t.Fatal("missing or empty gcs_controller/install.ps1")
 	}
+	if strings.TrimSpace(got["gcs_controller/uninstall.ps1"]) == "" {
+		t.Fatal("missing or empty gcs_controller/uninstall.ps1")
+	}
 	if _, ok := got["gcs_controller/install.sh"]; ok {
 		t.Fatal("gcs_controller must not include install.sh")
 	}

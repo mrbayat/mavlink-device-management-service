@@ -15,8 +15,9 @@ const (
 	fileClientCert          = "client.pem"
 	fileClientKey           = "client.key"
 	fileChecksumSHA256      = "checksum.sha256"
-	fileDMLinkInstallScript = "install.sh"
-	fileGCSInstallScript    = "install.ps1"
+	fileDMLinkInstallScript  = "install.sh"
+	fileGCSInstallScript     = "install.ps1"
+	fileGCSUninstallScript   = "uninstall.ps1"
 )
 
 type certBundle struct {
@@ -118,6 +119,9 @@ func buildConnectionPackageZip(
 		return fail(err)
 	}
 	if err := writeInstallAsset(folderGCSController, fileGCSInstallScript, gcsInstallScript, modeFile); err != nil {
+		return fail(err)
+	}
+	if err := writeInstallAsset(folderGCSController, fileGCSUninstallScript, gcsUninstallScript, modeFile); err != nil {
 		return fail(err)
 	}
 	for _, entry := range []struct {

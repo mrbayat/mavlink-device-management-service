@@ -114,6 +114,7 @@ func assertInstallScripts(t *testing.T, raw []byte) {
 	}
 	assertInstallScript(t, files, folderDMLink+"/"+fileDMLinkInstallScript, "mavlink-device-agent", true)
 	assertInstallScript(t, files, folderGCSController+"/"+fileGCSInstallScript, "mavlink-device-gcs-connector", false)
+	assertInstallScript(t, files, folderGCSController+"/"+fileGCSUninstallScript, "mavlink-device-gcs-connector", false)
 }
 
 func assertInstallScript(t *testing.T, files map[string]*zip.File, path, serviceMarker string, wantExec bool) {
