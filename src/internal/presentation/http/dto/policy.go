@@ -26,11 +26,7 @@ type RouterPublicationItemResponse struct {
 }
 
 // RouterPublicationListResponse is a page of publications.
-type RouterPublicationListResponse struct {
-	Items []RouterPublicationItemResponse `json:"items"`
-	Limit int                             `json:"limit"`
-	Page  int                             `json:"page"`
-}
+type RouterPublicationListResponse = PageResponse[RouterPublicationItemResponse]
 
 // RouterPublicationDetailResponse is one publication including the stored snapshot JSON.
 type RouterPublicationDetailResponse struct {

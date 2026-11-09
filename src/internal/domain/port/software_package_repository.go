@@ -16,6 +16,6 @@ type SoftwarePackageRepository interface {
 	GetLatestWithBinary(ctx context.Context, softwareType softwarepackage.SoftwareType, osType softwarepackage.OSType) (softwarepackage.Package, error)
 	Update(ctx context.Context, pkg softwarepackage.Package) error
 	ClearLatest(ctx context.Context, softwareType softwarepackage.SoftwareType, osType softwarepackage.OSType) error
-	List(ctx context.Context, filter softwarepackage.ListFilter) ([]softwarepackage.Package, error)
+	List(ctx context.Context, filter softwarepackage.ListFilter) ([]softwarepackage.Package, int, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }

@@ -12,6 +12,6 @@ import (
 type PolicyRepository interface {
 	Create(ctx context.Context, p policy.Publication) error
 	Get(ctx context.Context, id uuid.UUID) (policy.Publication, error)
-	List(ctx context.Context, filter policy.ListFilter) ([]policy.Publication, error)
+	List(ctx context.Context, filter policy.ListFilter) ([]policy.Publication, int, error)
 	MarkStatus(ctx context.Context, id uuid.UUID, status string) error
 }

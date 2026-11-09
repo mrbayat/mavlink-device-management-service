@@ -136,7 +136,7 @@ func TestCreate_IsLatestClearsFamily(t *testing.T) {
 		t.Fatal("previous family member must not stay latest")
 	}
 	trueVal := true
-	latest, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
+	latest, _, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
 		Limit: 10, Page: 1, SoftwareType: "DMLINK", OSType: "LINUX", IsLatest: &trueVal,
 	})
 	if err != nil {
@@ -212,7 +212,7 @@ func TestList_FiltersAndPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
+	got, _, err := svc.List(context.Background(), appsoftwarepackage.ListInput{
 		Limit: 10, Page: 1, SoftwareType: "DMLINK", OSType: "LINUX", Version: "1.0.0", Status: "ACTIVE",
 	})
 	if err != nil {
@@ -230,7 +230,7 @@ func TestList_RejectsInvalidFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.List(context.Background(), appsoftwarepackage.ListInput{Limit: 10, Page: 1, SoftwareType: "OTHER"})
+	_, _, err = svc.List(context.Background(), appsoftwarepackage.ListInput{Limit: 10, Page: 1, SoftwareType: "OTHER"})
 	if err != domain.ErrInvalidSoftwareType {
 		t.Fatalf("got %v", err)
 	}
@@ -441,7 +441,7 @@ func (m *memPackages) ClearLatest(_ context.Context, softwareType pkg.SoftwareTy
 	return nil
 }
 
-func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
+func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, int, error) {
 	m.ensure()
 	out := make([]pkg.Package, 0)
 	for _, p := range m.byKey {
@@ -462,7 +462,7 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {

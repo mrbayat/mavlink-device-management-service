@@ -17,7 +17,7 @@ func TestList_NewestFirst(t *testing.T) {
 	older := sampleUser("01900000-0000-7000-8000-0000000000aa", "ada", user.RoleAdmin, user.StatusActive, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	newer := sampleUser("01900000-0000-7000-8000-0000000000bb", "root", user.RoleSuperadmin, user.StatusActive, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 	svc := newService(t, &fakeUsers{rows: []user.User{newer, older}})
-	got, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestList_RoleAndStatusExact(t *testing.T) {
 	inactive := sampleUser("01900000-0000-7000-8000-0000000000cc", "old", user.RoleAdmin, user.StatusInactive, time.Now().UTC())
 	fake := &fakeUsers{rows: []user.User{admin, super, inactive}}
 	svc := newService(t, fake)
-	_, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Role: "ADMIN", Status: "ACTIVE"})
+	_, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Role: "ADMIN", Status: "ACTIVE"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestList_AdminSeesSuperadmin(t *testing.T) {
 	super := sampleUser("01900000-0000-7000-8000-0000000000bb", "root", user.RoleSuperadmin, user.StatusActive, time.Now().UTC())
 	fake := &fakeUsers{rows: []user.User{admin, super}}
 	svc := newService(t, fake)
-	got, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestList_UsernameLowercasedContains(t *testing.T) {
 	rows := []user.User{sampleUser("01900000-0000-7000-8000-0000000000aa", "ada.ops", user.RoleAdmin, user.StatusActive, time.Now().UTC())}
 	fake := &fakeUsers{rows: rows}
 	svc := newService(t, fake)
-	got, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Username: "  Ada  "})
+	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Username: "  Ada  "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestList_InvalidFilters(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := svc.List(context.Background(), tc.in)
+			_, _, err := svc.List(context.Background(), tc.in)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v want %v", err, tc.want)
 			}
@@ -98,7 +98,7 @@ func TestList_InvalidFilters(t *testing.T) {
 
 func TestList_Empty(t *testing.T) {
 	svc := newService(t, &fakeUsers{})
-	got, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +155,8 @@ func (f *fakeUsers) GetByIDForUpdate(context.Context, uuid.UUID) (user.User, err
 	return user.User{}, domain.ErrUserNotFound
 }
 func (f *fakeUsers) Update(context.Context, user.User) error { return nil }
-func (f *fakeUsers) List(_ context.Context, filter user.ListFilter) ([]user.User, error) {
+func (f *fakeUsers) List(_ context.Context, filter user.ListFilter) ([]user.User, int, error) {
 	f.last = filter
 	out := make([]user.User, 0, len(f.rows))
-	return append(out, f.rows...), nil
+	return append(out, f.rows...), len(f.rows), nil
 }

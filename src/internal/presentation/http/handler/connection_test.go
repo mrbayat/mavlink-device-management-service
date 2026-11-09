@@ -178,7 +178,7 @@ func TestConnectionsList_OK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+	if got.Limit != 10 || got.Page != 1 || got.Count != 1 || len(got.Items) != 1 {
 		t.Fatalf("list=%+v", got)
 	}
 	item := got.Items[0]
@@ -557,7 +557,7 @@ func (m *memConnectionsRepo) Get(_ context.Context, id uuid.UUID) (domconnection
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
 }
 
-func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, int, error) {
 	var out []domconnection.ListItem
 	if len(m.list) > 0 {
 		out = append(out, m.list...)
@@ -593,14 +593,15 @@ func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFi
 		}
 		return filtered[i].ID.String() < filtered[j].ID.String()
 	})
-	if filter.Offset >= len(filtered) {
-		return nil, nil
+	total := len(filtered)
+	if filter.Offset >= total {
+		return nil, total, nil
 	}
 	end := filter.Offset + filter.Limit
-	if end > len(filtered) {
-		end = len(filtered)
+	if end > total {
+		end = total
 	}
-	return filtered[filter.Offset:end], nil
+	return filtered[filter.Offset:end], total, nil
 }
 
 func presenceListItem(
@@ -749,8 +750,8 @@ func (m memConnDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, err
 	}
 	return got, nil
 }
-func (m memConnDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
-	return nil, nil
+func (m memConnDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, int, error) {
+	return nil, 0, nil
 }
 
 type memConnDMLinks struct{ *connRefStore }
@@ -777,8 +778,8 @@ func (m memConnDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.
 	}
 	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
-func (m memConnDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
-	return nil, nil
+func (m memConnDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
+	return nil, 0, nil
 }
 func (m memConnDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
 	return nil, nil
@@ -810,8 +811,8 @@ func (m memConnGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (dom
 	}
 	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
-func (m memConnGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
-	return nil, nil
+func (m memConnGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
+	return nil, 0, nil
 }
 func (m memConnGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
 	return nil, nil

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,16 +82,22 @@ func (r *ConnectionRepository) Get(ctx context.Context, id uuid.UUID) (domconnec
 	return got, err
 }
 
-// List returns a page with endpoint display fields and presence for DM Link + GCS.
-func (r *ConnectionRepository) List(ctx context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+// List returns a page with endpoint display fields and presence for DM Link + GCS, and the total matching row count.
+func (r *ConnectionRepository) List(ctx context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, int, error) {
+	where, filterArgs := connectionListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool, "SELECT COUNT(*)"+sqlConnectionListFrom+where, filterArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := connectionListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domconnection.ListItem, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domconnection.ListItem, error) {
 		return scanConnectionListItem(row)
 	})
+	return items, count, err
 }
 
 // ListAll returns every connection ordered by dm_link then gcs for policy snapshots.
@@ -106,22 +111,22 @@ func (r *ConnectionRepository) ListAll(ctx context.Context) ([]domconnection.Con
 	})
 }
 
-func connectionListQuery(filter domconnection.ListFilter) (string, []any) {
-	var b strings.Builder
-	b.WriteString(sqlConnectionListBase)
-	args := make([]any, 0, 3)
-	n := 1
-	if filter.PresenceStatus != "" {
-		fmt.Fprintf(&b, " WHERE %s = $%d", connectionPresenceStatusExpr, n)
-		args = append(args, string(filter.PresenceStatus))
-		n++
+func connectionListWhere(filter domconnection.ListFilter) (string, []any) {
+	if filter.PresenceStatus == "" {
+		return "", nil
 	}
-	fmt.Fprintf(&b,
+	return fmt.Sprintf(" WHERE %s = $1", connectionPresenceStatusExpr), []any{string(filter.PresenceStatus)}
+}
+
+func connectionListQuery(filter domconnection.ListFilter) (string, []any) {
+	where, filterArgs := connectionListWhere(filter)
+	n := len(filterArgs)
+	q := sqlConnectionListBase + where + fmt.Sprintf(
 		" ORDER BY %s ASC, c.created_at ASC, c.id ASC LIMIT $%d OFFSET $%d",
-		connectionPresenceSortExpr, n, n+1,
+		connectionPresenceSortExpr, n+1, n+2,
 	)
-	args = append(args, filter.Limit, filter.Offset)
-	return b.String(), args
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanConnection(row pg.RowScanner) (domconnection.Connection, error) {

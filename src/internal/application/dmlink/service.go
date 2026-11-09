@@ -145,10 +145,10 @@ func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domdmlink.Link
 }
 
 // List returns one page of DM Links. page is 1-based; the repository still uses a row skip.
-func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return s.repo.List(ctx, filter)
 }

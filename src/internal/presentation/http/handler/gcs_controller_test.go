@@ -104,7 +104,7 @@ func TestGCSControllersList_OK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+	if got.Limit != 10 || got.Page != 1 || got.Count != 1 || len(got.Items) != 1 {
 		t.Fatalf("list=%+v", got)
 	}
 	if got.Items[0].DisplayName != "ctrl-1" || got.Items[0].DaysUntilExpiry < 9 {
@@ -483,7 +483,7 @@ func (m *memGCSControllersRepo) GetMaterial(_ context.Context, id uuid.UUID) (do
 	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
 }
 
-func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
 	var out []domgcscontroller.Controller
 	for _, row := range m.rows {
 		if row.controller.DeletedAt != nil {
@@ -508,7 +508,7 @@ func (m *memGCSControllersRepo) List(_ context.Context, filter domgcscontroller.
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (m *memGCSControllersRepo) ListAll(context.Context) ([]domgcscontroller.Controller, error) {

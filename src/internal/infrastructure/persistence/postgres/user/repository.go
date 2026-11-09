@@ -82,21 +82,26 @@ func (r *UserRepository) GetByUsername(ctx context.Context, username string) (do
 	return r.scanUser(r.pool.QueryRow(ctx, sqlUserGetByUsername, username))
 }
 
-// List returns a page ordered by created_at descending, then id descending.
-func (r *UserRepository) List(ctx context.Context, filter domuser.ListFilter) ([]domuser.User, error) {
+// List returns a page ordered by created_at descending, then id descending and the total matching row count.
+func (r *UserRepository) List(ctx context.Context, filter domuser.ListFilter) ([]domuser.User, int, error) {
+	where, filterArgs := userListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool, "SELECT COUNT(*) FROM users"+where, filterArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := userListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domuser.User, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domuser.User, error) {
 		return scanUserRow(row)
 	})
+	return items, count, err
 }
 
-func userListQuery(filter domuser.ListFilter) (string, []any) {
+func userListWhere(filter domuser.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlUserList)
 	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
@@ -121,9 +126,15 @@ func userListQuery(filter domuser.ListFilter) (string, []any) {
 	if filter.Fullname != "" {
 		and(`fullname LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.Fullname))
 	}
-	fmt.Fprintf(&b, " ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n, n+1)
-	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
+}
+
+func userListQuery(filter domuser.ListFilter) (string, []any) {
+	where, filterArgs := userListWhere(filter)
+	n := len(filterArgs)
+	q := sqlUserList + where + fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n+1, n+2)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func (r *UserRepository) scanUser(row pg.RowScanner) (domuser.User, error) {

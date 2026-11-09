@@ -62,8 +62,8 @@ func (memDMLinks) Get(context.Context, uuid.UUID) (dmlink.Link, error) {
 func (memDMLinks) GetMaterial(context.Context, uuid.UUID) (dmlink.Link, []byte, string, error) {
 	return dmlink.Link{}, nil, "", nil
 }
-func (memDMLinks) List(context.Context, dmlink.ListFilter) ([]dmlink.Link, error) {
-	return nil, nil
+func (memDMLinks) List(context.Context, dmlink.ListFilter) ([]dmlink.Link, int, error) {
+	return nil, 0, nil
 }
 func (memDMLinks) ListAll(context.Context) ([]dmlink.Link, error) { return nil, nil }
 
@@ -79,8 +79,8 @@ func (memGCSControllers) Get(context.Context, uuid.UUID) (gcscontroller.Controll
 func (memGCSControllers) GetMaterial(context.Context, uuid.UUID) (gcscontroller.Controller, []byte, string, error) {
 	return gcscontroller.Controller{}, nil, "", nil
 }
-func (memGCSControllers) List(context.Context, gcscontroller.ListFilter) ([]gcscontroller.Controller, error) {
-	return nil, nil
+func (memGCSControllers) List(context.Context, gcscontroller.ListFilter) ([]gcscontroller.Controller, int, error) {
+	return nil, 0, nil
 }
 func (memGCSControllers) ListAll(context.Context) ([]gcscontroller.Controller, error) {
 	return nil, nil
@@ -93,8 +93,8 @@ func (memConnections) Update(context.Context, connection.Connection) error { ret
 func (memConnections) Get(context.Context, uuid.UUID) (connection.Connection, error) {
 	return connection.Connection{}, nil
 }
-func (memConnections) List(context.Context, connection.ListFilter) ([]connection.ListItem, error) {
-	return nil, nil
+func (memConnections) List(context.Context, connection.ListFilter) ([]connection.ListItem, int, error) {
+	return nil, 0, nil
 }
 func (memConnections) ListAll(context.Context) ([]connection.Connection, error) { return nil, nil }
 
@@ -113,8 +113,8 @@ func (m *memPolicy) Create(_ context.Context, p policy.Publication) error {
 func (m *memPolicy) Get(context.Context, uuid.UUID) (policy.Publication, error) {
 	return policy.Publication{}, nil
 }
-func (m *memPolicy) List(context.Context, policy.ListFilter) ([]policy.Publication, error) {
-	return nil, nil
+func (m *memPolicy) List(context.Context, policy.ListFilter) ([]policy.Publication, int, error) {
+	return nil, 0, nil
 }
 func (m *memPolicy) MarkStatus(context.Context, uuid.UUID, string) error { return nil }
 

@@ -49,16 +49,12 @@ func (h *Policy) List(c *gin.Context) {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, err := h.app.List(c.Request.Context(), q)
+	items, count, err := h.app.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.resp.JSON(c, http.StatusOK, dto.RouterPublicationListResponse{
-		Items: dto.FromPublicationItems(items),
-		Limit: q.Limit,
-		Page:  q.Page,
-	})
+	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromPublicationItems(items), q.Page, q.Limit, count))
 }
 
 // Get handles GET /api/management/v1/router/publications/:id.

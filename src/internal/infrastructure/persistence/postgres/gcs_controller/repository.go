@@ -99,16 +99,25 @@ func (r *GCSControllerRepository) GetMaterial(ctx context.Context, id uuid.UUID)
 	return controller, materialEnc, encKeyID, err
 }
 
-// List returns a page with presence status, online-first then created_at/id.
-func (r *GCSControllerRepository) List(ctx context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+// List returns a page with presence status, online-first then created_at/id, and the total matching row count.
+func (r *GCSControllerRepository) List(ctx context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
+	where, filterArgs := gcsControllerListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool,
+		"SELECT COUNT(*) FROM gcs_controllers LEFT JOIN presence_endpoint_status pes ON pes.endpoint_id = gcs_controllers.id AND pes.endpoint_type = 'gcs_controller' WHERE gcs_controllers.deleted_at IS NULL"+where,
+		filterArgs...,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := gcsControllerListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domgcscontroller.Controller, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domgcscontroller.Controller, error) {
 		return scanGCSControllerWithPresence(row)
 	})
+	return items, count, err
 }
 
 // ListAll returns every non-deleted GCS Controller ordered by id for policy snapshots.
@@ -122,9 +131,8 @@ func (r *GCSControllerRepository) ListAll(ctx context.Context) ([]domgcscontroll
 	})
 }
 
-func gcsControllerListQuery(filter domgcscontroller.ListFilter) (string, []any) {
+func gcsControllerListWhere(filter domgcscontroller.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlGCSControllerListWithPresence)
 	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
@@ -149,12 +157,18 @@ func gcsControllerListQuery(filter domgcscontroller.ListFilter) (string, []any) 
 			and("COALESCE(pes.online, FALSE) = $%d", false)
 		}
 	}
-	fmt.Fprintf(&b,
-		" ORDER BY COALESCE(pes.online, FALSE) DESC, gcs_controllers.created_at ASC, gcs_controllers.id ASC LIMIT $%d OFFSET $%d",
-		n, n+1,
-	)
-	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
+}
+
+func gcsControllerListQuery(filter domgcscontroller.ListFilter) (string, []any) {
+	where, filterArgs := gcsControllerListWhere(filter)
+	n := len(filterArgs)
+	q := sqlGCSControllerListWithPresence + where + fmt.Sprintf(
+		" ORDER BY COALESCE(pes.online, FALSE) DESC, gcs_controllers.created_at ASC, gcs_controllers.id ASC LIMIT $%d OFFSET $%d",
+		n+1, n+2,
+	)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanGCSController(row pg.RowScanner) (domgcscontroller.Controller, error) {

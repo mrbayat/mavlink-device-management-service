@@ -86,7 +86,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 	}}
 	svc := newGCSControllerService(t, repo, &memCounters{next: domgcscontroller.MinIdentifierID})
 	online := true
-	got, err := svc.List(context.Background(), appgcscontroller.ListInput{
+	got, _, err := svc.List(context.Background(), appgcscontroller.ListInput{
 		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "ctrl", IdentifierID: 0, Online: &online,
 	})
 	if err != nil {
@@ -109,7 +109,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 func TestList_RejectsInvalidStatus(t *testing.T) {
 	t.Parallel()
 	svc := newGCSControllerService(t, &memGCSControllers{}, &memCounters{})
-	_, err := svc.List(context.Background(), appgcscontroller.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
+	_, _, err := svc.List(context.Background(), appgcscontroller.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
 	if err != domain.ErrInvalidStatus {
 		t.Fatalf("got %v", err)
 	}
@@ -375,7 +375,7 @@ func (m *memGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (domgcs
 	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
 }
 
-func (m *memGCSControllers) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
+func (m *memGCSControllers) List(_ context.Context, filter domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
 	m.last = filter
 	var out []domgcscontroller.Controller
 	for _, row := range m.rows {
@@ -393,14 +393,15 @@ func (m *memGCSControllers) List(_ context.Context, filter domgcscontroller.List
 		}
 		out = append(out, row.controller)
 	}
-	if filter.Offset >= len(out) {
-		return nil, nil
+	total := len(out)
+	if filter.Offset >= total {
+		return nil, total, nil
 	}
 	end := filter.Offset + filter.Limit
-	if end > len(out) {
-		end = len(out)
+	if end > total {
+		end = total
 	}
-	return out[filter.Offset:end], nil
+	return out[filter.Offset:end], total, nil
 }
 
 func (m *memGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {

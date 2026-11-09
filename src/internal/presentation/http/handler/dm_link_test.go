@@ -107,7 +107,7 @@ func TestDMLinksList_OK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+	if got.Limit != 10 || got.Page != 1 || got.Count != 1 || len(got.Items) != 1 {
 		t.Fatalf("list=%+v", got)
 	}
 	if got.Items[0].DisplayName != "link-1" || got.Items[0].DaysUntilExpiry < 9 {
@@ -493,7 +493,7 @@ func (m *memDMLinksRepo) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink
 	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
 }
 
-func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
+func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
 	var out []domdmlink.Link
 	for _, row := range m.rows {
 		if row.link.DeletedAt != nil {
@@ -518,7 +518,7 @@ func (m *memDMLinksRepo) List(_ context.Context, filter domdmlink.ListFilter) ([
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (m *memDMLinksRepo) ListAll(context.Context) ([]domdmlink.Link, error) {

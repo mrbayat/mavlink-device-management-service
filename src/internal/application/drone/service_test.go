@@ -65,7 +65,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 		{DisplayName: "alpha-3", Type: dronetype.NameVTOL, Status: domdrone.StatusActive},
 	}}
 	svc := appdrone.NewService(repo, &memDroneTypes{names: map[string]bool{dronetype.NameVTOL: true}})
-	got, err := svc.List(context.Background(), appdrone.ListInput{
+	got, _, err := svc.List(context.Background(), appdrone.ListInput{
 		Limit: 1, Page: 2, Type: dronetype.NameVTOL, Status: "ACTIVE", DisplayName: "alpha",
 	})
 	if err != nil {
@@ -85,7 +85,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 func TestList_RejectsUnknownType(t *testing.T) {
 	t.Parallel()
 	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{names: map[string]bool{}})
-	_, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Type: "UNKNOWN"})
+	_, _, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Type: "UNKNOWN"})
 	if err != domain.ErrInvalidDroneType {
 		t.Fatalf("got %v", err)
 	}
@@ -94,7 +94,7 @@ func TestList_RejectsUnknownType(t *testing.T) {
 func TestList_RejectsInvalidStatus(t *testing.T) {
 	t.Parallel()
 	svc := appdrone.NewService(&memDrones{}, &memDroneTypes{})
-	_, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
+	_, _, err := svc.List(context.Background(), appdrone.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
 	if err != domain.ErrInvalidStatus {
 		t.Fatalf("got %v", err)
 	}
@@ -270,7 +270,7 @@ func (m *memDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error)
 	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
-func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {
+func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, int, error) {
 	m.last = filter
 	var out []domdrone.Drone
 	for _, row := range m.rows {
@@ -288,14 +288,15 @@ func (m *memDrones) List(_ context.Context, filter domdrone.ListFilter) ([]domdr
 		}
 		out = append(out, row)
 	}
-	if filter.Offset >= len(out) {
-		return nil, nil
+	total := len(out)
+	if filter.Offset >= total {
+		return nil, total, nil
 	}
 	end := filter.Offset + filter.Limit
-	if end > len(out) {
-		end = len(out)
+	if end > total {
+		end = total
 	}
-	return out[filter.Offset:end], nil
+	return out[filter.Offset:end], total, nil
 }
 
 type memDroneTypes struct {

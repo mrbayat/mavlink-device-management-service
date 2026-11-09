@@ -32,11 +32,7 @@ type DroneResponse struct {
 }
 
 // DroneListResponse is a page of drones.
-type DroneListResponse struct {
-	Items []DroneResponse `json:"items"`
-	Limit int             `json:"limit"`
-	Page  int             `json:"page"`
-}
+type DroneListResponse = PageResponse[DroneResponse]
 
 // FromDrone maps a domain drone to the HTTP body.
 func FromDrone(d drone.Drone) DroneResponse {

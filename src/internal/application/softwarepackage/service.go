@@ -131,10 +131,10 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (pkg.Package, error) {
 }
 
 // List returns one page ordered newest-first. page is 1-based.
-func (s *Service) List(ctx context.Context, in ListInput) ([]pkg.Package, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]pkg.Package, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return s.repo.List(ctx, filter)
 }

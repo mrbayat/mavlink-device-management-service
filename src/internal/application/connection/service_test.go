@@ -145,14 +145,14 @@ func TestList_PagesItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page1, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 1})
+	page1, _, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page1) != 1 || page1[0].ID != first.ID {
 		t.Fatalf("page1=%+v", page1)
 	}
-	page2, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 2})
+	page2, _, err := svc.List(context.Background(), appconnection.ListInput{Limit: 1, Page: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestList_ForwardsPresenceStatusFilter(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
 	svc := newService(repo, activeRefs())
-	_, err := svc.List(context.Background(), appconnection.ListInput{
+	_, _, err := svc.List(context.Background(), appconnection.ListInput{
 		Limit: 10, Page: 1, PresenceStatus: domconnection.PresenceStatusPartial,
 	})
 	if err != nil {
@@ -760,7 +760,7 @@ func (m *memConnections) Get(_ context.Context, id uuid.UUID) (domconnection.Con
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
 }
 
-func (m *memConnections) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, error) {
+func (m *memConnections) List(_ context.Context, filter domconnection.ListFilter) ([]domconnection.ListItem, int, error) {
 	m.last = filter
 	out := make([]domconnection.ListItem, 0, len(m.rows))
 	for _, row := range m.rows {
@@ -774,14 +774,15 @@ func (m *memConnections) List(_ context.Context, filter domconnection.ListFilter
 			UpdatedAt:       row.UpdatedAt,
 		})
 	}
-	if filter.Offset >= len(out) {
-		return nil, nil
+	total := len(out)
+	if filter.Offset >= total {
+		return nil, total, nil
 	}
 	end := filter.Offset + filter.Limit
-	if end > len(out) {
-		end = len(out)
+	if end > total {
+		end = total
 	}
-	return out[filter.Offset:end], nil
+	return out[filter.Offset:end], total, nil
 }
 
 func (m *memConnections) ListAll(context.Context) ([]domconnection.Connection, error) {
@@ -801,8 +802,8 @@ func (m memDrones) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, error) 
 	}
 	return got, nil
 }
-func (m memDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
-	return nil, nil
+func (m memDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, int, error) {
+	return nil, 0, nil
 }
 
 type memDMLinks struct{ *refStore }
@@ -829,8 +830,8 @@ func (m memDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Link
 	}
 	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
-func (m memDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
-	return nil, nil
+func (m memDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
+	return nil, 0, nil
 }
 func (m memDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
 	return nil, nil
@@ -862,8 +863,8 @@ func (m memGCSControllers) GetMaterial(_ context.Context, id uuid.UUID) (domgcsc
 	}
 	return got, append([]byte(nil), mat.enc...), mat.keyID, nil
 }
-func (m memGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
-	return nil, nil
+func (m memGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
+	return nil, 0, nil
 }
 func (m memGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
 	return nil, nil

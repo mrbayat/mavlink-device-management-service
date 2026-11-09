@@ -12,6 +12,8 @@ describe('Connections/List', () => {
     const page = await connectionApi.list({ limit: config.defaultLimit, page: 1 });
     assert.equal(page.limit, config.defaultLimit);
     assert.equal(page.page, 1);
+    assert.equal(typeof page.count, 'number');
+    assert.ok(page.count >= page.items.length);
     assert.ok(Array.isArray(page.items));
     const ids = new Set(page.items.map((i) => i.id));
     assert.ok(ids.has(a.id));

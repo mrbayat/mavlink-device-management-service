@@ -143,10 +143,10 @@ func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domgcscontroll
 }
 
 // List returns one page of GCS Controllers. page is 1-based; the repository still uses a row skip.
-func (s *Service) List(ctx context.Context, in ListInput) ([]domgcscontroller.Controller, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]domgcscontroller.Controller, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return s.repo.List(ctx, filter)
 }

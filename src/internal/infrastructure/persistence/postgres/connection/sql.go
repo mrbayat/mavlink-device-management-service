@@ -63,14 +63,7 @@ SET description = $2,
 	deactivated_by = $10
 WHERE id = $1`
 
-	sqlConnectionListBase = `
-SELECT
-	c.id, c.drone_id, c.dm_link_id, c.gcs_controller_id, c.status, c.created_at, c.updated_at,
-	COALESCE(d.display_name, ''), COALESCE(d.drone_type, ''),
-	COALESCE(l.display_name, ''), COALESCE(l.identifier_id, 0),
-	COALESCE(g.display_name, ''), COALESCE(g.identifier_id, 0),
-	` + dmPresenceSelect + `,
-	` + gcsPresenceSelect + `
+	sqlConnectionListFrom = `
 FROM connections c
 LEFT JOIN drones d ON d.id = c.drone_id AND d.deleted_at IS NULL
 LEFT JOIN dm_links l ON l.id = c.dm_link_id AND l.deleted_at IS NULL
@@ -81,6 +74,16 @@ LEFT JOIN presence_endpoint_status dm_pes
 LEFT JOIN presence_endpoint_status gcs_pes
   ON gcs_pes.endpoint_id = c.gcs_controller_id
  AND gcs_pes.endpoint_type = 'gcs_controller'`
+
+	sqlConnectionListBase = `
+SELECT
+	c.id, c.drone_id, c.dm_link_id, c.gcs_controller_id, c.status, c.created_at, c.updated_at,
+	COALESCE(d.display_name, ''), COALESCE(d.drone_type, ''),
+	COALESCE(l.display_name, ''), COALESCE(l.identifier_id, 0),
+	COALESCE(g.display_name, ''), COALESCE(g.identifier_id, 0),
+	` + dmPresenceSelect + `,
+	` + gcsPresenceSelect + `
+` + sqlConnectionListFrom
 
 	sqlConnectionListAll = `
 SELECT ` + connectionColumns + `

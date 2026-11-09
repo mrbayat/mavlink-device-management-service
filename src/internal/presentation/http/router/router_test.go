@@ -546,8 +546,8 @@ func (memPackages) ClearLatest(context.Context, pkg.SoftwareType, pkg.OSType) er
 	return nil
 }
 
-func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, error) {
-	return nil, nil
+func (memPackages) List(context.Context, pkg.ListFilter) ([]pkg.Package, int, error) {
+	return nil, 0, nil
 }
 
 func (memPackages) Delete(context.Context, uuid.UUID) error {
@@ -615,8 +615,8 @@ func (memRouterDrones) Get(context.Context, uuid.UUID) (domdrone.Drone, error) {
 	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
-func (memRouterDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, error) {
-	return nil, nil
+func (memRouterDrones) List(context.Context, domdrone.ListFilter) ([]domdrone.Drone, int, error) {
+	return nil, 0, nil
 }
 
 type memRouterDMLinks struct{}
@@ -637,8 +637,8 @@ func (memRouterDMLinks) GetMaterial(context.Context, uuid.UUID) (domdmlink.Link,
 	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
 }
 
-func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, error) {
-	return nil, nil
+func (memRouterDMLinks) List(context.Context, domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
+	return nil, 0, nil
 }
 
 func (memRouterDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {
@@ -663,8 +663,8 @@ func (memRouterGCSControllers) GetMaterial(context.Context, uuid.UUID) (domgcsco
 	return domgcscontroller.Controller{}, nil, "", domain.ErrGCSControllerNotFound
 }
 
-func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, error) {
-	return nil, nil
+func (memRouterGCSControllers) List(context.Context, domgcscontroller.ListFilter) ([]domgcscontroller.Controller, int, error) {
+	return nil, 0, nil
 }
 
 func (memRouterGCSControllers) ListAll(context.Context) ([]domgcscontroller.Controller, error) {
@@ -685,8 +685,8 @@ func (memRouterConnections) Get(context.Context, uuid.UUID) (domconnection.Conne
 	return domconnection.Connection{}, domain.ErrConnectionNotFound
 }
 
-func (memRouterConnections) List(context.Context, domconnection.ListFilter) ([]domconnection.ListItem, error) {
-	return nil, nil
+func (memRouterConnections) List(context.Context, domconnection.ListFilter) ([]domconnection.ListItem, int, error) {
+	return nil, 0, nil
 }
 
 func (memRouterConnections) ListAll(context.Context) ([]domconnection.Connection, error) {

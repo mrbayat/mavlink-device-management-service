@@ -124,22 +124,27 @@ func (r *SoftwarePackageRepository) Delete(ctx context.Context, id uuid.UUID) er
 	return nil
 }
 
-// List returns a page ordered by created_at descending, then id descending.
+// List returns a page ordered by created_at descending, then id descending, and the total matching row count.
 // Binary payloads are not loaded.
-func (r *SoftwarePackageRepository) List(ctx context.Context, filter domsoftwarepackage.ListFilter) ([]domsoftwarepackage.Package, error) {
+func (r *SoftwarePackageRepository) List(ctx context.Context, filter domsoftwarepackage.ListFilter) ([]domsoftwarepackage.Package, int, error) {
+	where, filterArgs := softwarePackageListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool, "SELECT COUNT(*) FROM software_packages"+where, filterArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := softwarePackageListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domsoftwarepackage.Package, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domsoftwarepackage.Package, error) {
 		return scanSoftwarePackageList(row)
 	})
+	return items, count, err
 }
 
-func softwarePackageListQuery(filter domsoftwarepackage.ListFilter) (string, []any) {
+func softwarePackageListWhere(filter domsoftwarepackage.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlSoftwarePackageList)
 	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
@@ -167,9 +172,15 @@ func softwarePackageListQuery(filter domsoftwarepackage.ListFilter) (string, []a
 	if filter.IsLatest != nil {
 		and("is_latest = $%d", *filter.IsLatest)
 	}
-	fmt.Fprintf(&b, " ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n, n+1)
-	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
+}
+
+func softwarePackageListQuery(filter domsoftwarepackage.ListFilter) (string, []any) {
+	where, filterArgs := softwarePackageListWhere(filter)
+	n := len(filterArgs)
+	q := sqlSoftwarePackageList + where + fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", n+1, n+2)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanSoftwarePackageGet(row pg.RowScanner) (domsoftwarepackage.Package, error) {

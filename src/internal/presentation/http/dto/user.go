@@ -21,11 +21,7 @@ type UserResponse struct {
 }
 
 // UserListResponse is a page of operators.
-type UserListResponse struct {
-	Items []UserResponse `json:"items"`
-	Limit int            `json:"limit"`
-	Page  int            `json:"page"`
-}
+type UserListResponse = PageResponse[UserResponse]
 
 // FromUser maps a domain user to the HTTP body.
 func FromUser(u user.User) UserResponse {

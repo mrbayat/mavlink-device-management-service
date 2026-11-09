@@ -73,16 +73,12 @@ func (h *Drones) List(c *gin.Context) {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, err := h.app.List(c.Request.Context(), q)
+	items, count, err := h.app.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.resp.JSON(c, http.StatusOK, dto.DroneListResponse{
-		Items: dto.FromDrones(items),
-		Limit: q.Limit,
-		Page:  q.Page,
-	})
+	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromDrones(items), q.Page, q.Limit, count))
 }
 
 // Update handles PUT /api/management/v1/drones/:id.

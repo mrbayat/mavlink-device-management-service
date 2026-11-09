@@ -43,11 +43,7 @@ type GCSControllerResponse struct {
 }
 
 // GCSControllerListResponse is a page of GCS Controllers.
-type GCSControllerListResponse struct {
-	Items []GCSControllerResponse `json:"items"`
-	Limit int                     `json:"limit"`
-	Page  int                     `json:"page"`
-}
+type GCSControllerListResponse = PageResponse[GCSControllerResponse]
 
 // GCSControllerMaterialResponse is decrypted client-certificate material for one controller.
 type GCSControllerMaterialResponse struct {

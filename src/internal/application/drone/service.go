@@ -52,14 +52,14 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdrone.Drone, error)
 }
 
 // List returns one page of drones. page is 1-based; the repository still uses a row skip.
-func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]domdrone.Drone, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if filter.Type != "" {
 		if err := s.requireType(ctx, filter.Type); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	return s.repo.List(ctx, filter)

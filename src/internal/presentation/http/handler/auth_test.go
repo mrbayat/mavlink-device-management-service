@@ -328,9 +328,9 @@ func (f *authUsers) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (user.Us
 	return f.GetByID(ctx, id)
 }
 func (f *authUsers) Update(_ context.Context, u user.User) error { f.row = u; return nil }
-func (f *authUsers) List(context.Context, user.ListFilter) ([]user.User, error) {
+func (f *authUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) {
 	out := make([]user.User, 0, len(f.list))
-	return append(out, f.list...), nil
+	return append(out, f.list...), len(f.list), nil
 }
 
 type authTokens struct{}

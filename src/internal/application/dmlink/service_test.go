@@ -87,7 +87,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 		{link: domdmlink.Link{DisplayName: "link-2", Status: domdmlink.StatusActive, IdentifierID: 1002}},
 	}}
 	svc := newDMLinkService(t, repo, &memCounters{next: domdmlink.MinIdentifierID})
-	got, err := svc.List(context.Background(), appdmlink.ListInput{
+	got, _, err := svc.List(context.Background(), appdmlink.ListInput{
 		Limit: 1, Page: 2, Status: "ACTIVE", DisplayName: "link", IdentifierID: 0, Online: &online,
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func TestList_AppliesFiltersAndOffset(t *testing.T) {
 func TestList_RejectsInvalidStatus(t *testing.T) {
 	t.Parallel()
 	svc := newDMLinkService(t, &memDMLinks{}, &memCounters{})
-	_, err := svc.List(context.Background(), appdmlink.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
+	_, _, err := svc.List(context.Background(), appdmlink.ListInput{Limit: 10, Page: 1, Status: "FLYING"})
 	if err != domain.ErrInvalidStatus {
 		t.Fatalf("got %v", err)
 	}
@@ -374,7 +374,7 @@ func (m *memDMLinks) GetMaterial(_ context.Context, id uuid.UUID) (domdmlink.Lin
 	return domdmlink.Link{}, nil, "", domain.ErrDMLinkNotFound
 }
 
-func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
+func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
 	m.last = filter
 	var out []domdmlink.Link
 	for _, row := range m.rows {
@@ -392,14 +392,15 @@ func (m *memDMLinks) List(_ context.Context, filter domdmlink.ListFilter) ([]dom
 		}
 		out = append(out, row.link)
 	}
-	if filter.Offset >= len(out) {
-		return nil, nil
+	total := len(out)
+	if filter.Offset >= total {
+		return nil, total, nil
 	}
 	end := filter.Offset + filter.Limit
-	if end > len(out) {
-		end = len(out)
+	if end > total {
+		end = total
 	}
-	return out[filter.Offset:end], nil
+	return out[filter.Offset:end], total, nil
 }
 
 func (m *memDMLinks) ListAll(context.Context) ([]domdmlink.Link, error) {

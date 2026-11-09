@@ -53,19 +53,26 @@ func (r *PolicyRepository) Get(ctx context.Context, id uuid.UUID) (dompolicy.Pub
 	return got, err
 }
 
-// List returns a page ordered by revision then id, both descending. It does not read snapshot.
-func (r *PolicyRepository) List(ctx context.Context, filter dompolicy.ListFilter) ([]dompolicy.Publication, error) {
+// List returns a page ordered by revision then id, both descending, and the total matching row count.
+// It does not read snapshot.
+func (r *PolicyRepository) List(ctx context.Context, filter dompolicy.ListFilter) ([]dompolicy.Publication, int, error) {
+	where, filterArgs := policyListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool, "SELECT COUNT(*) FROM router_policy_publications"+where, filterArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := policyListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (dompolicy.Publication, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (dompolicy.Publication, error) {
 		return scanPublication(row)
 	})
+	return items, count, err
 }
 
-func policyListQuery(filter dompolicy.ListFilter) (string, []any) {
+func policyListWhere(filter dompolicy.ListFilter) (string, []any) {
 	conds := make([]string, 0, 2)
 	args := make([]any, 0, 4)
 	eq := func(col string, v any) {
@@ -78,16 +85,18 @@ func policyListQuery(filter dompolicy.ListFilter) (string, []any) {
 	if filter.Status != "" {
 		eq("status", filter.Status)
 	}
-
-	var b strings.Builder
-	b.WriteString(sqlPolicyList)
-	if len(conds) > 0 {
-		b.WriteString(" WHERE ")
-		b.WriteString(strings.Join(conds, " AND "))
+	if len(conds) == 0 {
+		return "", args
 	}
-	fmt.Fprintf(&b, " ORDER BY revision DESC, id DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
-	args = append(args, filter.Limit, filter.Offset)
-	return b.String(), args
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+func policyListQuery(filter dompolicy.ListFilter) (string, []any) {
+	where, filterArgs := policyListWhere(filter)
+	n := len(filterArgs)
+	q := sqlPolicyList + where + fmt.Sprintf(" ORDER BY revision DESC, id DESC LIMIT $%d OFFSET $%d", n+1, n+2)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanPublication(row pg.RowScanner) (dompolicy.Publication, error) {

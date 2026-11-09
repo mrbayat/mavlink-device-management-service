@@ -9,6 +9,8 @@ describe('DMLinks/List', () => {
     const a = await s.create();
     await s.create();
     const page = await dmLinkApi.list({ display_name: s.token });
+    assert.equal(typeof page.count, 'number');
+    assert.ok(page.count >= page.items.length);
     assert.ok(page.items.length >= 2);
     assert.ok(page.items.every((l) => l.display_name.includes(s.token)));
     assert.ok(page.items.every((l) => l.client_link && l.client_link.mode === 'serial'));

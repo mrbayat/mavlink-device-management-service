@@ -52,11 +52,7 @@ type ConnectionListItemResponse struct {
 }
 
 // ConnectionListResponse is a page of connections.
-type ConnectionListResponse struct {
-	Items []ConnectionListItemResponse `json:"items"`
-	Limit int                          `json:"limit"`
-	Page  int                          `json:"page"`
-}
+type ConnectionListResponse = PageResponse[ConnectionListItemResponse]
 
 // FromConnection maps a domain connection to the HTTP body.
 func FromConnection(c connection.Connection) ConnectionResponse {

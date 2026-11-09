@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -56,4 +57,11 @@ func NullString(s string) any {
 		return nil
 	}
 	return s
+}
+
+// QueryCount runs a scalar COUNT query and returns the total.
+func QueryCount(ctx context.Context, pool *Pool, q string, args ...any) (int, error) {
+	var n int
+	err := pool.QueryRow(ctx, q, args...).Scan(&n)
+	return n, err
 }

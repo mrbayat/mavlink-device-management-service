@@ -88,16 +88,12 @@ func (h *GCSControllers) List(c *gin.Context) {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, err := h.app.List(c.Request.Context(), q)
+	items, count, err := h.app.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.resp.JSON(c, http.StatusOK, dto.GCSControllerListResponse{
-		Items: dto.FromGCSControllers(items),
-		Limit: q.Limit,
-		Page:  q.Page,
-	})
+	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromGCSControllers(items), q.Page, q.Limit, count))
 }
 
 // Update handles PUT /api/management/v1/gcs-controllers/:id.

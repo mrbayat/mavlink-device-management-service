@@ -83,21 +83,26 @@ func (r *DroneRepository) Get(ctx context.Context, id uuid.UUID) (domdrone.Drone
 	return got, err
 }
 
-// List returns a page ordered by created_at then id.
-func (r *DroneRepository) List(ctx context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {
+// List returns a page ordered by created_at then id and the total matching row count.
+func (r *DroneRepository) List(ctx context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, int, error) {
+	where, filterArgs := droneListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool, "SELECT COUNT(*) FROM drones WHERE deleted_at IS NULL"+where, filterArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := droneListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domdrone.Drone, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domdrone.Drone, error) {
 		return scanDrone(row)
 	})
+	return items, count, err
 }
 
-func droneListQuery(filter domdrone.ListFilter) (string, []any) {
+func droneListWhere(filter domdrone.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlDroneList)
 	args := make([]any, 0, 5)
 	n := 1
 	and := func(cond string, v any) {
@@ -115,9 +120,15 @@ func droneListQuery(filter domdrone.ListFilter) (string, []any) {
 	if filter.DisplayName != "" {
 		and(`display_name LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.DisplayName))
 	}
-	fmt.Fprintf(&b, " ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n, n+1)
-	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
+}
+
+func droneListQuery(filter domdrone.ListFilter) (string, []any) {
+	where, filterArgs := droneListWhere(filter)
+	n := len(filterArgs)
+	q := sqlDroneList + where + fmt.Sprintf(" ORDER BY created_at ASC, id ASC LIMIT $%d OFFSET $%d", n+1, n+2)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanDrone(row pg.RowScanner) (domdrone.Drone, error) {

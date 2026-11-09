@@ -157,7 +157,7 @@ func (f *fakeUsers) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (user.Us
 	return f.GetByID(ctx, id)
 }
 func (f *fakeUsers) Update(_ context.Context, u user.User) error                { f.row = u; return nil }
-func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, error) { return nil, nil }
+func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) { return nil, 0, nil }
 
 type fakeSessions struct{ revoked []uuid.UUID }
 

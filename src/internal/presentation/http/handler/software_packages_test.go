@@ -171,7 +171,7 @@ func TestSoftwarePackagesList_OK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 {
+	if got.Limit != 10 || got.Page != 1 || got.Count != 1 || len(got.Items) != 1 {
 		t.Fatalf("list=%+v", got)
 	}
 	raw := rec.Body.Bytes()
@@ -260,7 +260,7 @@ func (m *memPackages) ClearLatest(_ context.Context, softwareType pkg.SoftwareTy
 	return nil
 }
 
-func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, error) {
+func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Package, int, error) {
 	m.ensure()
 	out := make([]pkg.Package, 0)
 	for _, p := range m.byKey {
@@ -281,7 +281,7 @@ func (m *memPackages) List(_ context.Context, filter pkg.ListFilter) ([]pkg.Pack
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (m *memPackages) Delete(_ context.Context, id uuid.UUID) error {

@@ -27,5 +27,5 @@ type Repository interface {
 	GetByUsername(ctx context.Context, username string) (User, error)
 	GetByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	Update(ctx context.Context, u User) error
-	List(ctx context.Context, filter ListFilter) ([]User, error)
+	List(ctx context.Context, filter ListFilter) ([]User, int, error)
 }

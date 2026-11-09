@@ -94,7 +94,7 @@ func TestDronesList_OK(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Limit != 10 || got.Page != 1 || len(got.Items) != 1 || got.Items[0].DisplayName != "alpha-1" {
+	if got.Limit != 10 || got.Page != 1 || got.Count != 1 || len(got.Items) != 1 || got.Items[0].DisplayName != "alpha-1" {
 		t.Fatalf("list=%+v", got)
 	}
 }
@@ -309,7 +309,7 @@ func (m *memDronesRepo) Get(_ context.Context, id uuid.UUID) (domdrone.Drone, er
 	return domdrone.Drone{}, domain.ErrDroneNotFound
 }
 
-func (m *memDronesRepo) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, error) {
+func (m *memDronesRepo) List(_ context.Context, filter domdrone.ListFilter) ([]domdrone.Drone, int, error) {
 	var out []domdrone.Drone
 	for _, row := range m.rows {
 		if row.DeletedAt != nil {
@@ -326,7 +326,7 @@ func (m *memDronesRepo) List(_ context.Context, filter domdrone.ListFilter) ([]d
 		}
 		out = append(out, row)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 type memDroneTypeExists struct {

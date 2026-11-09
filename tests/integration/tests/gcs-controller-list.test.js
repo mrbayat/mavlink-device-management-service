@@ -9,6 +9,8 @@ describe('GCSControllers/List', () => {
     const a = await s.create();
     await s.create();
     const page = await gcsControllerApi.list({ display_name: s.token });
+    assert.equal(typeof page.count, 'number');
+    assert.ok(page.count >= page.items.length);
     assert.ok(page.items.length >= 2);
     assert.ok(page.items.every((c) => c.display_name.includes(s.token)));
     assert.ok(page.items.some((c) => c.id === a.id));

@@ -112,10 +112,10 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (dompolicy.Publication,
 }
 
 // List returns one page of publications without snapshot. page is 1-based.
-func (s *Service) List(ctx context.Context, in ListInput) ([]dompolicy.Publication, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]dompolicy.Publication, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return s.pubs.List(ctx, filter)
 }

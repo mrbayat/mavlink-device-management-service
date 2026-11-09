@@ -201,16 +201,12 @@ func (h *SoftwarePackages) List(c *gin.Context) {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, err := h.app.List(c.Request.Context(), q)
+	items, count, err := h.app.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.resp.JSON(c, http.StatusOK, dto.SoftwarePackageListResponse{
-		Items: dto.FromSoftwarePackages(items),
-		Limit: q.Limit,
-		Page:  q.Page,
-	})
+	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromSoftwarePackages(items), q.Page, q.Limit, count))
 }
 
 func (h *SoftwarePackages) parseListQuery(c *gin.Context) (appsoftwarepackage.ListInput, bool) {

@@ -101,16 +101,25 @@ func (r *DMLinkRepository) GetMaterial(ctx context.Context, id uuid.UUID) (domdm
 	return link, materialEnc, encKeyID, err
 }
 
-// List returns a page with presence status, online-first then created_at/id.
-func (r *DMLinkRepository) List(ctx context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, error) {
+// List returns a page with presence status, online-first then created_at/id, and the total matching row count.
+func (r *DMLinkRepository) List(ctx context.Context, filter domdmlink.ListFilter) ([]domdmlink.Link, int, error) {
+	where, filterArgs := dmLinkListWhere(filter)
+	count, err := pg.QueryCount(ctx, r.pool,
+		"SELECT COUNT(*) FROM dm_links LEFT JOIN presence_endpoint_status pes ON pes.endpoint_id = dm_links.id AND pes.endpoint_type = 'dm_link' WHERE dm_links.deleted_at IS NULL"+where,
+		filterArgs...,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, args := dmLinkListQuery(filter)
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domdmlink.Link, error) {
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domdmlink.Link, error) {
 		return scanDMLinkWithPresence(row)
 	})
+	return items, count, err
 }
 
 // ListAll returns every non-deleted DM Link ordered by id for policy snapshots.
@@ -124,9 +133,8 @@ func (r *DMLinkRepository) ListAll(ctx context.Context) ([]domdmlink.Link, error
 	})
 }
 
-func dmLinkListQuery(filter domdmlink.ListFilter) (string, []any) {
+func dmLinkListWhere(filter domdmlink.ListFilter) (string, []any) {
 	var b strings.Builder
-	b.WriteString(sqlDMLinkListWithPresence)
 	args := make([]any, 0, 6)
 	n := 1
 	and := func(cond string, v any) {
@@ -151,12 +159,18 @@ func dmLinkListQuery(filter domdmlink.ListFilter) (string, []any) {
 			and("COALESCE(pes.online, FALSE) = $%d", false)
 		}
 	}
-	fmt.Fprintf(&b,
-		" ORDER BY COALESCE(pes.online, FALSE) DESC, dm_links.created_at ASC, dm_links.id ASC LIMIT $%d OFFSET $%d",
-		n, n+1,
-	)
-	args = append(args, filter.Limit, filter.Offset)
 	return b.String(), args
+}
+
+func dmLinkListQuery(filter domdmlink.ListFilter) (string, []any) {
+	where, filterArgs := dmLinkListWhere(filter)
+	n := len(filterArgs)
+	q := sqlDMLinkListWithPresence + where + fmt.Sprintf(
+		" ORDER BY COALESCE(pes.online, FALSE) DESC, dm_links.created_at ASC, dm_links.id ASC LIMIT $%d OFFSET $%d",
+		n+1, n+2,
+	)
+	args := append(append([]any{}, filterArgs...), filter.Limit, filter.Offset)
+	return q, args
 }
 
 func scanDMLink(row pg.RowScanner) (domdmlink.Link, error) {

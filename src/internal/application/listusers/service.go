@@ -39,10 +39,10 @@ func NewService(users user.Repository) (*Service, error) {
 }
 
 // List returns one page. page is 1-based; the repository still uses a row skip.
-func (s *Service) List(ctx context.Context, in ListInput) ([]user.User, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]user.User, int, error) {
 	filter, err := listFilter(in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return s.users.List(ctx, filter)
 }

@@ -48,11 +48,7 @@ type SoftwarePackageListItem struct {
 }
 
 // SoftwarePackageListResponse is a page of packages.
-type SoftwarePackageListResponse struct {
-	Items []SoftwarePackageListItem `json:"items"`
-	Limit int                       `json:"limit"`
-	Page  int                       `json:"page"`
-}
+type SoftwarePackageListResponse = PageResponse[SoftwarePackageListItem]
 
 // FromSoftwarePackage maps a domain package to the HTTP create/detail body.
 func FromSoftwarePackage(pkg softwarepackage.Package) SoftwarePackageResponse {

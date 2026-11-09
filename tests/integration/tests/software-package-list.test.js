@@ -13,6 +13,8 @@ describe('SoftwarePackages/List', () => {
       version: pkg.version,
       status: 'ACTIVE',
     });
+    assert.equal(typeof page.count, 'number');
+    assert.ok(page.count >= page.items.length);
     assert.ok(page.items.some((p) => p.id === pkg.id));
     assert.ok(page.items.every((p) => p.software_type === 'DMLINK'));
   });

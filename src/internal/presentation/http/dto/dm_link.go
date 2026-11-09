@@ -47,11 +47,7 @@ type DMLinkResponse struct {
 }
 
 // DMLinkListResponse is a page of DM Links.
-type DMLinkListResponse struct {
-	Items []DMLinkResponse `json:"items"`
-	Limit int              `json:"limit"`
-	Page  int              `json:"page"`
-}
+type DMLinkListResponse = PageResponse[DMLinkResponse]
 
 // DMLinkMaterialResponse is decrypted client-certificate material for one link.
 type DMLinkMaterialResponse struct {

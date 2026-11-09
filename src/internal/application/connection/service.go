@@ -129,7 +129,7 @@ func (s *Service) Create(
 }
 
 // List returns one page of connections with endpoint display fields and presence.
-func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListItem, error) {
+func (s *Service) List(ctx context.Context, in ListInput) ([]domconnection.ListItem, int, error) {
 	return s.repo.List(ctx, domconnection.ListFilter{
 		PresenceStatus: in.PresenceStatus,
 		Limit:          in.Limit,
