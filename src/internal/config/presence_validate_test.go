@@ -116,7 +116,7 @@ func minimalValidConfig() *Config {
 			ClientLink: DMLinkClientLinkConfig{
 				Mode:   "serial",
 				Device: "/dev/ttyACM0",
-				Baud:   57600,
+				Baud:   115200,
 			},
 		},
 		Auth: AuthConfig{

@@ -17,13 +17,14 @@ func TestBuildAgentYAML(t *testing.T) {
 			CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
 			CertFile: "/etc/mavlink-device-agent/certs/client.pem",
 			KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+			Baud:     115200,
 		},
 		"mavlink.router.local",
 		"8086",
 		domdmlink.Link{
 			ID:           dmLinkID,
 			IdentifierID: 1000,
-			ClientLink:   domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
+			ClientLink:   domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0"},
 		},
 	)
 	if err != nil {
@@ -36,7 +37,7 @@ func TestBuildAgentYAML(t *testing.T) {
 		"id: " + dmLinkID.String() + "\n",
 		"mode: serial\n",
 		"device: /dev/ttyACM0\n",
-		"baud: 57600\n",
+		"baud: 115200\n",
 		"identifier: 1000\n",
 	} {
 		if !strings.Contains(got, want) {

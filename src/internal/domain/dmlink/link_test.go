@@ -13,7 +13,7 @@ import (
 
 var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
-var testClientLink = dmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600}
+var testClientLink = dmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200}
 
 func TestNew_ActiveLink(t *testing.T) {
 	t.Parallel()
@@ -60,8 +60,8 @@ func TestNew_ActiveLink(t *testing.T) {
 func TestClientLink_RejectsInvalid(t *testing.T) {
 	t.Parallel()
 	cases := []dmlink.ClientLink{
-		{Mode: "", Device: "/dev/ttyACM0", Baud: 57600},
-		{Mode: "serial", Device: "", Baud: 57600},
+		{Mode: "", Device: "/dev/ttyACM0", Baud: 115200},
+		{Mode: "serial", Device: "", Baud: 115200},
 		{Mode: "serial", Device: "/dev/ttyACM0", Baud: 0},
 		{Mode: "serial", Device: "/dev/ttyACM0", Baud: 5_000_000},
 	}

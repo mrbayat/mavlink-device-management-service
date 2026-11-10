@@ -13,12 +13,13 @@ import (
 
 const fileAgentYAML = "agent.yaml"
 
-// AgentPaths is the Linux cert layout and optional binary filename pattern for the package zip.
+// AgentPaths is the Linux cert layout, serial baud from YAML config, and optional binary filename pattern.
 type AgentPaths struct {
 	CAFile                string
 	CertFile              string
 	KeyFile               string
 	BinaryFilenamePattern string
+	Baud                  int // from dm_links.client_link.baud config; not stored in DB
 }
 
 type agentYAML struct {
@@ -56,7 +57,8 @@ func buildAgentYAML(
 	}
 	mode := strings.TrimSpace(dmLink.ClientLink.Mode)
 	device := strings.TrimSpace(dmLink.ClientLink.Device)
-	if mode == "" || device == "" || dmLink.ClientLink.Baud < 1 {
+	baud := paths.Baud
+	if mode == "" || device == "" || baud < 1 {
 		return "", fmt.Errorf("agent yaml link incomplete")
 	}
 	router := net.JoinHostPort(addr, port)
@@ -70,7 +72,7 @@ func buildAgentYAML(
 		Link: agentYAMLLink{
 			Mode:   mode,
 			Device: device,
-			Baud:   dmLink.ClientLink.Baud,
+			Baud:   baud,
 		},
 		Identifier: dmLink.IdentifierID,
 	}

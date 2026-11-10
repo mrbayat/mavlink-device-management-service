@@ -176,6 +176,7 @@ func Build(cfg *config.Config) (*Root, error) {
 				CertFile:              cfg.ConnectionPackages.Agent.CertFile,
 				KeyFile:               cfg.ConnectionPackages.Agent.KeyFile,
 				BinaryFilenamePattern: cfg.ConnectionPackages.Agent.BinaryFilenamePattern,
+				Baud:                  cfg.DMLinks.ClientLink.Baud,
 			},
 			GCSConnector: appconnection.GCSConnectorPaths{
 				DataDir:               cfg.ConnectionPackages.GCSConnector.DataDir,

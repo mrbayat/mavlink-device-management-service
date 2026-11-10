@@ -472,6 +472,7 @@ func testPackagePolicy() appconnection.Policy {
 			CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
 			KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
 			BinaryFilenamePattern: "mavlink-device-agent-{version}",
+			Baud:                  115200,
 		},
 		GCSConnector: appconnection.GCSConnectorPaths{
 			DataDir:               `C:\ProgramData\mavlink-device-gcs-connector`,
@@ -546,7 +547,7 @@ func activeRefs() *refStore {
 		links: map[uuid.UUID]domdmlink.Link{
 			testLink: {
 				ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
-				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
+				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200},
 			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{
@@ -656,7 +657,7 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 		"id: " + testLink.String(),
 		"mode: serial",
 		"device: /dev/ttyACM0",
-		"baud: 57600",
+		"baud: 115200",
 		"identifier: 1000",
 	} {
 		if !strings.Contains(agent, wantLine) {

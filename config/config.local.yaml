@@ -51,7 +51,7 @@ dm_links:
   client_link:
     mode: serial
     device: /dev/ttyACM0
-    baud: 57600
+    baud: 115200
 
 list:
   default_limit: 50

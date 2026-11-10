@@ -27,9 +27,33 @@ func NewDMLinkRepository(pool *pg.Pool) *DMLinkRepository {
 	return &DMLinkRepository{pool: pool}
 }
 
+// clientLinkRow is the persisted client_link JSON. Baud is config-only and never stored.
+type clientLinkRow struct {
+	Mode   string `json:"mode"`
+	Device string `json:"device"`
+}
+
+func marshalClientLink(link domdmlink.ClientLink) ([]byte, error) {
+	return json.Marshal(clientLinkRow{
+		Mode:   strings.TrimSpace(link.Mode),
+		Device: strings.TrimSpace(link.Device),
+	})
+}
+
+func unmarshalClientLink(raw []byte) (domdmlink.ClientLink, error) {
+	var row clientLinkRow
+	if err := json.Unmarshal(raw, &row); err != nil {
+		return domdmlink.ClientLink{}, err
+	}
+	return domdmlink.ClientLink{
+		Mode:   strings.TrimSpace(row.Mode),
+		Device: strings.TrimSpace(row.Device),
+	}, nil
+}
+
 // Create inserts one DM Link with sealed certificate material.
 func (r *DMLinkRepository) Create(ctx context.Context, link domdmlink.Link, materialEnc []byte, encKeyID string) error {
-	clientLinkRaw, err := json.Marshal(link.ClientLink)
+	clientLinkRaw, err := marshalClientLink(link.ClientLink)
 	if err != nil {
 		return err
 	}
@@ -186,9 +210,11 @@ func scanDMLink(row pg.RowScanner) (domdmlink.Link, error) {
 	); err != nil {
 		return domdmlink.Link{}, err
 	}
-	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
+	clientLink, err := unmarshalClientLink(clientLinkRaw)
+	if err != nil {
 		return domdmlink.Link{}, err
 	}
+	link.ClientLink = clientLink
 	return link, nil
 }
 
@@ -219,9 +245,11 @@ func scanDMLinkWithPresence(row pg.RowScanner) (domdmlink.Link, error) {
 	); err != nil {
 		return domdmlink.Link{}, err
 	}
-	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
+	clientLink, err := unmarshalClientLink(clientLinkRaw)
+	if err != nil {
 		return domdmlink.Link{}, err
 	}
+	link.ClientLink = clientLink
 	st := &dompresence.EndpointStatus{
 		EndpointType:         dompresence.TypeDMLink,
 		EndpointID:           link.ID,
@@ -255,8 +283,10 @@ func scanDMLinkMaterial(row pg.RowScanner) (domdmlink.Link, []byte, string, erro
 	); err != nil {
 		return domdmlink.Link{}, nil, "", err
 	}
-	if err := json.Unmarshal(clientLinkRaw, &link.ClientLink); err != nil {
+	clientLink, err := unmarshalClientLink(clientLinkRaw)
+	if err != nil {
 		return domdmlink.Link{}, nil, "", err
 	}
+	link.ClientLink = clientLink
 	return link, materialEnc, encKeyID, nil
 }

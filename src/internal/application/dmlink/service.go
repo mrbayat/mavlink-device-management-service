@@ -114,12 +114,16 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 	}); err != nil {
 		return domdmlink.Link{}, err
 	}
-	return link, nil
+	return s.withConfigBaud(link), nil
 }
 
 // Get returns one DM Link by id, or ErrDMLinkNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
-	return s.repo.Get(ctx, id)
+	got, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return domdmlink.Link{}, err
+	}
+	return s.withConfigBaud(got), nil
 }
 
 // GetMaterial returns one DM Link with decrypted certificate PEM material.
@@ -141,7 +145,7 @@ func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domdmlink.Link
 	}
 	got.Certificate = cert
 	got.PrivateKey = key
-	return got, nil
+	return s.withConfigBaud(got), nil
 }
 
 // List returns one page of DM Links. page is 1-based; the repository still uses a row skip.
@@ -150,7 +154,14 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, int
 	if err != nil {
 		return nil, 0, err
 	}
-	return s.repo.List(ctx, filter)
+	items, count, err := s.repo.List(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range items {
+		items[i] = s.withConfigBaud(items[i])
+	}
+	return items, count, nil
 }
 
 // Update replaces display_name and description. Certificate material and status are unchanged.
@@ -193,7 +204,13 @@ func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domdmlink.Li
 	if err := s.repo.Update(ctx, got); err != nil {
 		return domdmlink.Link{}, err
 	}
-	return got, nil
+	return s.withConfigBaud(got), nil
+}
+
+// withConfigBaud applies baud from YAML config; baud is never persisted on dm_links.client_link.
+func (s *Service) withConfigBaud(link domdmlink.Link) domdmlink.Link {
+	link.ClientLink.Baud = s.defaultClientLink.Baud
+	return link
 }
 
 func listFilter(in ListInput) (domdmlink.ListFilter, error) {

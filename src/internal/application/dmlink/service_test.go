@@ -32,7 +32,7 @@ func TestCreate_AllocatesIdentifierAndSealsCert(t *testing.T) {
 	if got.DisplayName != "link-1" || got.Description != "note" {
 		t.Fatalf("names=%+v", got)
 	}
-	wantLink := domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600}
+	wantLink := domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200}
 	if got.ClientLink != wantLink {
 		t.Fatalf("clientLink=%+v want=%+v", got.ClientLink, wantLink)
 	}
@@ -285,7 +285,7 @@ func newDMLinkService(t *testing.T, repo *memDMLinks, counters *memCounters) *ap
 		appcert.NewIssuer(),
 		mustCipher(t),
 		memTx{},
-		domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 57600},
+		domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200},
 	)
 }
 
