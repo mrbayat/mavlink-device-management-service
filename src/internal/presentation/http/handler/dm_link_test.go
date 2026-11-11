@@ -43,9 +43,6 @@ func TestDMLinksCreate_UsesPrincipal(t *testing.T) {
 	if body.DisplayName != "link-1" || body.Description != "note" {
 		t.Fatalf("body=%+v", body)
 	}
-	if body.ClientLink.Mode != "serial" || body.ClientLink.Device != "/dev/ttyACM0" || body.ClientLink.Baud != 115200 {
-		t.Fatalf("client_link=%+v", body.ClientLink)
-	}
 	if body.IdentifierID != domdmlink.MinIdentifierID || body.Status != string(domdmlink.StatusActive) {
 		t.Fatalf("body=%+v", body)
 	}
@@ -56,7 +53,7 @@ func TestDMLinksCreate_UsesPrincipal(t *testing.T) {
 		t.Fatalf("days_until_expiry=%d", body.DaysUntilExpiry)
 	}
 	raw := w.Body.String()
-	for _, banned := range []string{`"certificate"`, `"private_key"`, `"material_enc"`, `"enc_key_id"`} {
+	for _, banned := range []string{`"client_link"`, `"certificate"`, `"private_key"`, `"material_enc"`, `"enc_key_id"`} {
 		if strings.Contains(raw, banned) {
 			t.Fatalf("must not include %s: %s", banned, raw)
 		}
@@ -90,7 +87,7 @@ func TestDMLinksList_OK(t *testing.T) {
 		},
 	}}}
 	h := NewDMLinks(
-		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}, domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200}),
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -156,7 +153,7 @@ func TestDMLinksList_OnlineFilter(t *testing.T) {
 		}},
 	}}
 	h := NewDMLinks(
-		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}, domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200}),
+		appdmlink.NewService(repo, &memIdentifierCounters{next: domdmlink.MinIdentifierID}, &memCASource{}, appcert.NewIssuer(), mustSettingsCipher(t), memTx{}),
 		response.New(),
 		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
 	)
@@ -433,7 +430,6 @@ func newDMLinksHandler(t *testing.T) *DMLinks {
 		appcert.NewIssuer(),
 		mustSettingsCipher(t),
 		memTx{},
-		domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200},
 	), response.New(), config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100})
 }
 

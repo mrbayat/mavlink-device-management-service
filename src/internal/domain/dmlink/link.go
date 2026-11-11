@@ -20,13 +20,10 @@ const (
 	// MinIdentifierID is the first allocated identifier when the counter is empty.
 	MinIdentifierID int64 = 1000
 
-	maxDisplayName   = 50
-	maxDescription   = 500
-	maxClientModeLen = 32
-	maxClientDevLen  = 256
-	maxBaud          = 4_000_000
-	fingerprintLen   = 64
-	maxPEMRunes      = 32 << 10
+	maxDisplayName = 50
+	maxDescription = 500
+	fingerprintLen = 64
+	maxPEMRunes    = 32 << 10
 )
 
 // Status is ACTIVE or INACTIVE.
@@ -47,22 +44,16 @@ type ListFilter struct {
 	Offset       int
 }
 
-// ClientLink is the agent-side serial/network link config for a DM Link.
-type ClientLink struct {
-	Mode   string `json:"mode"`
-	Device string `json:"device"`
-	Baud   int    `json:"baud"`
-}
-
 // Link is one DM Link with sealed client-certificate material at rest.
 // Certificate and PrivateKey are held in memory as plaintext; persistence
 // stores them sealed in material_enc. enc_key_id stays outside this aggregate.
+// Serial device/baud are not part of this aggregate; package defaults come from
+// service config and the Pi install script finalizes the device.
 type Link struct {
 	ID            uuid.UUID
 	IdentifierID  int64
 	DisplayName   string
 	Description   string
-	ClientLink    ClientLink
 	Status        Status
 	Certificate   string
 	PrivateKey    string
@@ -83,11 +74,9 @@ type Link struct {
 
 // New builds an active DM Link. identifierID must already be allocated.
 // Pass uuid.Nil for id to mint a UUIDv7 (callers that need the CN first pass a pre-minted id).
-// clientLink is the create-time default from application config.
 func New(
 	id uuid.UUID,
 	displayName, description string,
-	clientLink ClientLink,
 	identifierID int64,
 	certificate, privateKey, fingerprint string,
 	notBefore, notAfter time.Time,
@@ -104,10 +93,6 @@ func New(
 		return Link{}, err
 	}
 	desc, err := parseDescription(description)
-	if err != nil {
-		return Link{}, err
-	}
-	clientLink, err = clientLink.Normalize()
 	if err != nil {
 		return Link{}, err
 	}
@@ -129,7 +114,6 @@ func New(
 		IdentifierID: identifierID,
 		DisplayName:  name,
 		Description:  desc,
-		ClientLink:   clientLink,
 		Status:       StatusActive,
 		Certificate:  cert,
 		PrivateKey:   key,
@@ -277,35 +261,6 @@ func parseDescription(s string) (string, error) {
 		return "", domain.ErrInvalidDescription
 	}
 	return s, nil
-}
-
-// Normalize trims and validates client link fields.
-func (c ClientLink) Normalize() (ClientLink, error) {
-	out := ClientLink{
-		Mode:   strings.TrimSpace(c.Mode),
-		Device: strings.TrimSpace(c.Device),
-		Baud:   c.Baud,
-	}
-	if err := out.Validate(); err != nil {
-		return ClientLink{}, err
-	}
-	return out, nil
-}
-
-// Validate checks client link fields.
-func (c ClientLink) Validate() error {
-	modeLen := utf8.RuneCountInString(c.Mode)
-	if modeLen < 1 || modeLen > maxClientModeLen || hasControl(c.Mode) {
-		return domain.ErrInvalidDMLinkClientLink
-	}
-	devLen := utf8.RuneCountInString(c.Device)
-	if devLen < 1 || devLen > maxClientDevLen || hasControl(c.Device) {
-		return domain.ErrInvalidDMLinkClientLink
-	}
-	if c.Baud < 1 || c.Baud > maxBaud {
-		return domain.ErrInvalidDMLinkClientLink
-	}
-	return nil
 }
 
 func validateMaterial(cert, key, fingerprint string, notBefore, notAfter time.Time) error {

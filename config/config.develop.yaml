@@ -33,7 +33,7 @@ software_packages:
   max_upload_bytes: 10485760
 
 connection_packages:
-  download_url_base: http://localhost/api/management/v1/connection-packages
+  download_url_base: https://mavlink.oracium.ir/api/management/v1/connection-packages
   download_token_ttl: 1h
   agent:
     ca_file: /etc/mavlink-device-agent/certs/ca.pem
@@ -48,7 +48,7 @@ connection_packages:
     binary_filename_pattern: mavlink-device-gcs-connector-{version}
 
 dm_links:
-  client_link:
+  package_serial:
     mode: serial
     device: /dev/ttyACM0
     baud: 115200

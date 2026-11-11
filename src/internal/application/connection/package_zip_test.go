@@ -113,8 +113,29 @@ func assertInstallScripts(t *testing.T, raw []byte) {
 		t.Fatal("gcs_controller must not include install.sh")
 	}
 	assertInstallScript(t, files, folderDMLink+"/"+fileDMLinkInstallScript, "mavlink-device-agent", true)
+	assertDMLinkInstallSerialDetect(t, files)
 	assertInstallScript(t, files, folderGCSController+"/"+fileGCSInstallScript, "mavlink-device-gcs-connector", false)
 	assertInstallScript(t, files, folderGCSController+"/"+fileGCSUninstallScript, "mavlink-device-gcs-connector", false)
+}
+
+func assertDMLinkInstallSerialDetect(t *testing.T, files map[string]*zip.File) {
+	t.Helper()
+	path := folderDMLink + "/" + fileDMLinkInstallScript
+	f := files[path]
+	if f == nil {
+		t.Fatalf("missing %s", path)
+	}
+	body := readZipEntry(t, f)
+	for _, want := range []string{
+		"ttyACM",
+		"ttyUSB",
+		"serial configured",
+		"resolve_serial_and_rewrite_agent_yaml",
+	} {
+		if !bytes.Contains(body, []byte(want)) {
+			t.Fatalf("%s missing serial-detect marker %q", path, want)
+		}
+	}
 }
 
 func assertInstallScript(t *testing.T, files map[string]*zip.File, path, serviceMarker string, wantExec bool) {

@@ -18,32 +18,24 @@ type UpdateDMLinkRequest struct {
 	Description string `json:"description"`
 }
 
-// DMLinkClientLinkResponse is the agent-side link config object.
-type DMLinkClientLinkResponse struct {
-	Mode   string `json:"mode"`
-	Device string `json:"device"`
-	Baud   int    `json:"baud"`
-}
-
 // DMLinkResponse is one DM Link on the wire (no PEM or sealed material).
 type DMLinkResponse struct {
-	ID              string                   `json:"id"`
-	IdentifierID    int64                    `json:"identifier_id"`
-	DisplayName     string                   `json:"display_name"`
-	Description     string                   `json:"description"`
-	ClientLink      DMLinkClientLinkResponse `json:"client_link"`
-	Status          string                   `json:"status"`
-	Fingerprint     string                   `json:"fingerprint"`
-	NotBefore       string                   `json:"not_before"`
-	NotAfter        string                   `json:"not_after"`
-	DaysUntilExpiry int                      `json:"days_until_expiry"`
-	CreatedAt       string                   `json:"created_at"`
-	UpdatedAt       string                   `json:"updated_at"`
-	DeactivatedAt   *string                  `json:"deactivated_at"`
-	CreatedBy       string                   `json:"created_by"`
-	UpdatedBy       string                   `json:"updated_by"`
-	DeactivatedBy   *string                  `json:"deactivated_by"`
-	Presence        *PresenceResponse        `json:"presence,omitempty"`
+	ID              string            `json:"id"`
+	IdentifierID    int64             `json:"identifier_id"`
+	DisplayName     string            `json:"display_name"`
+	Description     string            `json:"description"`
+	Status          string            `json:"status"`
+	Fingerprint     string            `json:"fingerprint"`
+	NotBefore       string            `json:"not_before"`
+	NotAfter        string            `json:"not_after"`
+	DaysUntilExpiry int               `json:"days_until_expiry"`
+	CreatedAt       string            `json:"created_at"`
+	UpdatedAt       string            `json:"updated_at"`
+	DeactivatedAt   *string           `json:"deactivated_at"`
+	CreatedBy       string            `json:"created_by"`
+	UpdatedBy       string            `json:"updated_by"`
+	DeactivatedBy   *string           `json:"deactivated_by"`
+	Presence        *PresenceResponse `json:"presence,omitempty"`
 }
 
 // DMLinkListResponse is a page of DM Links.
@@ -62,15 +54,10 @@ type DMLinkMaterialResponse struct {
 // FromDMLink maps a domain DM Link to the HTTP body (Get/mutations omit presence).
 func FromDMLink(l dmlink.Link) DMLinkResponse {
 	return DMLinkResponse{
-		ID:           l.ID.String(),
-		IdentifierID: l.IdentifierID,
-		DisplayName:  l.DisplayName,
-		Description:  l.Description,
-		ClientLink: DMLinkClientLinkResponse{
-			Mode:   l.ClientLink.Mode,
-			Device: l.ClientLink.Device,
-			Baud:   l.ClientLink.Baud,
-		},
+		ID:              l.ID.String(),
+		IdentifierID:    l.IdentifierID,
+		DisplayName:     l.DisplayName,
+		Description:     l.Description,
 		Status:          string(l.Status),
 		Fingerprint:     l.Fingerprint,
 		NotBefore:       rfc3339UTC(l.NotBefore),

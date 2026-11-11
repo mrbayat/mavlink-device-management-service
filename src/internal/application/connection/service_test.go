@@ -472,6 +472,8 @@ func testPackagePolicy() appconnection.Policy {
 			CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
 			KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
 			BinaryFilenamePattern: "mavlink-device-agent-{version}",
+			Mode:                  "serial",
+			Device:                "/dev/ttyACM0",
 			Baud:                  115200,
 		},
 		GCSConnector: appconnection.GCSConnectorPaths{
@@ -547,7 +549,6 @@ func activeRefs() *refStore {
 		links: map[uuid.UUID]domdmlink.Link{
 			testLink: {
 				ID: testLink, DisplayName: "link-1", IdentifierID: 1000, Status: domdmlink.StatusActive,
-				ClientLink: domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200},
 			},
 		},
 		gcs: map[uuid.UUID]domgcscontroller.Controller{

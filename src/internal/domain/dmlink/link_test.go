@@ -13,8 +13,6 @@ import (
 
 var testActor = uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 
-var testClientLink = dmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200}
-
 func TestNew_ActiveLink(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()
@@ -22,7 +20,6 @@ func TestNew_ActiveLink(t *testing.T) {
 		uuid.Nil,
 		" link-1 ",
 		"  note  ",
-		testClientLink,
 		dmlink.MinIdentifierID,
 		"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
 		"-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----",
@@ -43,9 +40,6 @@ func TestNew_ActiveLink(t *testing.T) {
 	if got.DisplayName != "link-1" || got.Description != "note" {
 		t.Fatalf("names=%+v", got)
 	}
-	if got.ClientLink != testClientLink {
-		t.Fatalf("clientLink=%+v want=%+v", got.ClientLink, testClientLink)
-	}
 	if got.DeactivatedAt != nil || got.DeactivatedBy != nil {
 		t.Fatal("active link must have empty deactivation fields")
 	}
@@ -54,21 +48,6 @@ func TestNew_ActiveLink(t *testing.T) {
 	}
 	if dmlink.CounterType != "DM_LINK" {
 		t.Fatalf("counter type=%s", dmlink.CounterType)
-	}
-}
-
-func TestClientLink_RejectsInvalid(t *testing.T) {
-	t.Parallel()
-	cases := []dmlink.ClientLink{
-		{Mode: "", Device: "/dev/ttyACM0", Baud: 115200},
-		{Mode: "serial", Device: "", Baud: 115200},
-		{Mode: "serial", Device: "/dev/ttyACM0", Baud: 0},
-		{Mode: "serial", Device: "/dev/ttyACM0", Baud: 5_000_000},
-	}
-	for _, cfg := range cases {
-		if _, err := cfg.Normalize(); err != domain.ErrInvalidDMLinkClientLink {
-			t.Fatalf("cfg=%+v got %v", cfg, err)
-		}
 	}
 }
 
@@ -105,31 +84,31 @@ func TestNew_RejectsInvalid(t *testing.T) {
 		want error
 	}{
 		{"nil_actor", func() error {
-			_, err := dmlink.New(uuid.Nil, "n", "", testClientLink, dmlink.MinIdentifierID, cert, key, fp, nb, na, uuid.Nil)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, uuid.Nil)
 			return err
 		}, domain.ErrInvalidCreatedBy},
 		{"identifier_low", func() error {
-			_, err := dmlink.New(uuid.Nil, "n", "", testClientLink, 999, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", 999, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDMLinkIdentifier},
 		{"name_empty", func() error {
-			_, err := dmlink.New(uuid.Nil, "  ", "", testClientLink, dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "  ", "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDisplayName},
 		{"name_long", func() error {
-			_, err := dmlink.New(uuid.Nil, strings.Repeat("n", 51), "", testClientLink, dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, strings.Repeat("n", 51), "", dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDisplayName},
 		{"desc_long", func() error {
-			_, err := dmlink.New(uuid.Nil, "n", strings.Repeat("d", 501), testClientLink, dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", strings.Repeat("d", 501), dmlink.MinIdentifierID, cert, key, fp, nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDescription},
 		{"bad_fingerprint", func() error {
-			_, err := dmlink.New(uuid.Nil, "n", "", testClientLink, dmlink.MinIdentifierID, cert, key, "not-hex", nb, na, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, "not-hex", nb, na, testActor)
 			return err
 		}, domain.ErrInvalidDMLink},
 		{"bad_validity", func() error {
-			_, err := dmlink.New(uuid.Nil, "n", "", testClientLink, dmlink.MinIdentifierID, cert, key, fp, na, nb, testActor)
+			_, err := dmlink.New(uuid.Nil, "n", "", dmlink.MinIdentifierID, cert, key, fp, na, nb, testActor)
 			return err
 		}, domain.ErrInvalidDMLink},
 	}
@@ -213,7 +192,6 @@ func mustNew(t *testing.T) dmlink.Link {
 		uuid.Nil,
 		"link-1",
 		"",
-		testClientLink,
 		dmlink.MinIdentifierID,
 		"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
 		"-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----",

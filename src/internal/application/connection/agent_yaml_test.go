@@ -9,7 +9,7 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 )
 
-func TestBuildAgentYAML(t *testing.T) {
+func TestBuildAgentYAML_UsesPackageSerialConfig(t *testing.T) {
 	t.Parallel()
 	dmLinkID := uuid.MustParse("01900000-0000-7000-8000-0000000000b2")
 	got, err := buildAgentYAML(
@@ -17,6 +17,8 @@ func TestBuildAgentYAML(t *testing.T) {
 			CAFile:   "/etc/mavlink-device-agent/certs/ca.pem",
 			CertFile: "/etc/mavlink-device-agent/certs/client.pem",
 			KeyFile:  "/etc/mavlink-device-agent/certs/client.key",
+			Mode:     "serial",
+			Device:   "/dev/ttyACM0",
 			Baud:     115200,
 		},
 		"mavlink.router.local",
@@ -24,7 +26,6 @@ func TestBuildAgentYAML(t *testing.T) {
 		domdmlink.Link{
 			ID:           dmLinkID,
 			IdentifierID: 1000,
-			ClientLink:   domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0"},
 		},
 	)
 	if err != nil {

@@ -61,7 +61,6 @@ var (
 
 	ErrInvalidDMLink           = errors.New("dm link is invalid")
 	ErrInvalidDMLinkIdentifier = errors.New("dm link identifier is invalid")
-	ErrInvalidDMLinkClientLink = errors.New("dm link client link is invalid")
 	ErrDMLinkNotFound          = errors.New("dm link not found")
 	ErrDMLinkConflict          = errors.New("dm link already exists")
 	ErrDMLinkAlreadyInactive   = errors.New("dm link is already inactive")
@@ -129,7 +128,6 @@ func IsValidation(err error) bool {
 		errors.Is(err, ErrInvalidDroneType),
 		errors.Is(err, ErrInvalidDMLink),
 		errors.Is(err, ErrInvalidDMLinkIdentifier),
-		errors.Is(err, ErrInvalidDMLinkClientLink),
 		errors.Is(err, ErrInvalidGCSController),
 		errors.Is(err, ErrInvalidGCSControllerIdentifier),
 		errors.Is(err, ErrInvalidGCSControllerIP),

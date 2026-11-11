@@ -28,7 +28,6 @@ import (
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
-	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domjob "mavlink-device-management-service/internal/domain/job"
 	"mavlink-device-management-service/internal/domain/port"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
@@ -132,11 +131,6 @@ func Build(cfg *config.Config) (*Root, error) {
 		clientIssuer,
 		settingsCipher,
 		r.pg,
-		domdmlink.ClientLink{
-			Mode:   cfg.DMLinks.ClientLink.Mode,
-			Device: cfg.DMLinks.ClientLink.Device,
-			Baud:   cfg.DMLinks.ClientLink.Baud,
-		},
 	), resp, cfg.List)
 	gcsControllerRepo := pggcscontroller.NewGCSControllerRepository(r.pg)
 	gcsControllers := handler.NewGCSControllers(appgcscontroller.NewService(
@@ -176,7 +170,9 @@ func Build(cfg *config.Config) (*Root, error) {
 				CertFile:              cfg.ConnectionPackages.Agent.CertFile,
 				KeyFile:               cfg.ConnectionPackages.Agent.KeyFile,
 				BinaryFilenamePattern: cfg.ConnectionPackages.Agent.BinaryFilenamePattern,
-				Baud:                  cfg.DMLinks.ClientLink.Baud,
+				Mode:                  cfg.DMLinks.PackageSerial.Mode,
+				Device:                cfg.DMLinks.PackageSerial.Device,
+				Baud:                  cfg.DMLinks.PackageSerial.Baud,
 			},
 			GCSConnector: appconnection.GCSConnectorPaths{
 				DataDir:               cfg.ConnectionPackages.GCSConnector.DataDir,

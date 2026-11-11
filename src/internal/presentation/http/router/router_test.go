@@ -420,7 +420,6 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 			clientIssuer,
 			cipher,
 			memTx{},
-			domdmlink.ClientLink{Mode: "serial", Device: "/dev/ttyACM0", Baud: 115200},
 		), response.New(), listCfg),
 		GCSControllers: handler.NewGCSControllers(appgcscontroller.NewService(
 			memRouterGCSControllers{},
@@ -448,6 +447,8 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 					CertFile:              "/etc/mavlink-device-agent/certs/client.pem",
 					KeyFile:               "/etc/mavlink-device-agent/certs/client.key",
 					BinaryFilenamePattern: "mavlink-device-agent-{version}",
+					Mode:                  "serial",
+					Device:                "/dev/ttyACM0",
 					Baud:                  115200,
 				},
 				GCSConnector: appconnection.GCSConnectorPaths{

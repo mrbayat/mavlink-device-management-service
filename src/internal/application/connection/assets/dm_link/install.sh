@@ -319,6 +319,139 @@ validate_all() {
   printf '%s' "${zip_path}"
 }
 
+list_serial_devices() {
+  local matches=()
+  local f
+  shopt -s nullglob
+  for f in /dev/ttyACM* /dev/ttyUSB*; do
+    if [[ -e "${f}" ]]; then
+      matches+=("${f}")
+    fi
+  done
+  shopt -u nullglob
+  if [[ "${#matches[@]}" -gt 0 ]]; then
+    printf '%s\n' "${matches[@]}"
+  fi
+}
+
+log_serial_by_id_hint() {
+  local links=()
+  local f
+  shopt -s nullglob
+  for f in /dev/serial/by-id/*; do
+    if [[ -e "${f}" ]]; then
+      links+=("${f}")
+    fi
+  done
+  shopt -u nullglob
+  if [[ "${#links[@]}" -eq 0 ]]; then
+    return 0
+  fi
+  log DEBUG "serial by-id links: ${links[*]}"
+}
+
+resolve_serial_and_rewrite_agent_yaml() {
+  local yaml_path
+  yaml_path="$(path_in_script_dir "${AGENT_YAML}")"
+  log INFO "resolving serial device from OS"
+
+  local devices=()
+  local line
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    devices+=("${line}")
+  done < <(list_serial_devices)
+
+  log_serial_by_id_hint
+
+  if [[ "${#devices[@]}" -eq 0 ]]; then
+    die "no serial device found under /dev/ttyACM* or /dev/ttyUSB*; connect the flight controller and retry"
+  fi
+  if [[ "${#devices[@]}" -gt 1 ]]; then
+    die "multiple serial devices found: ${devices[*]}; disconnect extras or leave exactly one, then retry"
+  fi
+
+  local detected="${devices[0]}"
+  local baud
+  baud="$(
+    python3 - "${yaml_path}" <<'PY'
+import sys
+import yaml
+
+path = sys.argv[1]
+try:
+    with open(path, "r", encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh)
+except Exception as exc:
+    print(f"agent.yaml: invalid syntax: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(doc, dict):
+    print("agent.yaml: root must be a mapping", file=sys.stderr)
+    sys.exit(1)
+
+link = doc.get("link")
+if not isinstance(link, dict):
+    print("agent.yaml: link: required mapping", file=sys.stderr)
+    sys.exit(1)
+
+baud = link.get("baud")
+if not isinstance(baud, int) or isinstance(baud, bool) or baud <= 0:
+    print("agent.yaml: link.baud: required integer > 0", file=sys.stderr)
+    sys.exit(1)
+
+print(baud)
+PY
+  )" || die "failed to read link.baud from ${AGENT_YAML}"
+
+  if ! python3 - "${yaml_path}" "${detected}" "${baud}" <<'PY'
+import sys
+import yaml
+
+path, device, baud_s = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    baud = int(baud_s)
+except ValueError:
+    print("agent.yaml: link.baud: required integer > 0", file=sys.stderr)
+    sys.exit(1)
+if baud <= 0:
+    print("agent.yaml: link.baud: required integer > 0", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    with open(path, "r", encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh)
+except Exception as exc:
+    print(f"agent.yaml: invalid syntax: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not isinstance(doc, dict):
+    print("agent.yaml: root must be a mapping", file=sys.stderr)
+    sys.exit(1)
+
+link = doc.get("link")
+if not isinstance(link, dict):
+    link = {}
+link["mode"] = "serial"
+link["device"] = device
+link["baud"] = baud
+doc["link"] = link
+
+try:
+    with open(path, "w", encoding="utf-8") as fh:
+        yaml.safe_dump(doc, fh, default_flow_style=False, sort_keys=False, allow_unicode=True)
+except Exception as exc:
+    print(f"agent.yaml: failed to rewrite: {exc}", file=sys.stderr)
+    sys.exit(1)
+PY
+  then
+    die "failed to rewrite ${AGENT_YAML} with detected serial device"
+  fi
+
+  validate_yaml
+  log SUCCESS "serial configured device=${detected} baud=${baud}"
+}
+
 find_deb_in_dir() {
   local dir="$1"
   local matches=()
@@ -369,6 +502,9 @@ do_install() {
 
   local zip_path
   zip_path="$(validate_all)"
+
+  # Final device comes from the Pi OS; package yaml only carries config defaults.
+  resolve_serial_and_rewrite_agent_yaml
 
   local tmp
   tmp="$(mktemp -d /tmp/mavlink-device-agent-install.XXXXXX)"

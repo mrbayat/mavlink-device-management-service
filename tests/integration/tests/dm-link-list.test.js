@@ -13,8 +13,9 @@ describe('DMLinks/List', () => {
     assert.ok(page.count >= page.items.length);
     assert.ok(page.items.length >= 2);
     assert.ok(page.items.every((l) => l.display_name.includes(s.token)));
-    assert.ok(page.items.every((l) => l.client_link && l.client_link.mode === 'serial'));
+    assert.ok(page.items.every((l) => l.client_link === undefined));
     assert.ok(page.items.some((l) => l.id === a.id));
     assert.ok(!JSON.stringify(page).includes('material_enc'));
+    assert.ok(!JSON.stringify(page).includes('client_link'));
   });
 });

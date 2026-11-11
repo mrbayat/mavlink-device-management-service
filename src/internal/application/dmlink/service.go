@@ -44,13 +44,12 @@ type MaterialCipher interface {
 
 // Service runs DM Link use cases.
 type Service struct {
-	repo              port.DMLinkRepository
-	counters          port.IdentifierCounterRepository
-	settings          CASource
-	issuer            ClientIssuer
-	cipher            MaterialCipher
-	tx                port.Tx
-	defaultClientLink domdmlink.ClientLink
+	repo     port.DMLinkRepository
+	counters port.IdentifierCounterRepository
+	settings CASource
+	issuer   ClientIssuer
+	cipher   MaterialCipher
+	tx       port.Tx
 }
 
 // NewService wires the repositories and certificate dependencies supplied by composition.
@@ -61,16 +60,14 @@ func NewService(
 	issuer ClientIssuer,
 	cipher MaterialCipher,
 	tx port.Tx,
-	defaultClientLink domdmlink.ClientLink,
 ) *Service {
 	return &Service{
-		repo:              repo,
-		counters:          counters,
-		settings:          settings,
-		issuer:            issuer,
-		cipher:            cipher,
-		tx:                tx,
-		defaultClientLink: defaultClientLink,
+		repo:     repo,
+		counters: counters,
+		settings: settings,
+		issuer:   issuer,
+		cipher:   cipher,
+		tx:       tx,
 	}
 }
 
@@ -94,7 +91,6 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 			id,
 			displayName,
 			description,
-			s.defaultClientLink,
 			identifierID,
 			issued.Certificate,
 			issued.PrivateKey,
@@ -114,16 +110,12 @@ func (s *Service) Create(ctx context.Context, actor uuid.UUID, displayName, desc
 	}); err != nil {
 		return domdmlink.Link{}, err
 	}
-	return s.withConfigBaud(link), nil
+	return link, nil
 }
 
 // Get returns one DM Link by id, or ErrDMLinkNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domdmlink.Link, error) {
-	got, err := s.repo.Get(ctx, id)
-	if err != nil {
-		return domdmlink.Link{}, err
-	}
-	return s.withConfigBaud(got), nil
+	return s.repo.Get(ctx, id)
 }
 
 // GetMaterial returns one DM Link with decrypted certificate PEM material.
@@ -145,7 +137,7 @@ func (s *Service) GetMaterial(ctx context.Context, id uuid.UUID) (domdmlink.Link
 	}
 	got.Certificate = cert
 	got.PrivateKey = key
-	return s.withConfigBaud(got), nil
+	return got, nil
 }
 
 // List returns one page of DM Links. page is 1-based; the repository still uses a row skip.
@@ -154,14 +146,7 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]domdmlink.Link, int
 	if err != nil {
 		return nil, 0, err
 	}
-	items, count, err := s.repo.List(ctx, filter)
-	if err != nil {
-		return nil, 0, err
-	}
-	for i := range items {
-		items[i] = s.withConfigBaud(items[i])
-	}
-	return items, count, nil
+	return s.repo.List(ctx, filter)
 }
 
 // Update replaces display_name and description. Certificate material and status are unchanged.
@@ -204,13 +189,7 @@ func (s *Service) apply(ctx context.Context, id uuid.UUID, fn func(*domdmlink.Li
 	if err := s.repo.Update(ctx, got); err != nil {
 		return domdmlink.Link{}, err
 	}
-	return s.withConfigBaud(got), nil
-}
-
-// withConfigBaud applies baud from YAML config; baud is never persisted on dm_links.client_link.
-func (s *Service) withConfigBaud(link domdmlink.Link) domdmlink.Link {
-	link.ClientLink.Baud = s.defaultClientLink.Baud
-	return link
+	return got, nil
 }
 
 func listFilter(in ListInput) (domdmlink.ListFilter, error) {

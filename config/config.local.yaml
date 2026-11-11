@@ -48,7 +48,7 @@ connection_packages:
     binary_filename_pattern: mavlink-device-gcs-connector-{version}
 
 dm_links:
-  client_link:
+  package_serial:
     mode: serial
     device: /dev/ttyACM0
     baud: 115200

@@ -42,13 +42,14 @@ type SchedulerConfig struct {
 	LockKeyPrefix     string   `yaml:"lock_key_prefix"`
 }
 
-// DMLinksConfig is DM Link create defaults.
+// DMLinksConfig holds package-serial defaults used when generating agent.yaml.
 type DMLinksConfig struct {
-	ClientLink DMLinkClientLinkConfig `yaml:"client_link"`
+	PackageSerial DMLinkPackageSerialConfig `yaml:"package_serial"`
 }
 
-// DMLinkClientLinkConfig is the default agent-side link object for new DM Links.
-type DMLinkClientLinkConfig struct {
+// DMLinkPackageSerialConfig is the placeholder serial link written into connection packages.
+// The Pi install.sh rewrites device from the OS; baud stays this default.
+type DMLinkPackageSerialConfig struct {
 	Mode   string `yaml:"mode"`
 	Device string `yaml:"device"`
 	Baud   int    `yaml:"baud"`
@@ -345,10 +346,10 @@ func (c *Config) Validate(env string) error {
 		c.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 	)
 
-	v.requireString("dm_links.client_link.mode", c.DMLinks.ClientLink.Mode)
-	v.requireString("dm_links.client_link.device", c.DMLinks.ClientLink.Device)
-	if c.DMLinks.ClientLink.Baud < 1 || c.DMLinks.ClientLink.Baud > 4_000_000 {
-		v.add("dm_links.client_link.baud must be between 1 and 4000000, got %d", c.DMLinks.ClientLink.Baud)
+	v.requireString("dm_links.package_serial.mode", c.DMLinks.PackageSerial.Mode)
+	v.requireString("dm_links.package_serial.device", c.DMLinks.PackageSerial.Device)
+	if c.DMLinks.PackageSerial.Baud < 1 || c.DMLinks.PackageSerial.Baud > 4_000_000 {
+		v.add("dm_links.package_serial.baud must be between 1 and 4000000, got %d", c.DMLinks.PackageSerial.Baud)
 	}
 
 	if c.List.DefaultPage < 1 {
