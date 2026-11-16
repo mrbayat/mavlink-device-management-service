@@ -99,6 +99,7 @@ func New(opts Options) (*Server, error) {
 	io := socketio.NewServer(nil, serverOpts)
 	io.Use(AccessAuth(opts.Codec, cookieName, user.RoleAdmin, user.RoleSuperadmin))
 	presence := opts.Presence
+	heartbeatInterval := opts.Config.HeartbeatInterval.Duration()
 	io.On("connection", func(args ...any) {
 		if len(args) == 0 {
 			return
@@ -109,6 +110,7 @@ func New(opts Options) (*Server, error) {
 		}
 		// Events are registered only after AccessAuth has accepted the handshake.
 		registerAuthenticatedEvents(s, presence)
+		emitClientConfig(s, heartbeatInterval)
 		if p, ok := socketPrincipal(s); ok && presence != nil {
 			presence.OnSocketConnected(context.Background(), p.UserID)
 		}

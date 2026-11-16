@@ -29,6 +29,7 @@ func TestValidate_SocketEnabledOK(t *testing.T) {
 	cfg.Socket.Enabled = true
 	cfg.Socket.Path = "/socket.io"
 	cfg.Socket.Adapter.Key = "mavlink-management-socket.io"
+	cfg.Socket.HeartbeatInterval = mustDuration("25s")
 	cfg.Socket.UserPresence = SocketUserPresenceConfig{
 		RedisKeyPrefix:        "user:presence:",
 		RedisTTL:              mustDuration("90s"),
@@ -51,6 +52,7 @@ func TestValidate_SocketEnabledRequiresUserPresence(t *testing.T) {
 	}
 	msg := err.Error()
 	for _, want := range []string{
+		"socket.heartbeat_interval",
 		"socket.user_presence.redis_key_prefix",
 		"socket.user_presence.redis_ttl",
 		"socket.user_presence.activity_touch_interval",

@@ -34,6 +34,7 @@ socket:
   path: "/socket.io"
   adapter:
     key: "mavlink-management-socket.io"
+  heartbeat_interval: 25s
   user_presence:
     redis_key_prefix: "user:presence:"
     redis_ttl: 90s

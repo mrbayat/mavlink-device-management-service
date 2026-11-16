@@ -46,7 +46,7 @@ describe('Socket/Presence', () => {
     assert.equal(before.online, false);
     assert.equal(before.last_activity_at, null);
 
-    const socket = await connectSocket(jar);
+    const { socket } = await connectSocket(jar);
     t.after(() => closeSocket(socket));
 
     const online = await waitListOnline(admin.username, admin.id, true);
@@ -79,8 +79,8 @@ describe('Socket/Presence', () => {
     const jar = authApi.newJar();
     await authApi.login(jar, admin.username, password);
 
-    const a = await connectSocket(jar);
-    const b = await connectSocket(jar);
+    const { socket: a } = await connectSocket(jar);
+    const { socket: b } = await connectSocket(jar);
     t.after(async () => {
       await closeSocket(a);
       await closeSocket(b);
@@ -111,7 +111,7 @@ describe('Socket/Presence', () => {
     const jar = authApi.newJar();
     await authApi.login(jar, admin.username, password);
 
-    const socket = await connectSocket(jar);
+    const { socket } = await connectSocket(jar);
     t.after(() => closeSocket(socket));
     await waitListOnline(admin.username, admin.id, true);
 

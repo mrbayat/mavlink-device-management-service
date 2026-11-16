@@ -22,10 +22,13 @@ describe('Socket/Auth', () => {
     const jar = authApi.newJar();
     await authApi.login(jar, admin.username, password);
 
-    const socket = await connectSocket(jar);
+    const { socket, config: cfg } = await connectSocket(jar);
     t.after(() => closeSocket(socket));
 
     assert.ok(socket.id, 'expected socket id');
+    assert.equal(typeof cfg.heartbeat_interval_ms, 'number');
+    assert.ok(cfg.heartbeat_interval_ms >= 1000, `interval=${cfg.heartbeat_interval_ms}`);
+
     const ack = await emitHeartbeat(socket);
     assert.equal(ack.ok, true);
     assert.match(ack.server_time, RFC3339_UTC_RE);

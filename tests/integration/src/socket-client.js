@@ -14,12 +14,12 @@ export function accessCookieHeader(jar, cookieName = config.accessCookieName) {
 }
 
 /**
- * Connect an authenticated Socket.IO client.
+ * Connect an authenticated Socket.IO client and wait for the post-connect `config` event.
  * Node must pass Cookie via extraHeaders (not withCredentials).
  *
  * @param {import('./http-client.js').CookieJar} jar
  * @param {{ timeoutMs?: number }} [opts]
- * @returns {Promise<import('socket.io-client').Socket>}
+ * @returns {Promise<{ socket: import('socket.io-client').Socket, config: { heartbeat_interval_ms: number } }>}
  */
 export function connectSocket(jar, opts = {}) {
   const timeoutMs = opts.timeoutMs ?? 10000;
@@ -35,26 +35,43 @@ export function connectSocket(jar, opts = {}) {
 
   return new Promise((resolve, reject) => {
     let settled = false;
-    const timer = setTimeout(() => {
+    let connected = false;
+    /** @type {{ heartbeat_interval_ms: number } | undefined} */
+    let clientConfig;
+
+    const settle = (fn) => {
       if (settled) return;
       settled = true;
-      socket.close();
-      reject(new Error('socket connect timeout'));
+      clearTimeout(timer);
+      fn();
+    };
+
+    const timer = setTimeout(() => {
+      settle(() => {
+        socket.close();
+        reject(new Error(connected ? 'socket config timeout' : 'socket connect timeout'));
+      });
     }, timeoutMs);
 
-    socket.once('connect', () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(socket);
-    });
+    const tryResolve = () => {
+      if (!connected || clientConfig === undefined) return;
+      settle(() => resolve({ socket, config: clientConfig }));
+    };
 
+    // Register before connect so the post-auth server push is never missed.
+    socket.once('config', (payload) => {
+      clientConfig = payload;
+      tryResolve();
+    });
+    socket.once('connect', () => {
+      connected = true;
+      tryResolve();
+    });
     socket.once('connect_error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      socket.close();
-      reject(err instanceof Error ? err : new Error(String(err?.message || err)));
+      settle(() => {
+        socket.close();
+        reject(err instanceof Error ? err : new Error(String(err?.message || err)));
+      });
     });
   });
 }

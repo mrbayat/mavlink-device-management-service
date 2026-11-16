@@ -36,10 +36,11 @@ type Config struct {
 
 // SocketConfig toggles the Socket.IO endpoint on the Management HTTP server.
 type SocketConfig struct {
-	Enabled      bool                      `yaml:"enabled"`
-	Path         string                    `yaml:"path"`
-	Adapter      SocketAdapterConfig       `yaml:"adapter"`
-	UserPresence SocketUserPresenceConfig  `yaml:"user_presence"`
+	Enabled           bool                     `yaml:"enabled"`
+	Path              string                   `yaml:"path"`
+	Adapter           SocketAdapterConfig      `yaml:"adapter"`
+	HeartbeatInterval Duration                 `yaml:"heartbeat_interval"`
+	UserPresence      SocketUserPresenceConfig `yaml:"user_presence"`
 }
 
 // SocketAdapterConfig is Redis pub/sub adapter settings for multi-instance Socket.IO.
@@ -380,6 +381,7 @@ func (c *Config) Validate(env string) error {
 			v.add("socket.path must be %q when socket.enabled is true, got %q", "/socket.io", c.Socket.Path)
 		}
 		v.requireString("socket.adapter.key", c.Socket.Adapter.Key)
+		v.requireDuration("socket.heartbeat_interval", c.Socket.HeartbeatInterval)
 		v.requireString("socket.user_presence.redis_key_prefix", c.Socket.UserPresence.RedisKeyPrefix)
 		v.requireDuration("socket.user_presence.redis_ttl", c.Socket.UserPresence.RedisTTL)
 		v.requireDuration("socket.user_presence.activity_touch_interval", c.Socket.UserPresence.ActivityTouchInterval)
