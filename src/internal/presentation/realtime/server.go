@@ -96,6 +96,17 @@ func New(opts Options) (*Server, error) {
 
 	io := socketio.NewServer(nil, serverOpts)
 	io.Use(AccessAuth(opts.Codec, cookieName, user.RoleAdmin, user.RoleSuperadmin))
+	io.On("connection", func(args ...any) {
+		if len(args) == 0 {
+			return
+		}
+		s, ok := args[0].(*socketio.Socket)
+		if !ok || s == nil {
+			return
+		}
+		// Events are registered only after AccessAuth has accepted the handshake.
+		registerAuthenticatedEvents(s)
+	})
 
 	return &Server{
 		path:        path,

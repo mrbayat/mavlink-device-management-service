@@ -18,7 +18,7 @@ import (
 func TestAuthenticateRequest_MissingCookie(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/socket.io/", nil)
-	err := realtime.AuthenticateRequest(req, &stubCodec{}, "management_access", time.Now().UTC(), user.RoleAdmin, user.RoleSuperadmin)
+	_, err := realtime.AuthenticateRequest(req, &stubCodec{}, "management_access", time.Now().UTC(), user.RoleAdmin, user.RoleSuperadmin)
 	if !errors.Is(err, middleware.ErrAccessRequired) {
 		t.Fatalf("got %v", err)
 	}
@@ -28,7 +28,7 @@ func TestAuthenticateRequest_InvalidCookie(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/socket.io/", nil)
 	req.AddCookie(&http.Cookie{Name: "management_access", Value: "bad"})
-	err := realtime.AuthenticateRequest(req, &stubCodec{err: errors.New("bad jwt")}, "management_access", time.Now().UTC(), user.RoleAdmin)
+	_, err := realtime.AuthenticateRequest(req, &stubCodec{err: errors.New("bad jwt")}, "management_access", time.Now().UTC(), user.RoleAdmin)
 	if !errors.Is(err, middleware.ErrAccessRequired) {
 		t.Fatalf("got %v", err)
 	}
@@ -38,7 +38,7 @@ func TestAuthenticateRequest_ForbiddenRole(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/socket.io/", nil)
 	req.AddCookie(&http.Cookie{Name: "management_access", Value: "ok"})
-	err := realtime.AuthenticateRequest(
+	_, err := realtime.AuthenticateRequest(
 		req,
 		&stubCodec{claims: auth.TokenClaims{
 			Subject: uuid.MustParse("01900000-0000-7000-8000-0000000000aa"),
@@ -58,10 +58,11 @@ func TestAuthenticateRequest_AdminOK(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/socket.io/", nil)
 	req.AddCookie(&http.Cookie{Name: "management_access", Value: "ok"})
-	err := realtime.AuthenticateRequest(
+	wantID := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
+	p, err := realtime.AuthenticateRequest(
 		req,
 		&stubCodec{claims: auth.TokenClaims{
-			Subject: uuid.MustParse("01900000-0000-7000-8000-0000000000aa"),
+			Subject: wantID,
 			Role:    user.RoleAdmin,
 		}},
 		"management_access",
@@ -72,13 +73,16 @@ func TestAuthenticateRequest_AdminOK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.UserID != wantID || p.Role != user.RoleAdmin {
+		t.Fatalf("principal=%+v", p)
+	}
 }
 
 func TestAuthenticateRequest_SuperadminOK(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequest(http.MethodGet, "/socket.io/", nil)
 	req.AddCookie(&http.Cookie{Name: "management_access", Value: "ok"})
-	err := realtime.AuthenticateRequest(
+	_, err := realtime.AuthenticateRequest(
 		req,
 		&stubCodec{claims: auth.TokenClaims{
 			Subject: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
