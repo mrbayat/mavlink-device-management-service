@@ -12,6 +12,7 @@
     "test:health": "node --env-file-if-exists=.env --test --test-reporter=spec tests/health.test.js",
     "test:auth": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/auth-*.test.js",
     "test:user": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/user-*.test.js",
+    "test:socket": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=2 tests/socket-*.test.js",
     "test:cert": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/cert-*.test.js",
     "test:policy": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/policy-*.test.js",
     "test:software-package": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/software-package-*.test.js",
@@ -23,6 +24,7 @@
     "test:connection": "node --env-file-if-exists=.env --test --test-reporter=spec --test-concurrency=4 tests/connection-*.test.js"
   },
   "dependencies": {
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "socket.io-client": "^4.8.1"
   }
 }

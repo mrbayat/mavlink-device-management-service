@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchSchemaMigrations, requireDb } from '../src/db.js';
+import { fetchSchemaMigrations, fetchUsersColumnNames, requireDb } from '../src/db.js';
 
 describe('Migrations (DB)', () => {
   test('schema_migrations has rows and is not dirty', async (t) => {
@@ -12,5 +12,14 @@ describe('Migrations (DB)', () => {
     for (const row of rows) {
       assert.equal(row.dirty, false, `version ${row.version} is dirty`);
     }
+  });
+
+  test('users table has online and last_activity_at columns', async (t) => {
+    const db = requireDb(t);
+    if (!db) return;
+
+    const cols = await fetchUsersColumnNames(db);
+    assert.ok(cols.includes('online'), `cols=${cols.join(',')}`);
+    assert.ok(cols.includes('last_activity_at'), `cols=${cols.join(',')}`);
   });
 });

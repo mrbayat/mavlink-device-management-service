@@ -15,6 +15,8 @@ describe('Users/Create', () => {
     assert.equal(user.status, 'ACTIVE');
     assert.equal(user.fullname, 'Ada Operator');
     assert.match(user.created_at, RFC3339_UTC_RE);
+    assert.equal(user.online, false);
+    assert.equal(user.last_activity_at, null);
     assert.equal(user.password, undefined);
     assert.equal(user.password_hash, undefined);
   });

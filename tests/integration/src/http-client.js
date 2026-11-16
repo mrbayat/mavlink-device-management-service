@@ -55,6 +55,11 @@ export class CookieJar {
   has(name) {
     return this.cookies.has(name);
   }
+
+  /** @param {string} name */
+  get(name) {
+    return this.cookies.get(name)?.value || '';
+  }
 }
 
 function splitSetCookie(header) {

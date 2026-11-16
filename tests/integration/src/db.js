@@ -95,3 +95,23 @@ export async function fetchSchemaMigrations(db) {
   );
   return rows;
 }
+
+/** @param {import('pg').Pool} db @param {string} userId */
+export async function fetchUserPresence(db, userId) {
+  const { rows } = await db.query(
+    `SELECT online, last_activity_at FROM users WHERE id = $1`,
+    [userId],
+  );
+  return rows[0] || null;
+}
+
+/** @param {import('pg').Pool} db */
+export async function fetchUsersColumnNames(db) {
+  const { rows } = await db.query(
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'users'
+     ORDER BY ordinal_position`,
+  );
+  return rows.map((r) => r.column_name);
+}

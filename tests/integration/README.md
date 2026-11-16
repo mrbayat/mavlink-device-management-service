@@ -32,11 +32,14 @@ npm run test:dm-link
 npm run test:gcs-controller
 npm run test:connection
 npm run test:user
+npm run test:socket
 npm run test:cert
 npm run test:software-package
 npm run test:system-settings
 npm run test:policy
 ```
+
+Socket suites require `socket.enabled=true` on the running service (local/develop configs). They cover cookie handshake, heartbeat ack, and Postgres `online` / `last_activity_at` mirroring across connect / multi-tab disconnect.
 
 From the repo root:
 
