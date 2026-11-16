@@ -42,8 +42,9 @@ func TestFromUsers_OnlineAndLastActivity(t *testing.T) {
 		Status:         user.StatusActive,
 		CreatedAt:      time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
 		LastActivityAt: &at,
+		Online:         true,
 	}
-	items := FromUsers([]user.User{u}, map[uuid.UUID]bool{id: true})
+	items := FromUsers([]user.User{u})
 	raw, err := json.Marshal(items[0])
 	if err != nil {
 		t.Fatal(err)

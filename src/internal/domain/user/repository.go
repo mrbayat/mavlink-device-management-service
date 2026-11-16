@@ -13,6 +13,7 @@ type ListFilter struct {
 	Status   Status
 	Username string
 	Fullname string
+	Online   *bool
 	Limit    int
 	Offset   int
 }
@@ -31,4 +32,6 @@ type Repository interface {
 	List(ctx context.Context, filter ListFilter) ([]User, int, error)
 	// TouchLastActivity sets last_activity_at without changing other user fields.
 	TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error
+	// SetPresence mirrors a 0↔1 socket transition: online flag + last_activity_at in one write.
+	SetPresence(ctx context.Context, id uuid.UUID, online bool, at time.Time) error
 }

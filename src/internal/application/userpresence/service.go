@@ -12,26 +12,26 @@ import (
 type CounterStore interface {
 	Incr(ctx context.Context, userID uuid.UUID) (int64, error)
 	Decr(ctx context.Context, userID uuid.UUID) (int64, error)
-	RefreshTTL(ctx context.Context, userID uuid.UUID) error
+	RefreshTTL(ctx context.Context, userID uuid.UUID) (bool, error)
 	Get(ctx context.Context, userID uuid.UUID) (int64, error)
-	AreOnline(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	TryMarkActivityTouch(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
-// ActivityToucher persists last_activity_at on users.
-type ActivityToucher interface {
+// PresenceWriter persists Postgres presence mirror + activity touch.
+type PresenceWriter interface {
 	TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error
+	SetPresence(ctx context.Context, id uuid.UUID, online bool, at time.Time) error
 }
 
 // Service coordinates operator socket presence (best-effort; never panics callers).
 type Service struct {
-	store  CounterStore
-	users  ActivityToucher
-	now    func() time.Time
+	store CounterStore
+	users PresenceWriter
+	now   func() time.Time
 }
 
-// NewService wires Redis presence and Postgres activity touch.
-func NewService(store CounterStore, users ActivityToucher) *Service {
+// NewService wires Redis presence and Postgres online/activity writers.
+func NewService(store CounterStore, users PresenceWriter) *Service {
 	return &Service{
 		store: store,
 		users: users,
@@ -39,7 +39,7 @@ func NewService(store CounterStore, users ActivityToucher) *Service {
 	}
 }
 
-// OnSocketConnected increments the live counter; first socket touches activity.
+// OnSocketConnected increments the live counter; first socket mirrors online + activity.
 func (s *Service) OnSocketConnected(ctx context.Context, userID uuid.UUID) {
 	if s == nil || userID == uuid.Nil || s.store == nil {
 		return
@@ -50,12 +50,12 @@ func (s *Service) OnSocketConnected(ctx context.Context, userID uuid.UUID) {
 		return
 	}
 	if n == 1 {
-		s.touch(ctx, userID)
+		s.setPresence(ctx, userID, true)
 		s.markTouchThrottle(ctx, userID)
 	}
 }
 
-// OnSocketDisconnected decrements the counter; last socket touches activity.
+// OnSocketDisconnected decrements the counter; last socket mirrors offline + activity.
 func (s *Service) OnSocketDisconnected(ctx context.Context, userID uuid.UUID) {
 	if s == nil || userID == uuid.Nil || s.store == nil {
 		return
@@ -66,30 +66,34 @@ func (s *Service) OnSocketDisconnected(ctx context.Context, userID uuid.UUID) {
 		return
 	}
 	if n == 0 {
-		s.touch(ctx, userID)
+		s.setPresence(ctx, userID, false)
 		s.markTouchThrottle(ctx, userID)
 	}
 }
 
-// OnSocketHeartbeat refreshes Redis TTL and throttles Postgres activity touch.
+// OnSocketHeartbeat refreshes Redis TTL (repairs missing key) and throttles activity touch.
+// Never updates the Postgres online boolean except during local key repair.
 func (s *Service) OnSocketHeartbeat(ctx context.Context, userID uuid.UUID) {
 	if s == nil || userID == uuid.Nil || s.store == nil {
 		return
 	}
-	if err := s.store.RefreshTTL(ctx, userID); err != nil {
+	ok, err := s.store.RefreshTTL(ctx, userID)
+	if err != nil {
 		slog.Warn("user presence heartbeat ttl failed", "user_id", userID.String(), "err", err)
+	} else if !ok {
+		s.repairMissingCounter(ctx, userID)
 	}
-	ok, err := s.store.TryMarkActivityTouch(ctx, userID)
+	marked, err := s.store.TryMarkActivityTouch(ctx, userID)
 	if err != nil {
 		slog.Warn("user presence heartbeat throttle failed", "user_id", userID.String(), "err", err)
 		return
 	}
-	if ok {
+	if marked {
 		s.touch(ctx, userID)
 	}
 }
 
-// IsOnline reports whether the user has at least one live socket.
+// IsOnline reports whether the Redis counter is positive (live sockets).
 func (s *Service) IsOnline(ctx context.Context, userID uuid.UUID) (bool, error) {
 	if s == nil || s.store == nil || userID == uuid.Nil {
 		return false, nil
@@ -101,23 +105,25 @@ func (s *Service) IsOnline(ctx context.Context, userID uuid.UUID) (bool, error) 
 	return n > 0, nil
 }
 
-// AreOnline returns online flags for each id. Redis failures yield all false + error.
-func (s *Service) AreOnline(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
-	out := make(map[uuid.UUID]bool, len(userIDs))
-	for _, id := range userIDs {
-		out[id] = false
-	}
-	if s == nil || s.store == nil || len(userIDs) == 0 {
-		return out, nil
-	}
-	got, err := s.store.AreOnline(ctx, userIDs)
+func (s *Service) repairMissingCounter(ctx context.Context, userID uuid.UUID) {
+	n, err := s.store.Incr(ctx, userID)
 	if err != nil {
-		return out, err
+		slog.Warn("user presence heartbeat repair failed", "user_id", userID.String(), "err", err)
+		return
 	}
-	for id, online := range got {
-		out[id] = online
+	if n == 1 {
+		s.setPresence(ctx, userID, true)
+		s.markTouchThrottle(ctx, userID)
 	}
-	return out, nil
+}
+
+func (s *Service) setPresence(ctx context.Context, userID uuid.UUID, online bool) {
+	if s.users == nil {
+		return
+	}
+	if err := s.users.SetPresence(ctx, userID, online, s.now()); err != nil {
+		slog.Warn("user presence set failed", "user_id", userID.String(), "online", online, "err", err)
+	}
 }
 
 func (s *Service) touch(ctx context.Context, userID uuid.UUID) {

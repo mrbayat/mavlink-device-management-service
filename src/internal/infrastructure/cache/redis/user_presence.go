@@ -13,6 +13,12 @@ import (
 
 const activityTouchKeyPrefix = "user:activity_touch:"
 
+var incrWithTTL = goredis.NewScript(`
+local n = redis.call("INCR", KEYS[1])
+redis.call("EXPIRE", KEYS[1], ARGV[1])
+return n
+`)
+
 var decrFloorZero = goredis.NewScript(`
 if redis.call("EXISTS", KEYS[1]) == 0 then
   return 0
@@ -52,20 +58,41 @@ func (s *UserPresenceStore) touchKey(userID uuid.UUID) string {
 	return activityTouchKeyPrefix + userID.String()
 }
 
-// Incr bumps the live socket count and refreshes TTL. Returns the new count.
+// Incr bumps the live socket count and sets TTL atomically. Returns the new count.
 func (s *UserPresenceStore) Incr(ctx context.Context, userID uuid.UUID) (int64, error) {
 	if err := s.validate(); err != nil {
 		return 0, err
 	}
-	key := s.key(userID)
-	n, err := s.redis.Incr(ctx, key).Result()
+	ttlSec := int64(s.ttl / time.Second)
+	if ttlSec < 1 {
+		ttlSec = 1
+	}
+	raw, err := incrWithTTL.Run(ctx, s.redis, []string{s.key(userID)}, ttlSec).Result()
 	if err != nil {
 		return 0, fmt.Errorf("user presence incr: %w", err)
 	}
-	if err := s.redis.Expire(ctx, key, s.ttl).Err(); err != nil {
-		return n, fmt.Errorf("user presence expire: %w", err)
+	switch v := raw.(type) {
+	case int64:
+		return v, nil
+	default:
+		n, convErr := strconv.ParseInt(fmt.Sprint(v), 10, 64)
+		if convErr != nil {
+			return 0, fmt.Errorf("user presence incr: unexpected result %T", raw)
+		}
+		return n, nil
 	}
-	return n, nil
+}
+
+// RefreshTTL extends the presence key TTL. Returns false when the key is missing.
+func (s *UserPresenceStore) RefreshTTL(ctx context.Context, userID uuid.UUID) (bool, error) {
+	if err := s.validate(); err != nil {
+		return false, err
+	}
+	ok, err := s.redis.Expire(ctx, s.key(userID), s.ttl).Result()
+	if err != nil {
+		return false, fmt.Errorf("user presence refresh: %w", err)
+	}
+	return ok, nil
 }
 
 // Decr decreases the live socket count with a floor of zero. Returns the new count.
@@ -91,21 +118,6 @@ func (s *UserPresenceStore) Decr(ctx context.Context, userID uuid.UUID) (int64, 
 		}
 		return n, nil
 	}
-}
-
-// RefreshTTL extends the presence key TTL (used on heartbeat).
-func (s *UserPresenceStore) RefreshTTL(ctx context.Context, userID uuid.UUID) error {
-	if err := s.validate(); err != nil {
-		return err
-	}
-	ok, err := s.redis.Expire(ctx, s.key(userID), s.ttl).Result()
-	if err != nil {
-		return fmt.Errorf("user presence refresh: %w", err)
-	}
-	if !ok {
-		return nil
-	}
-	return nil
 }
 
 // Get returns the live socket count (0 if missing).

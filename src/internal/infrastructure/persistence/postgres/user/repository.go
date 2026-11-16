@@ -41,6 +41,7 @@ func (r *UserRepository) Insert(ctx context.Context, u domuser.User) error {
 		u.FailedAttempts,
 		u.LockedUntil,
 		u.LastActivityAt,
+		u.Online,
 	)
 	if pg.IsUniqueViolation(err) {
 		return domain.ErrUsernameConflict
@@ -51,6 +52,18 @@ func (r *UserRepository) Insert(ctx context.Context, u domuser.User) error {
 // TouchLastActivity updates only last_activity_at for socket presence durability.
 func (r *UserRepository) TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error {
 	tag, err := r.pool.Exec(ctx, sqlUserTouchLastActivity, id, at.UTC())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+// SetPresence mirrors a Redis 0↔1 socket transition into Postgres (online + last_activity_at).
+func (r *UserRepository) SetPresence(ctx context.Context, id uuid.UUID, online bool, at time.Time) error {
+	tag, err := r.pool.Exec(ctx, sqlUserSetPresence, id, online, at.UTC())
 	if err != nil {
 		return err
 	}
@@ -140,6 +153,9 @@ func userListWhere(filter domuser.ListFilter) (string, []any) {
 	if filter.Fullname != "" {
 		and(`fullname LIKE $%d ESCAPE '\'`, pg.LikeContains(filter.Fullname))
 	}
+	if filter.Online != nil {
+		and("online = $%d", *filter.Online)
+	}
 	return b.String(), args
 }
 
@@ -164,7 +180,7 @@ func scanUserRow(row pg.RowScanner) (domuser.User, error) {
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Fullname, &u.Role, &u.Status,
 		&u.CreatedAt, &u.UpdatedAt, &u.CreatedBy, &u.UpdatedBy, &u.FailedAttempts, &u.LockedUntil,
-		&u.LastActivityAt,
+		&u.LastActivityAt, &u.Online,
 	); err != nil {
 		return domuser.User{}, err
 	}

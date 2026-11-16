@@ -394,7 +394,7 @@ func (r *Root) buildAuth(resp response.Responder) (*handler.Auth, *handler.Users
 		)
 		userPresence = appuserpresence.NewService(store, users)
 	}
-	listSvc, err := applistusers.NewService(users, userPresence)
+	listSvc, err := applistusers.NewService(users)
 	if err != nil {
 		return nil, nil, nil, nil, r.fail("auth list users", err)
 	}

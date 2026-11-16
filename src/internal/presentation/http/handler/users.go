@@ -82,12 +82,12 @@ func (h *Users) List(c *gin.Context) {
 		h.resp.Empty(c, http.StatusBadRequest)
 		return
 	}
-	items, online, count, err := h.list.List(c.Request.Context(), q)
+	items, count, err := h.list.List(c.Request.Context(), q)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromUsers(items, online), q.Page, q.Limit, count))
+	h.resp.JSON(c, http.StatusOK, dto.NewPage(dto.FromUsers(items), q.Page, q.Limit, count))
 }
 
 func (h *Users) parseListQuery(c *gin.Context) (applistusers.ListInput, bool) {
@@ -113,6 +113,11 @@ func (h *Users) parseListQuery(c *gin.Context) (applistusers.ListInput, bool) {
 		}
 		in.Page = n
 	}
+	online, ok := parseOptionalOnline(c.Query("online"))
+	if !ok {
+		return applistusers.ListInput{}, false
+	}
+	in.Online = online
 	return in, true
 }
 

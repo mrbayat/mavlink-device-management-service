@@ -327,12 +327,26 @@ func TestUsersList_InvalidQuery(t *testing.T) {
 		"/users?page=0",
 		"/users?limit=-1",
 		"/users?limit=9999",
+		"/users?online=maybe",
 	}
 	for _, path := range cases {
 		w := getUsers(t, newUsersHandler(t, &authUsers{}), path, superadminPrincipal())
 		if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 			t.Fatalf("%s status=%d body=%q", path, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestUsersList_OnlineQuery(t *testing.T) {
+	online := operatorUser(uuid.MustParse("01900000-0000-7000-8000-0000000000aa"), user.RoleAdmin, user.StatusActive)
+	online.Online = true
+	users := &authUsers{list: []user.User{online}}
+	w := getUsers(t, newUsersHandler(t, users), "/users?online=true", superadminPrincipal())
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if users.lastList == nil || users.lastList.Online == nil || !*users.lastList.Online {
+		t.Fatalf("lastList = %+v", users.lastList)
 	}
 }
 
@@ -431,7 +445,7 @@ func mustCreateService(t *testing.T, users *authUsers) *appcreateuser.Service {
 
 func mustListService(t *testing.T, users *authUsers) *applistusers.Service {
 	t.Helper()
-	svc, err := applistusers.NewService(users, nil)
+	svc, err := applistusers.NewService(users)
 	if err != nil {
 		t.Fatal(err)
 	}

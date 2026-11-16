@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestOnSocketConnected_FirstSocketTouches(t *testing.T) {
+func TestOnSocketConnected_FirstSocketSetsPresence(t *testing.T) {
 	t.Parallel()
 	id := uuid.MustParse("01900000-0000-7000-8000-0000000000aa")
 	store := &fakeStore{counts: map[uuid.UUID]int64{}}
@@ -21,43 +21,46 @@ func TestOnSocketConnected_FirstSocketTouches(t *testing.T) {
 	if store.counts[id] != 1 {
 		t.Fatalf("count=%d", store.counts[id])
 	}
-	if users.touches != 1 || users.lastAt != fixed {
-		t.Fatalf("touches=%d at=%v", users.touches, users.lastAt)
+	if users.presenceSets != 1 || !users.lastOnline || users.lastAt != fixed {
+		t.Fatalf("presenceSets=%d lastOnline=%v at=%v", users.presenceSets, users.lastOnline, users.lastAt)
+	}
+	if users.touches != 0 {
+		t.Fatalf("touches=%d want 0 (combined into SetPresence)", users.touches)
 	}
 
 	svc.OnSocketConnected(context.Background(), id)
 	if store.counts[id] != 2 {
 		t.Fatalf("count=%d", store.counts[id])
 	}
-	if users.touches != 1 {
-		t.Fatalf("second connect must not touch, touches=%d", users.touches)
+	if users.presenceSets != 1 {
+		t.Fatalf("second connect must not write DB, presenceSets=%d", users.presenceSets)
 	}
 }
 
-func TestOnSocketDisconnected_LastSocketTouches(t *testing.T) {
+func TestOnSocketDisconnected_LastSocketSetsOffline(t *testing.T) {
 	t.Parallel()
 	id := uuid.MustParse("01900000-0000-7000-8000-0000000000bb")
 	store := &fakeStore{counts: map[uuid.UUID]int64{id: 2}}
-	users := &fakeUsers{}
+	users := &fakeUsers{lastOnline: true}
 	svc := NewService(store, users)
 
 	svc.OnSocketDisconnected(context.Background(), id)
-	if store.counts[id] != 1 || users.touches != 0 {
-		t.Fatalf("count=%d touches=%d", store.counts[id], users.touches)
+	if store.counts[id] != 1 || users.presenceSets != 0 || users.touches != 0 {
+		t.Fatalf("count=%d presenceSets=%d touches=%d", store.counts[id], users.presenceSets, users.touches)
 	}
 	svc.OnSocketDisconnected(context.Background(), id)
 	if store.counts[id] != 0 {
 		t.Fatalf("count=%d", store.counts[id])
 	}
-	if users.touches != 1 {
-		t.Fatalf("touches=%d", users.touches)
+	if users.presenceSets != 1 || users.lastOnline {
+		t.Fatalf("presenceSets=%d lastOnline=%v", users.presenceSets, users.lastOnline)
 	}
 }
 
-func TestOnSocketHeartbeat_ThrottlesTouch(t *testing.T) {
+func TestOnSocketHeartbeat_DoesNotSetPresence(t *testing.T) {
 	t.Parallel()
 	id := uuid.MustParse("01900000-0000-7000-8000-0000000000cc")
-	store := &fakeStore{counts: map[uuid.UUID]int64{id: 1}, touchOK: true}
+	store := &fakeStore{counts: map[uuid.UUID]int64{id: 1}, refreshOK: true, touchOK: true}
 	users := &fakeUsers{}
 	svc := NewService(store, users)
 
@@ -67,51 +70,47 @@ func TestOnSocketHeartbeat_ThrottlesTouch(t *testing.T) {
 	if store.refreshN != 3 {
 		t.Fatalf("refreshN=%d", store.refreshN)
 	}
+	if users.presenceSets != 0 {
+		t.Fatalf("presenceSets=%d want 0", users.presenceSets)
+	}
 	if users.touches != 1 {
 		t.Fatalf("touches=%d want 1", users.touches)
 	}
 }
 
-func TestIsOnlineAndAreOnline(t *testing.T) {
+func TestOnSocketHeartbeat_RepairsMissingKey(t *testing.T) {
 	t.Parallel()
-	a := uuid.MustParse("01900000-0000-7000-8000-0000000000a1")
-	b := uuid.MustParse("01900000-0000-7000-8000-0000000000a2")
-	store := &fakeStore{counts: map[uuid.UUID]int64{a: 2}}
-	svc := NewService(store, &fakeUsers{})
+	id := uuid.MustParse("01900000-0000-7000-8000-0000000000dd")
+	store := &fakeStore{counts: map[uuid.UUID]int64{}, refreshOK: false, touchOK: true}
+	users := &fakeUsers{}
+	svc := NewService(store, users)
 
-	online, err := svc.IsOnline(context.Background(), a)
-	if err != nil || !online {
-		t.Fatalf("a online=%v err=%v", online, err)
+	svc.OnSocketHeartbeat(context.Background(), id)
+	if store.counts[id] != 1 {
+		t.Fatalf("count=%d", store.counts[id])
 	}
-	online, err = svc.IsOnline(context.Background(), b)
-	if err != nil || online {
-		t.Fatalf("b online=%v err=%v", online, err)
-	}
-	got, err := svc.AreOnline(context.Background(), []uuid.UUID{a, b})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got[a] || got[b] {
-		t.Fatalf("%v", got)
+	if users.presenceSets != 1 || !users.lastOnline {
+		t.Fatalf("presenceSets=%d lastOnline=%v", users.presenceSets, users.lastOnline)
 	}
 }
 
-func TestDecrFloorZero(t *testing.T) {
+func TestIsOnline(t *testing.T) {
 	t.Parallel()
-	id := uuid.MustParse("01900000-0000-7000-8000-0000000000dd")
-	store := &fakeStore{counts: map[uuid.UUID]int64{}}
+	a := uuid.MustParse("01900000-0000-7000-8000-0000000000a1")
+	store := &fakeStore{counts: map[uuid.UUID]int64{a: 2}}
 	svc := NewService(store, &fakeUsers{})
-	svc.OnSocketDisconnected(context.Background(), id)
-	if store.counts[id] != 0 {
-		t.Fatalf("count=%d", store.counts[id])
+	online, err := svc.IsOnline(context.Background(), a)
+	if err != nil || !online {
+		t.Fatalf("online=%v err=%v", online, err)
 	}
 }
 
 type fakeStore struct {
-	counts   map[uuid.UUID]int64
-	refreshN int
-	touchOK  bool
-	touchHit bool
+	counts    map[uuid.UUID]int64
+	refreshN  int
+	refreshOK bool
+	touchOK   bool
+	touchHit  bool
 }
 
 func (f *fakeStore) Incr(_ context.Context, userID uuid.UUID) (int64, error) {
@@ -128,21 +127,13 @@ func (f *fakeStore) Decr(_ context.Context, userID uuid.UUID) (int64, error) {
 	return f.counts[userID], nil
 }
 
-func (f *fakeStore) RefreshTTL(context.Context, uuid.UUID) error {
+func (f *fakeStore) RefreshTTL(context.Context, uuid.UUID) (bool, error) {
 	f.refreshN++
-	return nil
+	return f.refreshOK, nil
 }
 
 func (f *fakeStore) Get(_ context.Context, userID uuid.UUID) (int64, error) {
 	return f.counts[userID], nil
-}
-
-func (f *fakeStore) AreOnline(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
-	out := make(map[uuid.UUID]bool, len(userIDs))
-	for _, id := range userIDs {
-		out[id] = f.counts[id] > 0
-	}
-	return out, nil
 }
 
 func (f *fakeStore) TryMarkActivityTouch(context.Context, uuid.UUID) (bool, error) {
@@ -157,12 +148,21 @@ func (f *fakeStore) TryMarkActivityTouch(context.Context, uuid.UUID) (bool, erro
 }
 
 type fakeUsers struct {
-	touches int
-	lastAt  time.Time
+	touches      int
+	presenceSets int
+	lastAt       time.Time
+	lastOnline   bool
 }
 
 func (f *fakeUsers) TouchLastActivity(_ context.Context, _ uuid.UUID, at time.Time) error {
 	f.touches++
+	f.lastAt = at
+	return nil
+}
+
+func (f *fakeUsers) SetPresence(_ context.Context, _ uuid.UUID, online bool, at time.Time) error {
+	f.presenceSets++
+	f.lastOnline = online
 	f.lastAt = at
 	return nil
 }

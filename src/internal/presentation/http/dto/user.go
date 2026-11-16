@@ -1,10 +1,6 @@
 package dto
 
-import (
-	"github.com/google/uuid"
-
-	"mavlink-device-management-service/internal/domain/user"
-)
+import "mavlink-device-management-service/internal/domain/user"
 
 // CreateUserRequest is the create-user body. Extra fields are rejected by binding.
 type CreateUserRequest struct {
@@ -29,13 +25,8 @@ type UserResponse struct {
 // UserListResponse is a page of operators.
 type UserListResponse = PageResponse[UserResponse]
 
-// FromUser maps a domain user to the HTTP body (offline unless online is set).
+// FromUser maps a domain user to the HTTP body (online from Postgres mirror).
 func FromUser(u user.User) UserResponse {
-	return FromUserOnline(u, false)
-}
-
-// FromUserOnline maps a domain user with a live online flag from Redis presence.
-func FromUserOnline(u user.User, online bool) UserResponse {
 	return UserResponse{
 		ID:             u.ID.String(),
 		Username:       u.Username,
@@ -43,16 +34,16 @@ func FromUserOnline(u user.User, online bool) UserResponse {
 		Role:           string(u.Role),
 		Status:         string(u.Status),
 		CreatedAt:      rfc3339UTC(u.CreatedAt),
-		Online:         online,
+		Online:         u.Online,
 		LastActivityAt: rfc3339UTCPtr(u.LastActivityAt),
 	}
 }
 
-// FromUsers maps a page of users; missing online entries are false.
-func FromUsers(items []user.User, online map[uuid.UUID]bool) []UserResponse {
+// FromUsers maps a page of users to HTTP items. A nil input becomes [].
+func FromUsers(items []user.User) []UserResponse {
 	out := make([]UserResponse, 0, len(items))
 	for _, item := range items {
-		out = append(out, FromUserOnline(item, online[item.ID]))
+		out = append(out, FromUser(item))
 	}
 	return out
 }

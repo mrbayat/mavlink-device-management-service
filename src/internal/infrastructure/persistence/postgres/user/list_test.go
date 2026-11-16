@@ -26,6 +26,9 @@ func TestUserListQuery_NewestFirstAndLikeEscape(t *testing.T) {
 	if !strings.Contains(q, `fullname LIKE $`) {
 		t.Fatalf("fullname like: %s", q)
 	}
+	if strings.Contains(q, "online =") {
+		t.Fatalf("unexpected online filter: %s", q)
+	}
 	username := pg.LikeContains("a%b_c")
 	if args[2] != username {
 		t.Fatalf("username arg = %v want %q", args[2], username)
@@ -38,5 +41,20 @@ func TestUserListQuery_NewestFirstAndLikeEscape(t *testing.T) {
 	}
 	if !strings.Contains(username, `\%`) || !strings.Contains(username, `\_`) {
 		t.Fatalf("wildcards not escaped: %q", username)
+	}
+}
+
+func TestUserListQuery_OnlineFilter(t *testing.T) {
+	online := true
+	q, args := userListQuery(domuser.ListFilter{
+		Online: &online,
+		Limit:  20,
+		Offset: 0,
+	})
+	if !strings.Contains(q, "online = $1") {
+		t.Fatalf("online where: %s", q)
+	}
+	if len(args) != 3 || args[0] != true || args[1] != 20 || args[2] != 0 {
+		t.Fatalf("args = %v", args)
 	}
 }

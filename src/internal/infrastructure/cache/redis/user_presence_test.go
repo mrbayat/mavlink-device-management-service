@@ -48,7 +48,7 @@ func TestUserPresenceStore_IncrDecrFloor(t *testing.T) {
 	}
 }
 
-func TestUserPresenceStore_AreOnlineAndThrottle(t *testing.T) {
+func TestUserPresenceStore_AtomicIncrTTLAndThrottle(t *testing.T) {
 	t.Parallel()
 	mr := miniredis.RunT(t)
 	store := &UserPresenceStore{
@@ -58,19 +58,22 @@ func TestUserPresenceStore_AreOnlineAndThrottle(t *testing.T) {
 		activityTouchTTL: time.Minute,
 	}
 	a := uuid.MustParse("01900000-0000-7000-8000-0000000000a1")
-	b := uuid.MustParse("01900000-0000-7000-8000-0000000000a2")
 	ctx := context.Background()
 	if _, err := store.Incr(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	online, err := store.AreOnline(ctx, []uuid.UUID{a, b})
-	if err != nil {
-		t.Fatal(err)
+	if mr.TTL(store.key(a)) <= 0 {
+		t.Fatal("incr must set TTL atomically")
 	}
-	if !online[a] || online[b] {
-		t.Fatalf("%v", online)
+	ok, err := store.RefreshTTL(ctx, a)
+	if err != nil || !ok {
+		t.Fatalf("refresh ok=%v err=%v", ok, err)
 	}
-	ok, err := store.TryMarkActivityTouch(ctx, a)
+	ok, err = store.RefreshTTL(ctx, uuid.MustParse("01900000-0000-7000-8000-0000000000a2"))
+	if err != nil || ok {
+		t.Fatalf("missing key refresh ok=%v err=%v", ok, err)
+	}
+	ok, err = store.TryMarkActivityTouch(ctx, a)
 	if err != nil || !ok {
 		t.Fatalf("first touch ok=%v err=%v", ok, err)
 	}
