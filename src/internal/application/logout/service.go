@@ -18,11 +18,17 @@ import (
 // An already revoked family is not this error: logout can be repeated.
 var ErrSessionNotFound = errors.New("session not found")
 
+// SessionTerminator force-disconnects sockets for one auth session.
+type SessionTerminator interface {
+	DisconnectSession(ctx context.Context, userID, sessionID uuid.UUID) error
+}
+
 // Service logs one session out. The caller is already identified.
 type Service struct {
-	sessions refreshtoken.FamilyRepository
-	tx       port.Tx
-	now      func() time.Time
+	sessions   refreshtoken.FamilyRepository
+	tx         port.Tx
+	terminator SessionTerminator
+	now        func() time.Time
 }
 
 // NewService wires one-session logout.
@@ -31,6 +37,13 @@ func NewService(sessions refreshtoken.FamilyRepository, tx port.Tx) (*Service, e
 		return nil, errors.New("logout dependency is missing")
 	}
 	return &Service{sessions: sessions, tx: tx, now: func() time.Time { return time.Now().UTC() }}, nil
+}
+
+// SetSessionTerminator attaches optional socket force-disconnect after logout.
+func (s *Service) SetSessionTerminator(t SessionTerminator) {
+	if s != nil {
+		s.terminator = t
+	}
 }
 
 // Logout retires the caller's session. A session that was already logged out
@@ -60,5 +73,19 @@ func (s *Service) Logout(ctx context.Context, userID, sessionID uuid.UUID) error
 		return err
 	}
 	slog.Info("session logged out", "user_id", userID.String(), "session_id", sessionID.String())
+	s.disconnectSession(ctx, userID, sessionID)
 	return nil
+}
+
+func (s *Service) disconnectSession(ctx context.Context, userID, sessionID uuid.UUID) {
+	if s.terminator == nil {
+		return
+	}
+	if err := s.terminator.DisconnectSession(ctx, userID, sessionID); err != nil {
+		slog.Warn("socket disconnect after logout failed",
+			"user_id", userID.String(),
+			"session_id", sessionID.String(),
+			"err", err,
+		)
+	}
 }

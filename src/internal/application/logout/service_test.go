@@ -58,6 +58,51 @@ func TestLogoutRepeatAfterRevokeSucceeds(t *testing.T) {
 	}
 }
 
+func TestLogoutCallsSessionTerminatorAfterRevoke(t *testing.T) {
+	sessions := &fakeSessions{exists: true}
+	svc := newLogout(t, sessions)
+	term := &fakeTerminator{}
+	svc.SetSessionTerminator(term)
+	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
+		t.Fatal(err)
+	}
+	if term.userID != userID || term.sessionID != sessionID || term.calls != 1 {
+		t.Fatalf("terminator calls=%d user=%s session=%s", term.calls, term.userID, term.sessionID)
+	}
+}
+
+func TestLogoutNilTerminatorSafe(t *testing.T) {
+	sessions := &fakeSessions{exists: true}
+	svc := newLogout(t, sessions)
+	svc.SetSessionTerminator(nil)
+	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLogoutSkipsTerminatorWhenSessionMissing(t *testing.T) {
+	sessions := &fakeSessions{}
+	svc := newLogout(t, sessions)
+	term := &fakeTerminator{}
+	svc.SetSessionTerminator(term)
+	err := svc.Logout(context.Background(), userID, sessionID)
+	if !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("err=%v", err)
+	}
+	if term.calls != 0 {
+		t.Fatalf("terminator calls=%d", term.calls)
+	}
+}
+
+func TestLogoutTerminatorErrorDoesNotFailLogout(t *testing.T) {
+	sessions := &fakeSessions{exists: true}
+	svc := newLogout(t, sessions)
+	svc.SetSessionTerminator(&fakeTerminator{err: errors.New("disconnect failed")})
+	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
+		t.Fatalf("logout must succeed: %v", err)
+	}
+}
+
 func newLogout(t *testing.T, sessions *fakeSessions) *Service {
 	t.Helper()
 	svc, err := NewService(sessions, passTx{})
@@ -103,4 +148,18 @@ func (f *fakeSessions) RevokeByUserAndSession(_ context.Context, userID, session
 	f.revokedSession = sessionID
 	f.revokedAt = at
 	return nil
+}
+
+type fakeTerminator struct {
+	calls     int
+	userID    uuid.UUID
+	sessionID uuid.UUID
+	err       error
+}
+
+func (f *fakeTerminator) DisconnectSession(_ context.Context, userID, sessionID uuid.UUID) error {
+	f.calls++
+	f.userID = userID
+	f.sessionID = sessionID
+	return f.err
 }

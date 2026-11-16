@@ -39,7 +39,7 @@ type Options struct {
 }
 
 // New builds a Socket.IO server with Redis adapter and cookie auth middleware.
-// It does not define business events or rooms.
+// On connect, authenticated sockets join session and user rooms for force-disconnect.
 func New(opts Options) (*Server, error) {
 	path := strings.TrimSpace(opts.Config.Path)
 	if path != "/socket.io" {
@@ -110,6 +110,7 @@ func New(opts Options) (*Server, error) {
 		}
 		// Events are registered only after AccessAuth has accepted the handshake.
 		registerAuthenticatedEvents(s, presence)
+		joinPrincipalRooms(s)
 		emitClientConfig(s, heartbeatInterval)
 		if p, ok := socketPrincipal(s); ok && presence != nil {
 			presence.OnSocketConnected(context.Background(), p.UserID)

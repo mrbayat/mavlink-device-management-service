@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,14 +32,20 @@ type Policy struct {
 	LockDuration      time.Duration
 }
 
+// UserTerminator force-disconnects every socket for one user.
+type UserTerminator interface {
+	DisconnectUser(ctx context.Context, userID uuid.UUID) error
+}
+
 // Service replaces the caller's own password. The caller is already identified.
 type Service struct {
-	users    user.Repository
-	sessions refreshtoken.FamilyRepository
-	tx       port.Tx
-	hasher   auth.PasswordHasher
-	policy   Policy
-	now      func() time.Time
+	users      user.Repository
+	sessions   refreshtoken.FamilyRepository
+	tx         port.Tx
+	hasher     auth.PasswordHasher
+	policy     Policy
+	terminator UserTerminator
+	now        func() time.Time
 }
 
 // NewService wires change-password dependencies.
@@ -69,6 +76,13 @@ func NewService(
 		policy:   policy,
 		now:      func() time.Time { return time.Now().UTC() },
 	}, nil
+}
+
+// SetUserTerminator attaches optional socket force-disconnect after password change.
+func (s *Service) SetUserTerminator(t UserTerminator) {
+	if s != nil {
+		s.terminator = t
+	}
 }
 
 // ChangePassword checks oldPassword, stores a new hash, and revokes every
@@ -110,7 +124,22 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, oldPassw
 	if err != nil {
 		return err
 	}
+	if outcome == nil {
+		s.disconnectUser(ctx, userID)
+	}
 	return outcome
+}
+
+func (s *Service) disconnectUser(ctx context.Context, userID uuid.UUID) {
+	if s.terminator == nil {
+		return
+	}
+	if err := s.terminator.DisconnectUser(ctx, userID); err != nil {
+		slog.Warn("socket disconnect after password change failed",
+			"user_id", userID.String(),
+			"err", err,
+		)
+	}
 }
 
 // finishChange re-reads the user under the row lock. If password_hash changed

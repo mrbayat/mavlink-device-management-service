@@ -19,7 +19,9 @@
 | Event کلاینت→سرور | `heartbeat` |
 | Ack سرور | `{ "ok": true, "server_time": "<RFC3339 UTC>" }` |
 | بازهٔ heartbeat | از `config.heartbeat_interval_ms` بخوانید (پیش‌فرض سرور **۲۵۰۰۰** ms) |
-| Eventهای بیزینسی دیگر | فعلاً **نیست** (فقط زیرساخت + config + heartbeat + presence) |
+| Event سرور→کلاینت هنگام پایان session | `session_ended` |
+| Payloadی `session_ended` | `{ "reason": "logout" \| "password_changed" }` |
+| بعد از logout / change-password | سرور سوکت را force-disconnect می‌کند؛ کلاینت هم باید `disconnect` بزند |
 
 ---
 
@@ -130,7 +132,23 @@ export function useManagementSocket(enabled: boolean, baseURL = '') {
       const ms = Number(cfg?.heartbeat_interval_ms);
       startHeartbeatLoop(Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_HEARTBEAT_MS);
     };
-    const onDisconnect = () => setConnected(false);
+    const stopHeartbeat = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+
+    const teardown = () => {
+      stopHeartbeat();
+      setConnected(false);
+    };
+
+    const onDisconnect = () => teardown();
+    const onSessionEnded = (_payload: { reason?: string }) => {
+      // سرور قبل از force-disconnect این را می‌فرستد (logout / change-password)
+      teardown();
+    };
     const onConnectError = (err: Error) => {
       setConnected(false);
       // سرور معمولاً "unauthorized" یا "forbidden" می‌فرستد
@@ -139,15 +157,17 @@ export function useManagementSocket(enabled: boolean, baseURL = '') {
 
     socket.on('connect', onConnect);
     socket.on('config', onConfig);
+    socket.on('session_ended', onSessionEnded);
     socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
 
     socket.connect();
 
     return () => {
-      if (timer !== undefined) window.clearInterval(timer);
+      stopHeartbeat();
       socket.off('connect', onConnect);
       socket.off('config', onConfig);
+      socket.off('session_ended', onSessionEnded);
       socket.off('disconnect', onDisconnect);
       socket.off('connect_error', onConnectError);
       socket.disconnect();
@@ -174,6 +194,33 @@ function AppShell({ isLoggedIn }: { isLoggedIn: boolean }) {
   );
 }
 ```
+
+---
+
+## Logout و قطع سوکت
+
+بعد از `POST /api/management/v1/auth/logout` موفق:
+
+1. Cookieها از سمت سرور پاک می‌شوند.
+2. سرور به سوکت‌های همان session رویداد `session_ended` با `{ "reason": "logout" }` می‌فرستد و connection را force-disconnect می‌کند.
+3. کلاینت باید فوراً cleanup کند: stop heartbeat، `socket.disconnect()`، و ref را `null` کنید.
+4. `useManagementSocket(false)` (غیرفعال کردن hook با `isLoggedIn=false`) همین cleanup را انجام می‌دهد.
+
+نمونهٔ جریان logout:
+
+```ts
+async function logout(socket: Socket | null) {
+  await fetch('/api/management/v1/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  // حتی اگر سرور خودش قطع کند، کلاینت هم disconnect بزند
+  socket?.disconnect();
+  // سپس state لاگین را false کنید تا hook سوکت را mount نکند
+}
+```
+
+برای `change-password` موفق هم سرور `session_ended` با `reason: "password_changed"` می‌فرستد و **همه** سوکت‌های آن کاربر را قطع می‌کند؛ کلاینت باید دوباره login کند.
 
 ---
 
@@ -317,6 +364,9 @@ socket.on('connect_error', (err) => {
 5. طبق همان interval: `socket.timeout(5000).emit('heartbeat', cb)` و `ack.ok === true`.
 6. در List کاربران، همان کاربر `online: true` می‌شود.
 7. بستن همهٔ تب‌ها → بعد از disconnect، `online: false`.
+8. `POST /logout` → event `session_ended` (reason=`logout`) و/یا `disconnect`؛ سوکت قطع شود.
+9. بعد از logout، reconnect بدون cookie → `connect_error` با `unauthorized`.
+10. آخرین سوکت قطع‌شده → کاربر در List با `online: false`.
 
 ---
 
@@ -327,7 +377,7 @@ socket.on('connect_error', (err) => {
 - Auth با `Authorization: Bearer ...` به‌جای cookie (فعلاً فقط cookie)
 - قطع اجباری کلاینت به‌خاطر miss heartbeat
 
-اگر به event جدید نیاز دارید، با تیم بک‌اند هماهنگ کنید؛ تا آن زمان فقط `heartbeat` را پیاده کنید.
+اگر به event جدید نیاز دارید، با تیم بک‌اند هماهنگ کنید؛ تا آن زمان `config` + `heartbeat` + `session_ended` را پیاده کنید.
 
 ---
 

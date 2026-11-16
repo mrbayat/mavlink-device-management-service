@@ -86,6 +86,42 @@ func TestChangePassword_SuccessRevokesAll(t *testing.T) {
 	}
 }
 
+func TestChangePassword_CallsUserTerminatorOnSuccess(t *testing.T) {
+	account := activeUser()
+	svc := newService(t, &fakeUsers{row: account}, &fakeSessions{})
+	term := &fakeUserTerminator{}
+	svc.SetUserTerminator(term)
+	if err := svc.ChangePassword(context.Background(), account.ID, "old-secret", "new-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if term.calls != 1 || term.userID != account.ID {
+		t.Fatalf("terminator calls=%d user=%s", term.calls, term.userID)
+	}
+}
+
+func TestChangePassword_SkipsTerminatorOnWrongPassword(t *testing.T) {
+	account := activeUser()
+	svc := newService(t, &fakeUsers{row: account}, &fakeSessions{})
+	term := &fakeUserTerminator{}
+	svc.SetUserTerminator(term)
+	err := svc.ChangePassword(context.Background(), account.ID, "nope", "new-secret")
+	if !errors.Is(err, ErrCurrentPasswordInvalid) {
+		t.Fatalf("err=%v", err)
+	}
+	if term.calls != 0 {
+		t.Fatalf("terminator calls=%d", term.calls)
+	}
+}
+
+func TestChangePassword_TerminatorErrorDoesNotFailChange(t *testing.T) {
+	account := activeUser()
+	svc := newService(t, &fakeUsers{row: account}, &fakeSessions{})
+	svc.SetUserTerminator(&fakeUserTerminator{err: errors.New("disconnect failed")})
+	if err := svc.ChangePassword(context.Background(), account.ID, "old-secret", "new-secret"); err != nil {
+		t.Fatalf("change must succeed: %v", err)
+	}
+}
+
 func TestChangePassword_NotFound(t *testing.T) {
 	svc := newService(t, &fakeUsers{}, &fakeSessions{})
 	err := svc.ChangePassword(context.Background(), uuid.MustParse("01900000-0000-7000-8000-000000000099"), "old-secret", "new-secret")
@@ -195,4 +231,16 @@ func (h *fakeHasher) Compare(hash, password string) (bool, error) {
 		return password == h.password, nil
 	}
 	return hash == "hashed:"+password, nil
+}
+
+type fakeUserTerminator struct {
+	calls  int
+	userID uuid.UUID
+	err    error
+}
+
+func (f *fakeUserTerminator) DisconnectUser(_ context.Context, userID uuid.UUID) error {
+	f.calls++
+	f.userID = userID
+	return f.err
 }

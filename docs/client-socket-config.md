@@ -113,3 +113,5 @@ Ack:
 ## نکتهٔ مهم
 
 لیست کاربران (`online` / `last_activity_at`) از API خوانده می‌شود؛ سوکت فعلاً event بیزینسی جدا برای presence به کلاینت نمی‌فرستد. نقش `config` فقط تنظیم runtime کلاینت (الان: بازهٔ heartbeat) است.
+
+برای قطع سوکت بعد از logout / change-password، event `session_ended` و دستورالعمل کلاینت را در [`client-socket-io-react.md`](./client-socket-io-react.md) ببینید.
