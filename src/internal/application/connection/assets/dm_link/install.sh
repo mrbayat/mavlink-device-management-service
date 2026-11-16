@@ -161,9 +161,11 @@ validate_checksum() {
 }
 
 validate_yaml() {
-  local yaml_path
-  yaml_path="$(path_in_script_dir "${AGENT_YAML}")"
-  log INFO "validating ${AGENT_YAML}"
+  local yaml_path="${1:-}"
+  if [[ -z "${yaml_path}" ]]; then
+    yaml_path="$(path_in_script_dir "${AGENT_YAML}")"
+  fi
+  log INFO "validating ${yaml_path}"
   python3 - "${yaml_path}" <<'PY'
 import sys
 import yaml
@@ -350,10 +352,31 @@ log_serial_by_id_hint() {
   log DEBUG "serial by-id links: ${links[*]}"
 }
 
+fix_agent_yaml_owner() {
+  local yaml_path="$1"
+  if id -u "${AGENT_USER}" >/dev/null 2>&1; then
+    chown "${AGENT_USER}:${AGENT_USER}" "${yaml_path}"
+  else
+    chown root:root "${yaml_path}"
+  fi
+  chmod 0640 "${yaml_path}"
+}
+
+# Detect exactly one /dev/ttyACM*|USB*, keep link.baud from yaml, rewrite mode/device/baud.
 resolve_serial_and_rewrite_agent_yaml() {
-  local yaml_path
-  yaml_path="$(path_in_script_dir "${AGENT_YAML}")"
-  log INFO "resolving serial device from OS"
+  local yaml_path="${1:-}"
+  if [[ -z "${yaml_path}" ]]; then
+    yaml_path="$(path_in_script_dir "${AGENT_YAML}")"
+  fi
+  if [[ ! -f "${yaml_path}" ]]; then
+    die "agent yaml not found: ${yaml_path}"
+  fi
+  require_cmd python3
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+    die "python3 module 'yaml' not found (install python3-yaml)"
+  fi
+
+  log INFO "resolving serial device from OS into ${yaml_path}"
 
   local devices=()
   local line
@@ -402,7 +425,7 @@ if not isinstance(baud, int) or isinstance(baud, bool) or baud <= 0:
 
 print(baud)
 PY
-  )" || die "failed to read link.baud from ${AGENT_YAML}"
+  )" || die "failed to read link.baud from ${yaml_path}"
 
   if ! python3 - "${yaml_path}" "${detected}" "${baud}" <<'PY'
 import sys
@@ -445,11 +468,15 @@ except Exception as exc:
     sys.exit(1)
 PY
   then
-    die "failed to rewrite ${AGENT_YAML} with detected serial device"
+    die "failed to rewrite ${yaml_path} with detected serial device"
   fi
 
-  validate_yaml
-  log SUCCESS "serial configured device=${detected} baud=${baud}"
+  validate_yaml "${yaml_path}"
+  # Installed runtime config must stay readable by the agent user.
+  if [[ "${yaml_path}" == "${CONFIG_PATH}" ]]; then
+    fix_agent_yaml_owner "${yaml_path}"
+  fi
+  log SUCCESS "serial configured device=${detected} baud=${baud} path=${yaml_path}"
 }
 
 find_deb_in_dir() {
@@ -545,8 +572,15 @@ do_install() {
 do_restart() {
   require_root
   require_unit
+  if [[ ! -f "${CONFIG_PATH}" ]]; then
+    die "installed config missing: ${CONFIG_PATH}; run Install first"
+  fi
+  # Re-detect serial on every Restart so device path stays correct after replug/renumber.
+  resolve_serial_and_rewrite_agent_yaml "${CONFIG_PATH}"
   log INFO "restarting ${SERVICE_NAME}"
-  systemctl restart "${SERVICE_NAME}"
+  if ! systemctl restart "${SERVICE_NAME}"; then
+    die "systemctl restart ${SERVICE_NAME} failed; see: journalctl -u ${SERVICE_NAME} -xe"
+  fi
   systemctl --no-pager --full status "${SERVICE_NAME}" | head -n 20 || true
   log SUCCESS "restart complete"
 }

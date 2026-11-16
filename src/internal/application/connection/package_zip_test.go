@@ -131,6 +131,7 @@ func assertDMLinkInstallSerialDetect(t *testing.T, files map[string]*zip.File) {
 		"ttyUSB",
 		"serial configured",
 		"resolve_serial_and_rewrite_agent_yaml",
+		`resolve_serial_and_rewrite_agent_yaml "${CONFIG_PATH}"`,
 	} {
 		if !bytes.Contains(body, []byte(want)) {
 			t.Fatalf("%s missing serial-detect marker %q", path, want)

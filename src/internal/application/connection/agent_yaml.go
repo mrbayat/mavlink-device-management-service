@@ -14,7 +14,8 @@ import (
 const fileAgentYAML = "agent.yaml"
 
 // AgentPaths is the Linux cert layout, package serial defaults from dm_links.package_serial, and binary name pattern.
-// Mode/Device/Baud come only from Management YAML config (placeholder until install.sh rewrites device).
+// Mode/Device/Baud come only from Management YAML config (placeholder until install.sh
+// rewrites device on Install and again on Restart).
 type AgentPaths struct {
 	CAFile                string
 	CertFile              string
