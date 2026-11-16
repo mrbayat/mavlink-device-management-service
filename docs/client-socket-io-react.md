@@ -2,6 +2,8 @@
 
 این سند برای تیم فرانت (React) است. هدف: بعد از login موفق، به سوکت Management وصل شوید، `heartbeat` بزنید، و وضعیت `online` اپراتور درست بماند.
 
+برای handoff کوتاه فقط دربارهٔ event `config`، ببینید: [`client-socket-config.md`](./client-socket-config.md).
+
 ---
 
 ## خلاصهٔ سریع
