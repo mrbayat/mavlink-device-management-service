@@ -71,3 +71,23 @@ func TestValidate_SocketDisabledSkipsPathKey(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidate_SocketUserPresenceRedisTTLTooShort(t *testing.T) {
+	t.Parallel()
+	cfg := minimalValidConfig()
+	cfg.Socket.Enabled = true
+	cfg.Socket.Path = "/socket.io"
+	cfg.Socket.Adapter.Key = "mavlink-management-socket.io"
+	cfg.Socket.UserPresence = SocketUserPresenceConfig{
+		RedisKeyPrefix:        "user:presence:",
+		RedisTTL:              mustDuration("30s"),
+		ActivityTouchInterval: mustDuration("5m"),
+	}
+	err := cfg.Validate("local")
+	if err == nil {
+		t.Fatal("expected validation error")
+	}
+	if !strings.Contains(err.Error(), "socket.user_presence.redis_ttl") {
+		t.Fatalf("got %q", err)
+	}
+}

@@ -57,4 +57,28 @@ func TestUserListQuery_OnlineFilter(t *testing.T) {
 	if len(args) != 3 || args[0] != true || args[1] != 20 || args[2] != 0 {
 		t.Fatalf("args = %v", args)
 	}
+
+	off := false
+	q, args = userListQuery(domuser.ListFilter{Online: &off, Limit: 5, Offset: 10})
+	if !strings.Contains(q, "online = $1") {
+		t.Fatalf("online=false where: %s", q)
+	}
+	if len(args) != 3 || args[0] != false || args[1] != 5 || args[2] != 10 {
+		t.Fatalf("args = %v", args)
+	}
+}
+
+func TestUserColumns_IncludePresenceFields(t *testing.T) {
+	if !strings.Contains(userColumns, "last_activity_at") {
+		t.Fatalf("missing last_activity_at in %q", userColumns)
+	}
+	if !strings.Contains(userColumns, "online") {
+		t.Fatalf("missing online in %q", userColumns)
+	}
+	if !strings.Contains(sqlUserSetPresence, "online = $2") || !strings.Contains(sqlUserSetPresence, "last_activity_at = $3") {
+		t.Fatalf("SetPresence sql drifted: %s", sqlUserSetPresence)
+	}
+	if !strings.Contains(sqlUserInsert, "$14") {
+		t.Fatalf("insert must bind online as $14: %s", sqlUserInsert)
+	}
 }

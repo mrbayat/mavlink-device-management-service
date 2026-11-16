@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -338,8 +339,12 @@ func TestUsersList_InvalidQuery(t *testing.T) {
 }
 
 func TestUsersList_OnlineQuery(t *testing.T) {
+	at := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
 	online := operatorUser(uuid.MustParse("01900000-0000-7000-8000-0000000000aa"), user.RoleAdmin, user.StatusActive)
+	online.Username = "ada"
+	online.Fullname = "Ada"
 	online.Online = true
+	online.LastActivityAt = &at
 	users := &authUsers{list: []user.User{online}}
 	w := getUsers(t, newUsersHandler(t, users), "/users?online=true", superadminPrincipal())
 	if w.Code != http.StatusOK {
@@ -347,6 +352,21 @@ func TestUsersList_OnlineQuery(t *testing.T) {
 	}
 	if users.lastList == nil || users.lastList.Online == nil || !*users.lastList.Online {
 		t.Fatalf("lastList = %+v", users.lastList)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("items=%v", body["items"])
+	}
+	first, _ := items[0].(map[string]any)
+	if first["online"] != true {
+		t.Fatalf("online=%v", first["online"])
+	}
+	if first["last_activity_at"] != "2026-11-16T10:00:00Z" {
+		t.Fatalf("last_activity_at=%v", first["last_activity_at"])
 	}
 }
 

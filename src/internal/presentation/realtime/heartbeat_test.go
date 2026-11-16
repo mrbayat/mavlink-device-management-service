@@ -102,6 +102,26 @@ func TestHandleHeartbeat_WithoutPrincipalNoSuccessAck(t *testing.T) {
 	}
 }
 
+func TestHandleHeartbeat_NilPresenceStillAcks(t *testing.T) {
+	t.Parallel()
+	s := socketio.MakeSocket()
+	setSocketPrincipal(s, middleware.Principal{
+		UserID: uuid.MustParse("01900000-0000-7000-8000-0000000000bb"),
+		Role:   user.RoleAdmin,
+	})
+	called := false
+	ack := func(args []any, err error) {
+		called = true
+		if err != nil || len(args) != 1 {
+			t.Fatalf("args=%v err=%v", args, err)
+		}
+	}
+	handleHeartbeat(s, nil, time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC), ack)
+	if !called {
+		t.Fatal("expected ack even when presence is nil")
+	}
+}
+
 type fakePresence struct {
 	heartbeat int
 }

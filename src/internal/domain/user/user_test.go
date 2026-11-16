@@ -73,6 +73,12 @@ func TestNew_NormalizesUsername(t *testing.T) {
 	if !got.CreatedAt.Equal(got.UpdatedAt) || got.CreatedAt.Location() != time.UTC {
 		t.Fatalf("timestamps: %+v", got)
 	}
+	if got.Online {
+		t.Fatal("new user must default online=false")
+	}
+	if got.LastActivityAt != nil {
+		t.Fatal("new user must default last_activity_at=nil")
+	}
 }
 
 func TestNormalizeUsername(t *testing.T) {
