@@ -29,8 +29,35 @@ func TestValidate_SocketEnabledOK(t *testing.T) {
 	cfg.Socket.Enabled = true
 	cfg.Socket.Path = "/socket.io"
 	cfg.Socket.Adapter.Key = "mavlink-management-socket.io"
+	cfg.Socket.UserPresence = SocketUserPresenceConfig{
+		RedisKeyPrefix:        "user:presence:",
+		RedisTTL:              mustDuration("90s"),
+		ActivityTouchInterval: mustDuration("5m"),
+	}
 	if err := cfg.Validate("local"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestValidate_SocketEnabledRequiresUserPresence(t *testing.T) {
+	t.Parallel()
+	cfg := minimalValidConfig()
+	cfg.Socket.Enabled = true
+	cfg.Socket.Path = "/socket.io"
+	cfg.Socket.Adapter.Key = "mavlink-management-socket.io"
+	err := cfg.Validate("local")
+	if err == nil {
+		t.Fatal("expected validation error")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"socket.user_presence.redis_key_prefix",
+		"socket.user_presence.redis_ttl",
+		"socket.user_presence.activity_touch_interval",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("missing %s in %q", want, msg)
+		}
 	}
 }
 

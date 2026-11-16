@@ -1,7 +1,7 @@
 package user
 
 const userColumns = `id, username, password_hash, fullname, role, status,
-	created_at, updated_at, created_by, updated_by, failed_attempts, locked_until`
+	created_at, updated_at, created_by, updated_by, failed_attempts, locked_until, last_activity_at`
 
 const (
 	sqlUserInsert = `
@@ -9,7 +9,7 @@ INSERT INTO users (
 	` + userColumns + `
 ) VALUES (
 	$1, $2, $3, $4, $5, $6,
-	$7, $8, $9, $10, $11, $12
+	$7, $8, $9, $10, $11, $12, $13
 )`
 
 	sqlUserUpdate = `
@@ -21,6 +21,11 @@ SET password_hash = $2,
 	updated_by = $6,
 	failed_attempts = $7,
 	locked_until = $8
+WHERE id = $1`
+
+	sqlUserTouchLastActivity = `
+UPDATE users
+SET last_activity_at = $2
 WHERE id = $1`
 
 	sqlUserGet = `

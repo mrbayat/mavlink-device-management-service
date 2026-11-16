@@ -217,6 +217,7 @@ func (f *fakeUsers) Update(_ context.Context, u user.User) error {
 	return nil
 }
 func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) { return nil, 0, nil }
+func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error    { return nil }
 
 // hashFlipUsers returns one hash before the row lock and another after, so
 // Login must re-compare instead of trusting the unlocked match.
@@ -241,6 +242,9 @@ func (f *hashFlipUsers) Update(_ context.Context, u user.User) error {
 }
 func (f *hashFlipUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) {
 	return nil, 0, nil
+}
+func (f *hashFlipUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error {
+	return nil
 }
 
 type fakeTokens struct {

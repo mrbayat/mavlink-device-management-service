@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"mavlink-device-management-service/internal/domain"
 	domuser "mavlink-device-management-service/internal/domain/user"
+	pg "mavlink-device-management-service/internal/infrastructure/persistence/postgres"
 )
 
 // UserRepository is the PostgreSQL domuser.Repository.
@@ -39,11 +40,24 @@ func (r *UserRepository) Insert(ctx context.Context, u domuser.User) error {
 		u.UpdatedBy,
 		u.FailedAttempts,
 		u.LockedUntil,
+		u.LastActivityAt,
 	)
 	if pg.IsUniqueViolation(err) {
 		return domain.ErrUsernameConflict
 	}
 	return err
+}
+
+// TouchLastActivity updates only last_activity_at for socket presence durability.
+func (r *UserRepository) TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error {
+	tag, err := r.pool.Exec(ctx, sqlUserTouchLastActivity, id, at.UTC())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrUserNotFound
+	}
+	return nil
 }
 
 // Update stores status and login-lock fields. The trigger refreshes updated_at.
@@ -150,11 +164,13 @@ func scanUserRow(row pg.RowScanner) (domuser.User, error) {
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Fullname, &u.Role, &u.Status,
 		&u.CreatedAt, &u.UpdatedAt, &u.CreatedBy, &u.UpdatedBy, &u.FailedAttempts, &u.LockedUntil,
+		&u.LastActivityAt,
 	); err != nil {
 		return domuser.User{}, err
 	}
 	u.CreatedAt = u.CreatedAt.UTC()
 	u.UpdatedAt = u.UpdatedAt.UTC()
 	u.LockedUntil = pg.UTCPtr(u.LockedUntil)
+	u.LastActivityAt = pg.UTCPtr(u.LastActivityAt)
 	return u, nil
 }

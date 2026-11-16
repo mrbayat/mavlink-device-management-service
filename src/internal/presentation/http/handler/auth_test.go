@@ -332,6 +332,7 @@ func (f *authUsers) List(context.Context, user.ListFilter) ([]user.User, int, er
 	out := make([]user.User, 0, len(f.list))
 	return append(out, f.list...), len(f.list), nil
 }
+func (f *authUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }
 
 type authTokens struct{}
 

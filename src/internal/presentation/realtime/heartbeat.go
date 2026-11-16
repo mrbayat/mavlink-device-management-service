@@ -1,6 +1,7 @@
 package realtime
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -26,23 +27,27 @@ func NewHeartbeatAck(now time.Time) HeartbeatAck {
 
 // registerAuthenticatedEvents attaches event listeners that require Principal.
 // Call only from the authenticated connection path (after AccessAuth).
-func registerAuthenticatedEvents(s *socketio.Socket) {
-	s.On(EventHeartbeat, bindHeartbeat(s))
+func registerAuthenticatedEvents(s *socketio.Socket, presence Presence) {
+	s.On(EventHeartbeat, bindHeartbeat(s, presence))
 }
 
-func bindHeartbeat(s *socketio.Socket) func(...any) {
+func bindHeartbeat(s *socketio.Socket, presence Presence) func(...any) {
 	return func(args ...any) {
-		handleHeartbeat(s, time.Now().UTC(), args...)
+		handleHeartbeat(s, presence, time.Now().UTC(), args...)
 	}
 }
 
 // handleHeartbeat acknowledges only when the socket carries an authenticated Principal.
-// Missing Principal yields no successful ok:true ack (and no business side effects).
-func handleHeartbeat(s *socketio.Socket, now time.Time, args ...any) {
+// Missing Principal yields no successful ok:true ack (and no presence side effects).
+func handleHeartbeat(s *socketio.Socket, presence Presence, now time.Time, args ...any) {
 	ack, _ := extractAck(args)
-	if _, ok := socketPrincipal(s); !ok {
+	p, ok := socketPrincipal(s)
+	if !ok {
 		slog.Debug("socket heartbeat rejected", "reason", "unauthenticated")
 		return
+	}
+	if presence != nil {
+		presence.OnSocketHeartbeat(context.Background(), p.UserID)
 	}
 	if ack == nil {
 		return

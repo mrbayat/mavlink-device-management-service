@@ -34,6 +34,10 @@ socket:
   path: "/socket.io"
   adapter:
     key: "mavlink-management-socket.io"
+  user_presence:
+    redis_key_prefix: "user:presence:"
+    redis_ttl: 90s
+    activity_touch_interval: 5m
 
 software_packages:
   max_upload_bytes: 10485760

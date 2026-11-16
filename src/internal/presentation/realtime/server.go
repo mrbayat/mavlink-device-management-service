@@ -26,6 +26,7 @@ type Server struct {
 	pub         *goredis.Client
 	sub         *goredis.Client
 	cancelRedis context.CancelFunc
+	presence    Presence
 }
 
 // Options wires auth and Redis for the Socket.IO server.
@@ -34,6 +35,7 @@ type Options struct {
 	RedisOpts  *goredis.Options
 	Codec      auth.TokenCodec
 	CookieName string
+	Presence   Presence
 }
 
 // New builds a Socket.IO server with Redis adapter and cookie auth middleware.
@@ -96,6 +98,7 @@ func New(opts Options) (*Server, error) {
 
 	io := socketio.NewServer(nil, serverOpts)
 	io.Use(AccessAuth(opts.Codec, cookieName, user.RoleAdmin, user.RoleSuperadmin))
+	presence := opts.Presence
 	io.On("connection", func(args ...any) {
 		if len(args) == 0 {
 			return
@@ -105,7 +108,15 @@ func New(opts Options) (*Server, error) {
 			return
 		}
 		// Events are registered only after AccessAuth has accepted the handshake.
-		registerAuthenticatedEvents(s)
+		registerAuthenticatedEvents(s, presence)
+		if p, ok := socketPrincipal(s); ok && presence != nil {
+			presence.OnSocketConnected(context.Background(), p.UserID)
+		}
+		s.On("disconnect", func(...any) {
+			if p, ok := socketPrincipal(s); ok && presence != nil {
+				presence.OnSocketDisconnected(context.Background(), p.UserID)
+			}
+		})
 	})
 
 	return &Server{
@@ -115,6 +126,7 @@ func New(opts Options) (*Server, error) {
 		pub:         pub,
 		sub:         sub,
 		cancelRedis: cancel,
+		presence:    presence,
 	}, nil
 }
 

@@ -17,12 +17,15 @@ func TestList_NewestFirst(t *testing.T) {
 	older := sampleUser("01900000-0000-7000-8000-0000000000aa", "ada", user.RoleAdmin, user.StatusActive, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	newer := sampleUser("01900000-0000-7000-8000-0000000000bb", "root", user.RoleSuperadmin, user.StatusActive, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 	svc := newService(t, &fakeUsers{rows: []user.User{newer, older}})
-	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, online, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got[0].Username != "root" || got[1].Username != "ada" {
 		t.Fatalf("got = %+v", usernames(got))
+	}
+	if online[got[0].ID] || online[got[1].ID] {
+		t.Fatalf("expected offline without OnlineSource, got %#v", online)
 	}
 }
 
@@ -32,7 +35,7 @@ func TestList_RoleAndStatusExact(t *testing.T) {
 	inactive := sampleUser("01900000-0000-7000-8000-0000000000cc", "old", user.RoleAdmin, user.StatusInactive, time.Now().UTC())
 	fake := &fakeUsers{rows: []user.User{admin, super, inactive}}
 	svc := newService(t, fake)
-	_, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Role: "ADMIN", Status: "ACTIVE"})
+	_, _, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Role: "ADMIN", Status: "ACTIVE"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +49,7 @@ func TestList_AdminSeesSuperadmin(t *testing.T) {
 	super := sampleUser("01900000-0000-7000-8000-0000000000bb", "root", user.RoleSuperadmin, user.StatusActive, time.Now().UTC())
 	fake := &fakeUsers{rows: []user.User{admin, super}}
 	svc := newService(t, fake)
-	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, _, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +65,7 @@ func TestList_UsernameLowercasedContains(t *testing.T) {
 	rows := []user.User{sampleUser("01900000-0000-7000-8000-0000000000aa", "ada.ops", user.RoleAdmin, user.StatusActive, time.Now().UTC())}
 	fake := &fakeUsers{rows: rows}
 	svc := newService(t, fake)
-	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Username: "  Ada  "})
+	got, _, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20, Username: "  Ada  "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +91,7 @@ func TestList_InvalidFilters(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := svc.List(context.Background(), tc.in)
+			_, _, _, err := svc.List(context.Background(), tc.in)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v want %v", err, tc.want)
 			}
@@ -98,7 +101,7 @@ func TestList_InvalidFilters(t *testing.T) {
 
 func TestList_Empty(t *testing.T) {
 	svc := newService(t, &fakeUsers{})
-	got, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	got, online, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,15 +111,53 @@ func TestList_Empty(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("got = %+v", got)
 	}
+	if len(online) != 0 {
+		t.Fatalf("online = %#v", online)
+	}
+}
+
+func TestList_OnlineFromSource(t *testing.T) {
+	u := sampleUser("01900000-0000-7000-8000-0000000000aa", "ada", user.RoleAdmin, user.StatusActive, time.Now().UTC())
+	svc := newServiceWithOnline(t, &fakeUsers{rows: []user.User{u}}, &fakeOnline{
+		flags: map[uuid.UUID]bool{u.ID: true},
+	})
+	_, online, _, err := svc.List(context.Background(), ListInput{Page: 1, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !online[u.ID] {
+		t.Fatalf("online=%v", online)
+	}
 }
 
 func newService(t *testing.T, users *fakeUsers) *Service {
 	t.Helper()
-	svc, err := NewService(users)
+	return newServiceWithOnline(t, users, nil)
+}
+
+func newServiceWithOnline(t *testing.T, users *fakeUsers, online OnlineSource) *Service {
+	t.Helper()
+	svc, err := NewService(users, online)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return svc
+}
+
+type fakeOnline struct {
+	flags map[uuid.UUID]bool
+	err   error
+}
+
+func (f *fakeOnline) AreOnline(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := make(map[uuid.UUID]bool, len(userIDs))
+	for _, id := range userIDs {
+		out[id] = f.flags[id]
+	}
+	return out, nil
 }
 
 func sampleUser(id, name string, role user.Role, status user.Status, created time.Time) user.User {
@@ -160,3 +201,4 @@ func (f *fakeUsers) List(_ context.Context, filter user.ListFilter) ([]user.User
 	out := make([]user.User, 0, len(f.rows))
 	return append(out, f.rows...), len(f.rows), nil
 }
+func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }

@@ -201,7 +201,7 @@ func TestUsersCreate_AdminCreatesAdmin(t *testing.T) {
 	if body["username"] != "ada" || body["fullname"] != "Ada Lovelace" || body["role"] != "ADMIN" || body["status"] != "ACTIVE" {
 		t.Fatalf("body=%v", body)
 	}
-	if body["id"] == nil || body["created_at"] == nil || len(body) != 6 {
+	if body["id"] == nil || body["created_at"] == nil || body["online"] != false || body["last_activity_at"] != nil || len(body) != 8 {
 		t.Fatalf("body=%v", body)
 	}
 	if users.inserted == nil {
@@ -301,6 +301,12 @@ func TestUsersList_AdminSeesSuperadminWithoutHash(t *testing.T) {
 	}
 	if _, ok := first["password"]; ok {
 		t.Fatal("password leaked")
+	}
+	if first["online"] != false {
+		t.Fatalf("online=%v", first["online"])
+	}
+	if _, ok := first["last_activity_at"]; !ok {
+		t.Fatal("missing last_activity_at")
 	}
 }
 
@@ -425,7 +431,7 @@ func mustCreateService(t *testing.T, users *authUsers) *appcreateuser.Service {
 
 func mustListService(t *testing.T, users *authUsers) *applistusers.Service {
 	t.Helper()
-	svc, err := applistusers.NewService(users)
+	svc, err := applistusers.NewService(users, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

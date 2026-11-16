@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // maxSoftwarePackageUploadBytes is the hard ceiling for package uploads (10 MiB).
@@ -35,14 +36,22 @@ type Config struct {
 
 // SocketConfig toggles the Socket.IO endpoint on the Management HTTP server.
 type SocketConfig struct {
-	Enabled bool                `yaml:"enabled"`
-	Path    string              `yaml:"path"`
-	Adapter SocketAdapterConfig `yaml:"adapter"`
+	Enabled      bool                      `yaml:"enabled"`
+	Path         string                    `yaml:"path"`
+	Adapter      SocketAdapterConfig       `yaml:"adapter"`
+	UserPresence SocketUserPresenceConfig  `yaml:"user_presence"`
 }
 
 // SocketAdapterConfig is Redis pub/sub adapter settings for multi-instance Socket.IO.
 type SocketAdapterConfig struct {
 	Key string `yaml:"key"`
+}
+
+// SocketUserPresenceConfig is Redis-backed operator online presence and activity touch.
+type SocketUserPresenceConfig struct {
+	RedisKeyPrefix        string   `yaml:"redis_key_prefix"`
+	RedisTTL              Duration `yaml:"redis_ttl"`
+	ActivityTouchInterval Duration `yaml:"activity_touch_interval"`
 }
 
 // SchedulerConfig tunes the in-process job poll loop.
@@ -371,6 +380,12 @@ func (c *Config) Validate(env string) error {
 			v.add("socket.path must be %q when socket.enabled is true, got %q", "/socket.io", c.Socket.Path)
 		}
 		v.requireString("socket.adapter.key", c.Socket.Adapter.Key)
+		v.requireString("socket.user_presence.redis_key_prefix", c.Socket.UserPresence.RedisKeyPrefix)
+		v.requireDuration("socket.user_presence.redis_ttl", c.Socket.UserPresence.RedisTTL)
+		v.requireDuration("socket.user_presence.activity_touch_interval", c.Socket.UserPresence.ActivityTouchInterval)
+		if c.Socket.UserPresence.RedisTTL.Duration() > 0 && c.Socket.UserPresence.RedisTTL.Duration() < 60*time.Second {
+			v.add("socket.user_presence.redis_ttl must be >= 60s when socket.enabled is true, got %s", c.Socket.UserPresence.RedisTTL.Duration())
+		}
 	}
 
 	if c.List.DefaultPage < 1 {

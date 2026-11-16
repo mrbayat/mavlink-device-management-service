@@ -1,6 +1,7 @@
 package realtime
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -62,9 +63,13 @@ func TestHandleHeartbeat_WithPrincipalAcks(t *testing.T) {
 			t.Fatalf("ack err=%v", err)
 		}
 	}
-	handleHeartbeat(s, now, ack)
+	presence := &fakePresence{}
+	handleHeartbeat(s, presence, now, ack)
 	if !called {
 		t.Fatal("expected ack")
+	}
+	if presence.heartbeat != 1 {
+		t.Fatalf("presence heartbeat calls=%d", presence.heartbeat)
 	}
 	if len(got) != 1 {
 		t.Fatalf("ack args=%v", got)
@@ -87,10 +92,24 @@ func TestHandleHeartbeat_WithoutPrincipalNoSuccessAck(t *testing.T) {
 			}
 		}
 	}
-	handleHeartbeat(s, time.Now().UTC(), ack)
+	presence := &fakePresence{}
+	handleHeartbeat(s, presence, time.Now().UTC(), ack)
 	if called {
 		t.Fatal("must not invoke success ack without principal")
 	}
+	if presence.heartbeat != 0 {
+		t.Fatal("presence must not run without principal")
+	}
+}
+
+type fakePresence struct {
+	heartbeat int
+}
+
+func (f *fakePresence) OnSocketConnected(context.Context, uuid.UUID)    {}
+func (f *fakePresence) OnSocketDisconnected(context.Context, uuid.UUID) {}
+func (f *fakePresence) OnSocketHeartbeat(context.Context, uuid.UUID) {
+	f.heartbeat++
 }
 
 func TestRegisterAuthenticatedEvents_ProductionPath(t *testing.T) {

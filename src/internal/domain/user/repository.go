@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -28,4 +29,6 @@ type Repository interface {
 	GetByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	Update(ctx context.Context, u User) error
 	List(ctx context.Context, filter ListFilter) ([]User, int, error)
+	// TouchLastActivity sets last_activity_at without changing other user fields.
+	TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error
 }

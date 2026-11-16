@@ -53,8 +53,9 @@ type User struct {
 	UpdatedAt      time.Time
 	CreatedBy      uuid.UUID
 	UpdatedBy      uuid.UUID
-	FailedAttempts int
-	LockedUntil    *time.Time
+	FailedAttempts  int
+	LockedUntil     *time.Time
+	LastActivityAt  *time.Time
 }
 
 // New builds an active user with a UUIDv7 id.
