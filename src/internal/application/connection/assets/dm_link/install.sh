@@ -17,6 +17,8 @@ CA_PEM="ca.pem"
 CLIENT_PEM="client.pem"
 CLIENT_KEY="client.key"
 LOG_PREFIX="[mavlink-device-agent-install]"
+# Must be global: EXIT traps must not rely on function-locals under `set -u`.
+INSTALL_TMPDIR=""
 
 c_reset="" c_info="" c_ok="" c_warn="" c_err="" c_dbg=""
 if [[ -t 2 ]]; then
@@ -479,6 +481,22 @@ PY
   log SUCCESS "serial configured device=${detected} baud=${baud} path=${yaml_path}"
 }
 
+log_extracted_tree() {
+  local dir="$1"
+  local listing
+  listing="$(find "${dir}" -mindepth 1 2>/dev/null | sed "s|^${dir}/||" | sort | head -n 50 || true)"
+  if [[ -z "${listing}" ]]; then
+    log WARNING "extract directory is empty: ${dir}"
+    return 0
+  fi
+  log WARNING "extracted contents (first 50 paths):"
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    log WARNING "  ${line}"
+  done <<<"${listing}"
+}
+
+# Prints the absolute .deb path on success. Returns non-zero on failure (does not exit).
 find_deb_in_dir() {
   local dir="$1"
   local matches=()
@@ -492,10 +510,12 @@ find_deb_in_dir() {
   done < <(find "${dir}" -type f -name '*.deb' -print0 2>/dev/null)
 
   if [[ "${#matches[@]}" -eq 0 ]]; then
-    die "no .deb found inside agent zip after extract"
+    log_extracted_tree "${dir}"
+    return 1
   fi
   if [[ "${#matches[@]}" -gt 1 ]]; then
-    die "expected exactly one .deb inside agent zip; found ${#matches[@]}"
+    log ERROR "expected exactly one .deb inside agent zip; found ${#matches[@]}: ${matches[*]}"
+    return 1
   fi
   printf '%s' "${matches[0]}"
 }
@@ -533,20 +553,24 @@ do_install() {
   # Final device comes from the Pi OS; package yaml only carries config defaults.
   resolve_serial_and_rewrite_agent_yaml
 
-  local tmp
-  tmp="$(mktemp -d /tmp/mavlink-device-agent-install.XXXXXX)"
-  cleanup() {
-    rm -rf "${tmp}"
+  cleanup_install_tmp() {
+    if [[ -n "${INSTALL_TMPDIR}" && -d "${INSTALL_TMPDIR}" ]]; then
+      rm -rf "${INSTALL_TMPDIR}"
+    fi
+    INSTALL_TMPDIR=""
   }
-  trap cleanup EXIT
+  trap cleanup_install_tmp EXIT
 
-  log INFO "extracting $(basename "${zip_path}")"
-  if ! unzip -q "${zip_path}" -d "${tmp}"; then
+  INSTALL_TMPDIR="$(mktemp -d /tmp/mavlink-device-agent-install.XXXXXX)"
+  log INFO "extracting $(basename "${zip_path}") into ${INSTALL_TMPDIR}"
+  if ! unzip -q "${zip_path}" -d "${INSTALL_TMPDIR}"; then
     die "failed to extract $(basename "${zip_path}")"
   fi
 
-  local deb
-  deb="$(find_deb_in_dir "${tmp}")"
+  local deb=""
+  if ! deb="$(find_deb_in_dir "${INSTALL_TMPDIR}")"; then
+    die "no .deb found inside $(basename "${zip_path}") after extract; upload a zip that contains exactly one .deb"
+  fi
   log INFO "installing package: $(basename "${deb}")"
   if ! dpkg -i "${deb}"; then
     die "dpkg -i failed for $(basename "${deb}")"
@@ -566,7 +590,7 @@ do_install() {
   systemctl --no-pager --full status "${SERVICE_NAME}" | head -n 20 || true
   log SUCCESS "Install complete"
   trap - EXIT
-  cleanup
+  cleanup_install_tmp
 }
 
 do_restart() {
