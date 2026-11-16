@@ -17,7 +17,7 @@ import (
 // and stores the Principal on the socket for authenticated event handlers.
 func AccessAuth(codec auth.TokenCodec, cookieName string, roles ...user.Role) socketio.NamespaceMiddleware {
 	if len(roles) == 0 {
-		roles = []user.Role{user.RoleAdmin, user.RoleSuperadmin}
+		roles = []user.Role{user.RoleAdmin, user.RoleSuperadmin, user.RoleOperator}
 	}
 	return func(s *socketio.Socket, next func(*socketio.ExtendedError)) {
 		p, err := AuthenticateRequest(handshakeRequest(s), codec, cookieName, time.Now().UTC(), roles...)

@@ -19,6 +19,7 @@ import (
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
+	applistroles "mavlink-device-management-service/internal/application/listroles"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
 	"mavlink-device-management-service/internal/config"
@@ -56,9 +57,16 @@ func TestDrones_AdminAllowed(t *testing.T) {
 }
 
 func TestDrones_ForbiddenRole(t *testing.T) {
-	w := serve(t, testEngine(t, user.Role("OPERATOR")), http.MethodGet, "/api/management/v1/drones", nil, "ok")
+	w := serve(t, testEngine(t, user.Role("VIEWER")), http.MethodGet, "/api/management/v1/drones", nil, "ok")
 	if w.Code != http.StatusForbidden || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestDrones_OperatorAllowed(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleOperator), http.MethodGet, "/api/management/v1/drones", nil, "ok")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }
 
@@ -177,6 +185,13 @@ func TestSystemSettingsMaterial_NoCookie(t *testing.T) {
 
 func TestDroneTypes_NoCookie(t *testing.T) {
 	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/drone-types", nil, "")
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestRoles_NoCookie(t *testing.T) {
+	w := serve(t, testEngine(t, user.RoleAdmin), http.MethodGet, "/api/management/v1/roles", nil, "")
 	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
@@ -392,6 +407,24 @@ func TestConnectionsDeactivate_NoCookie(t *testing.T) {
 	}
 }
 
+func mustRolesHandler(t *testing.T) *handler.Roles {
+	t.Helper()
+	svc, err := applistroles.NewService(memRouterRoles{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler.NewRoles(svc, response.New())
+}
+
+type memRouterRoles struct{}
+
+func (memRouterRoles) ListAssignable(context.Context) ([]user.CatalogRole, error) {
+	return []user.CatalogRole{
+		{Name: user.RoleAdmin, Description: "Admin role", Assignable: true},
+		{Name: user.RoleOperator, Description: "Operator role", Assignable: true},
+	}, nil
+}
+
 func testEngine(t *testing.T, role user.Role) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -412,6 +445,7 @@ func testEngine(t *testing.T, role user.Role) *gin.Engine {
 		SoftwarePackages: handler.NewSoftwarePackages(pkgSvc, response.New(), listCfg),
 		SystemSettings:   handler.NewSystemSettings(appsystemsettings.NewService(memSystemSettings{}, stubSettingsCipher{}), response.New()),
 		DroneTypes:       handler.NewDroneTypes(appdronetype.NewService(memRouterDroneTypes{}), response.New()),
+		Roles:            mustRolesHandler(t),
 		Drones:           handler.NewDrones(appdrone.NewService(memRouterDrones{}, memRouterDroneTypes{}), response.New(), listCfg),
 		DMLinks: handler.NewDMLinks(appdmlink.NewService(
 			memRouterDMLinks{},

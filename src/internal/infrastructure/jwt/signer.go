@@ -57,8 +57,8 @@ func (s *Signer) Sign(claims auth.TokenClaims) (string, error) {
 	if claims.Use != auth.TokenUseAccess && claims.Use != auth.TokenUseRefresh {
 		return "", fmt.Errorf("token use %q is not allowed", claims.Use)
 	}
-	if claims.Role != user.RoleSuperadmin && claims.Role != user.RoleAdmin {
-		return "", errors.New("token role must be SUPERADMIN or ADMIN")
+	if !claims.Role.Valid() {
+		return "", errors.New("token role must be SUPERADMIN, ADMIN, or OPERATOR")
 	}
 	if claims.Subject == uuid.Nil || claims.SessionID == uuid.Nil || claims.JTI == uuid.Nil {
 		return "", errors.New("token subject, session, and jti are required")

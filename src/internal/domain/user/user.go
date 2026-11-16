@@ -25,12 +25,14 @@ const (
 // SuperadminID is the seeded SUPERADMIN row. It is not domain.LegacySystemActorID.
 var SuperadminID = uuid.MustParse("01900000-0000-7000-8000-000000000002")
 
-// Role is SUPERADMIN or ADMIN.
+// Role is SUPERADMIN, ADMIN, or OPERATOR.
+// SUPERADMIN is seeded by migration and is not offered in the assignable catalog.
 type Role string
 
 const (
 	RoleSuperadmin Role = "SUPERADMIN"
 	RoleAdmin      Role = "ADMIN"
+	RoleOperator   Role = "OPERATOR"
 )
 
 // Status is ACTIVE or INACTIVE. INACTIVE does not free the username.
@@ -168,11 +170,19 @@ func (u User) IsLocked(now time.Time) bool {
 }
 
 func parseRole(role Role) (Role, error) {
-	switch role {
-	case RoleSuperadmin, RoleAdmin:
+	if role.Valid() {
 		return role, nil
+	}
+	return "", domain.ErrInvalidUserRole
+}
+
+// Valid reports whether role is a known management role.
+func (r Role) Valid() bool {
+	switch r {
+	case RoleSuperadmin, RoleAdmin, RoleOperator:
+		return true
 	default:
-		return "", domain.ErrInvalidUserRole
+		return false
 	}
 }
 

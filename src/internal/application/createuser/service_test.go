@@ -80,6 +80,18 @@ func TestCreate_UsernameConflict(t *testing.T) {
 	}
 }
 
+func TestCreate_AdminCreatesOperator(t *testing.T) {
+	users := &fakeUsers{}
+	svc := newService(t, users)
+	got, err := svc.Create(context.Background(), actorID, user.RoleAdmin, "ops", "secret-pass", "Ops User", user.RoleOperator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Role != user.RoleOperator {
+		t.Fatalf("role=%s", got.Role)
+	}
+}
+
 func TestCreate_InvalidFields(t *testing.T) {
 	svc := newService(t, &fakeUsers{})
 	cases := []struct {
@@ -96,7 +108,7 @@ func TestCreate_InvalidFields(t *testing.T) {
 		{"password_long", actorID, "ada", strings.Repeat("x", 129), "Ada", user.RoleAdmin, domain.ErrInvalidPassword},
 		{"username", actorID, "---", "secret-pass", "Ada", user.RoleAdmin, domain.ErrInvalidUsername},
 		{"fullname", actorID, "ada", "secret-pass", "  ", user.RoleAdmin, domain.ErrInvalidFullname},
-		{"role", actorID, "ada", "secret-pass", "Ada", "OPERATOR", domain.ErrInvalidUserRole},
+		{"role", actorID, "ada", "secret-pass", "Ada", "VIEWER", domain.ErrInvalidUserRole},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,9 +151,11 @@ func (f *fakeUsers) GetByUsername(context.Context, string) (user.User, error) {
 func (f *fakeUsers) GetByIDForUpdate(context.Context, uuid.UUID) (user.User, error) {
 	return user.User{}, domain.ErrUserNotFound
 }
-func (f *fakeUsers) Update(context.Context, user.User) error                    { return nil }
-func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) { return nil, 0, nil }
-func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error    { return nil }
+func (f *fakeUsers) Update(context.Context, user.User) error { return nil }
+func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) {
+	return nil, 0, nil
+}
+func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *fakeUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }
 
 type fakeHasher struct{}

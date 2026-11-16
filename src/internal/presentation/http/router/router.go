@@ -19,6 +19,7 @@ type Handlers struct {
 	SoftwarePackages *handler.SoftwarePackages
 	SystemSettings   *handler.SystemSettings
 	DroneTypes       *handler.DroneTypes
+	Roles            *handler.Roles
 	Drones           *handler.Drones
 	DMLinks          *handler.DMLinks
 	GCSControllers   *handler.GCSControllers
@@ -47,7 +48,7 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 
 	operator := []gin.HandlerFunc{
 		middleware.RequireAccess(access.Codec, access.CookieName),
-		middleware.RequireRoles(user.RoleAdmin, user.RoleSuperadmin),
+		middleware.RequireRoles(user.RoleAdmin, user.RoleSuperadmin, user.RoleOperator),
 	}
 
 	if h.Auth != nil {
@@ -97,6 +98,10 @@ func New(h Handlers, runMode string, access Access) *gin.Engine {
 	if h.DroneTypes != nil {
 		g := r.Group("/api/management/v1/drone-types", operator...)
 		g.GET("", h.DroneTypes.List)
+	}
+	if h.Roles != nil {
+		g := r.Group("/api/management/v1/roles", operator...)
+		g.GET("", h.Roles.List)
 	}
 	if h.Drones != nil {
 		g := r.Group("/api/management/v1/drones", operator...)

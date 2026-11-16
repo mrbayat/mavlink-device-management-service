@@ -251,7 +251,7 @@ func TestUsersCreate_InvalidFields(t *testing.T) {
 		`{"username":"---","password":"secret-pass","fullname":"Ada","role":"ADMIN"}`,
 		`{"username":"ada","password":"","fullname":"Ada","role":"ADMIN"}`,
 		`{"username":"ada","password":"secret-pass","fullname":"","role":"ADMIN"}`,
-		`{"username":"ada","password":"secret-pass","fullname":"Ada","role":"OPERATOR"}`,
+		`{"username":"ada","password":"secret-pass","fullname":"Ada","role":"VIEWER"}`,
 	}
 	for _, body := range cases {
 		w := postCreateUser(t, newUsersHandler(t, &authUsers{}), body, superadminPrincipal())

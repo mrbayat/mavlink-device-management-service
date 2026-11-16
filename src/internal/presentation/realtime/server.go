@@ -97,7 +97,7 @@ func New(opts Options) (*Server, error) {
 	})
 
 	io := socketio.NewServer(nil, serverOpts)
-	io.Use(AccessAuth(opts.Codec, cookieName, user.RoleAdmin, user.RoleSuperadmin))
+	io.Use(AccessAuth(opts.Codec, cookieName, user.RoleAdmin, user.RoleSuperadmin, user.RoleOperator))
 	presence := opts.Presence
 	heartbeatInterval := opts.Config.HeartbeatInterval.Duration()
 	io.On("connection", func(args ...any) {

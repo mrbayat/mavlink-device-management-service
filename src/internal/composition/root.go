@@ -16,17 +16,18 @@ import (
 	appdrone "mavlink-device-management-service/internal/application/drone"
 	appdronetype "mavlink-device-management-service/internal/application/dronetype"
 	appgcscontroller "mavlink-device-management-service/internal/application/gcscontroller"
+	applistroles "mavlink-device-management-service/internal/application/listroles"
 	applistusers "mavlink-device-management-service/internal/application/listusers"
 	applogout "mavlink-device-management-service/internal/application/logout"
 	apppolicy "mavlink-device-management-service/internal/application/policy"
 	apppresence "mavlink-device-management-service/internal/application/presence"
-	appuserpresence "mavlink-device-management-service/internal/application/userpresence"
 	apprefresh "mavlink-device-management-service/internal/application/refresh"
 	apprunner "mavlink-device-management-service/internal/application/runner"
 	appscheduler "mavlink-device-management-service/internal/application/scheduler"
 	appsetpassword "mavlink-device-management-service/internal/application/setpassword"
 	appsoftwarepackage "mavlink-device-management-service/internal/application/softwarepackage"
 	appsystemsettings "mavlink-device-management-service/internal/application/systemsettings"
+	appuserpresence "mavlink-device-management-service/internal/application/userpresence"
 	appuserstatus "mavlink-device-management-service/internal/application/userstatus"
 	"mavlink-device-management-service/internal/config"
 	domjob "mavlink-device-management-service/internal/domain/job"
@@ -55,6 +56,7 @@ import (
 	pgsoftwarepackage "mavlink-device-management-service/internal/infrastructure/persistence/postgres/software_package"
 	pgsystemsettings "mavlink-device-management-service/internal/infrastructure/persistence/postgres/system_settings"
 	pguser "mavlink-device-management-service/internal/infrastructure/persistence/postgres/user"
+	pguserrole "mavlink-device-management-service/internal/infrastructure/persistence/postgres/user_role"
 	"mavlink-device-management-service/internal/infrastructure/scheduling"
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
@@ -122,6 +124,12 @@ func Build(cfg *config.Config) (*Root, error) {
 	systemSettings := handler.NewSystemSettings(settingsSvc, resp)
 	droneTypeRepo := pgdronetype.NewDroneTypeRepository(r.pg)
 	droneTypes := handler.NewDroneTypes(appdronetype.NewService(droneTypeRepo), resp)
+	roleListSvc, err := applistroles.NewService(pguserrole.NewUserRoleRepository(r.pg))
+	if err != nil {
+		r.CloseInfra()
+		return nil, r.fail("list roles", err)
+	}
+	roles := handler.NewRoles(roleListSvc, resp)
 	droneRepo := pgdrone.NewDroneRepository(r.pg)
 	drones := handler.NewDrones(appdrone.NewService(droneRepo, droneTypeRepo), resp, cfg.List)
 	identifierCounters := pgidentifiercounter.NewIdentifierCounterRepository(r.pg)
@@ -208,6 +216,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		SoftwarePackages: softwarePackages,
 		SystemSettings:   systemSettings,
 		DroneTypes:       droneTypes,
+		Roles:            roles,
 		Drones:           drones,
 		DMLinks:          dmLinks,
 		GCSControllers:   gcsControllers,
