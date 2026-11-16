@@ -17,19 +17,9 @@ type Client struct {
 
 // Open builds a client and pings it. It does not write business keys.
 func Open(cfg *config.Config) (*Client, error) {
-	db, err := strconv.Atoi(cfg.Secrets.RedisDB)
+	opts, err := Options(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("REDIS_DB: %w", err)
-	}
-	opts := &goredis.Options{
-		Addr:         cfg.Secrets.RedisHost + ":" + cfg.Secrets.RedisPort,
-		Password:     cfg.Secrets.RedisPassword,
-		DB:           db,
-		DialTimeout:  cfg.Redis.DialTimeout.Duration(),
-		ReadTimeout:  cfg.Redis.ReadTimeout.Duration(),
-		WriteTimeout: cfg.Redis.WriteTimeout.Duration(),
-		PoolSize:     cfg.Redis.PoolSize,
-		MaxRetries:   cfg.Redis.MaxRetries,
+		return nil, err
 	}
 	c := goredis.NewClient(opts)
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Redis.DialTimeout.Duration())
@@ -39,6 +29,32 @@ func Open(cfg *config.Config) (*Client, error) {
 		return nil, err
 	}
 	return &Client{inner: c}, nil
+}
+
+// Options builds go-redis options from service config (same host/port/password/DB).
+func Options(cfg *config.Config) (*goredis.Options, error) {
+	db, err := strconv.Atoi(cfg.Secrets.RedisDB)
+	if err != nil {
+		return nil, fmt.Errorf("REDIS_DB: %w", err)
+	}
+	return &goredis.Options{
+		Addr:         cfg.Secrets.RedisHost + ":" + cfg.Secrets.RedisPort,
+		Password:     cfg.Secrets.RedisPassword,
+		DB:           db,
+		DialTimeout:  cfg.Redis.DialTimeout.Duration(),
+		ReadTimeout:  cfg.Redis.ReadTimeout.Duration(),
+		WriteTimeout: cfg.Redis.WriteTimeout.Duration(),
+		PoolSize:     cfg.Redis.PoolSize,
+		MaxRetries:   cfg.Redis.MaxRetries,
+	}, nil
+}
+
+// GoRedis returns the underlying go-redis client for adapters that need it.
+func (c *Client) GoRedis() *goredis.Client {
+	if c == nil {
+		return nil
+	}
+	return c.inner
 }
 
 // Close drops the client.

@@ -58,6 +58,7 @@ import (
 	"mavlink-device-management-service/internal/presentation/http/handler"
 	"mavlink-device-management-service/internal/presentation/http/response"
 	"mavlink-device-management-service/internal/presentation/http/router"
+	"mavlink-device-management-service/internal/presentation/realtime"
 	"mavlink-device-management-service/pkg/instanceid"
 )
 
@@ -73,6 +74,7 @@ type Root struct {
 	producer         *kafka.Producer
 	relay            *outbox.Relay
 	presenceConsumer *kafka.Consumer
+	socket           *realtime.Server
 
 	schedulerCancel context.CancelFunc
 	schedulerDone   chan struct{}
@@ -196,25 +198,52 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.CloseInfra()
 		return nil, err
 	}
-	r.Server = &http.Server{
-		Addr: fmt.Sprintf(":%d", cfg.Server.InternalPort),
-		Handler: router.New(router.Handlers{
-			Health:           handler.NewHealth(r.pg.Ping, resp),
-			Certs:            certs,
-			Policy:           policy,
-			Auth:             authHandler,
-			Users:            usersHandler,
-			SoftwarePackages: softwarePackages,
-			SystemSettings:   systemSettings,
-			DroneTypes:       droneTypes,
-			Drones:           drones,
-			DMLinks:          dmLinks,
-			GCSControllers:   gcsControllers,
-			Connections:      connections,
-		}, cfg.Server.RunMode, router.Access{
+	ginEngine := router.New(router.Handlers{
+		Health:           handler.NewHealth(r.pg.Ping, resp),
+		Certs:            certs,
+		Policy:           policy,
+		Auth:             authHandler,
+		Users:            usersHandler,
+		SoftwarePackages: softwarePackages,
+		SystemSettings:   systemSettings,
+		DroneTypes:       droneTypes,
+		Drones:           drones,
+		DMLinks:          dmLinks,
+		GCSControllers:   gcsControllers,
+		Connections:      connections,
+	}, cfg.Server.RunMode, router.Access{
+		Codec:      codec,
+		CookieName: cfg.Auth.Cookie.AccessName,
+	})
+
+	httpHandler := http.Handler(ginEngine)
+	if cfg.Socket.Enabled {
+		redisOpts, err := realtime.RedisOptionsFromConfig(cfg)
+		if err != nil {
+			r.CloseInfra()
+			return nil, r.fail("socket redis options", err)
+		}
+		sock, err := realtime.New(realtime.Options{
+			Config:     cfg.Socket,
+			RedisOpts:  redisOpts,
 			Codec:      codec,
 			CookieName: cfg.Auth.Cookie.AccessName,
-		}),
+		})
+		if err != nil {
+			r.CloseInfra()
+			return nil, r.fail("socket", err)
+		}
+		r.socket = sock
+		mux := http.NewServeMux()
+		mux.Handle(sock.Path()+"/", sock.Handler())
+		mux.Handle("/", ginEngine)
+		httpHandler = mux
+		slog.Info("socket.io enabled", "path", sock.Path())
+	}
+
+	r.Server = &http.Server{
+		Addr:    fmt.Sprintf(":%d", cfg.Server.InternalPort),
+		Handler: httpHandler,
 	}
 	return r, nil
 }
@@ -479,7 +508,7 @@ func (r *Root) startScheduler() error {
 	return nil
 }
 
-// CloseInfra stops the scheduler first, then presence/relay, Kafka, Redis, and the pool.
+// CloseInfra stops the scheduler first, then socket, presence/relay, Kafka, Redis, and the pool.
 func (r *Root) CloseInfra() {
 	if r.schedulerCancel != nil {
 		r.schedulerCancel()
@@ -488,6 +517,10 @@ func (r *Root) CloseInfra() {
 			<-r.schedulerDone
 			r.schedulerDone = nil
 		}
+	}
+	if r.socket != nil {
+		_ = r.socket.Close()
+		r.socket = nil
 	}
 	if r.presenceConsumer != nil {
 		_ = r.presenceConsumer.Close()

@@ -19,42 +19,60 @@ var (
 	ErrForbidden = errors.New("forbidden")
 )
 
+// AuthenticateAccessCookie parses the access cookie into a Principal.
+// Authorization headers are ignored. Missing/invalid cookies return ErrAccessRequired.
+func AuthenticateAccessCookie(r *http.Request, codec auth.TokenCodec, cookieName string, now time.Time) (Principal, error) {
+	if r == nil || codec == nil {
+		return Principal{}, ErrAccessRequired
+	}
+	cookie, err := r.Cookie(cookieName)
+	if err != nil || cookie == nil || cookie.Value == "" {
+		return Principal{}, ErrAccessRequired
+	}
+	claims, err := codec.ParseAccess(cookie.Value, now.UTC())
+	if err != nil || claims.Subject == uuid.Nil {
+		return Principal{}, ErrAccessRequired
+	}
+	return Principal{
+		UserID:    claims.Subject,
+		Role:      claims.Role,
+		SessionID: claims.SessionID,
+	}, nil
+}
+
+// AuthorizeRoles returns ErrForbidden when p.Role is not in roles.
+func AuthorizeRoles(p Principal, roles ...user.Role) error {
+	for _, role := range roles {
+		if p.Role == role {
+			return nil
+		}
+	}
+	return ErrForbidden
+}
+
 // RequireAccess authenticates the access cookie and stores a Principal.
 // Authorization headers are ignored.
 func RequireAccess(codec auth.TokenCodec, cookieName string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		compact, _ := c.Cookie(cookieName)
-		if compact == "" {
+		p, err := AuthenticateAccessCookie(c.Request, codec, cookieName, time.Now().UTC())
+		if err != nil {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
-		claims, err := codec.ParseAccess(compact, time.Now().UTC())
-		if err != nil || claims.Subject == uuid.Nil {
-			c.AbortWithStatus(http.StatusUnauthorized)
-			return
-		}
-		c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), Principal{
-			UserID:    claims.Subject,
-			Role:      claims.Role,
-			SessionID: claims.SessionID,
-		}))
+		c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), p))
 		c.Next()
 	}
 }
 
 // RequireRoles must run after RequireAccess.
 func RequireRoles(roles ...user.Role) gin.HandlerFunc {
-	allowed := make(map[user.Role]struct{}, len(roles))
-	for _, role := range roles {
-		allowed[role] = struct{}{}
-	}
 	return func(c *gin.Context) {
 		p, ok := PrincipalFrom(c.Request.Context())
 		if !ok {
 			c.AbortWithStatus(http.StatusInternalServerError)
 			return
 		}
-		if _, ok := allowed[p.Role]; !ok {
+		if err := AuthorizeRoles(p, roles...); err != nil {
 			c.AbortWithStatus(http.StatusForbidden)
 			return
 		}

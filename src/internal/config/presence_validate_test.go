@@ -119,6 +119,11 @@ func minimalValidConfig() *Config {
 				Baud:   115200,
 			},
 		},
+		Socket: SocketConfig{
+			Enabled: false,
+			Path:    "/socket.io",
+			Adapter: SocketAdapterConfig{Key: "mavlink-management-socket.io"},
+		},
 		Auth: AuthConfig{
 			Password: AuthPasswordConfig{
 				MaxLength: 128,

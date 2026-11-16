@@ -1,4 +1,4 @@
-FROM registry.hamdocker.ir/matfa/docker-images/golang:1.25.0 AS builder
+FROM registry.hamdocker.ir/matfa/docker-images/golang:1.26.0 AS builder
 
 RUN apt-get update && apt-get install -y git ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
 

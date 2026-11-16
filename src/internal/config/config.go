@@ -29,7 +29,20 @@ type Config struct {
 	SoftwarePackages   SoftwarePackagesConfig   `yaml:"software_packages"`
 	ConnectionPackages ConnectionPackagesConfig `yaml:"connection_packages"`
 	DMLinks            DMLinksConfig            `yaml:"dm_links"`
+	Socket             SocketConfig             `yaml:"socket"`
 	Secrets            Secrets                  `yaml:"-"`
+}
+
+// SocketConfig toggles the Socket.IO endpoint on the Management HTTP server.
+type SocketConfig struct {
+	Enabled bool                `yaml:"enabled"`
+	Path    string              `yaml:"path"`
+	Adapter SocketAdapterConfig `yaml:"adapter"`
+}
+
+// SocketAdapterConfig is Redis pub/sub adapter settings for multi-instance Socket.IO.
+type SocketAdapterConfig struct {
+	Key string `yaml:"key"`
 }
 
 // SchedulerConfig tunes the in-process job poll loop.
@@ -350,6 +363,14 @@ func (c *Config) Validate(env string) error {
 	v.requireString("dm_links.package_serial.device", c.DMLinks.PackageSerial.Device)
 	if c.DMLinks.PackageSerial.Baud < 1 || c.DMLinks.PackageSerial.Baud > 4_000_000 {
 		v.add("dm_links.package_serial.baud must be between 1 and 4000000, got %d", c.DMLinks.PackageSerial.Baud)
+	}
+
+	if c.Socket.Enabled {
+		path := strings.TrimSpace(c.Socket.Path)
+		if path != "/socket.io" {
+			v.add("socket.path must be %q when socket.enabled is true, got %q", "/socket.io", c.Socket.Path)
+		}
+		v.requireString("socket.adapter.key", c.Socket.Adapter.Key)
 	}
 
 	if c.List.DefaultPage < 1 {
