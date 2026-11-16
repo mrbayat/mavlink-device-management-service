@@ -36,10 +36,6 @@ func TestUserPresenceStore_IncrDecrFloor(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("incr2 n=%d err=%v", n, err)
 	}
-	got, err := store.Get(ctx, id)
-	if err != nil || got != 2 {
-		t.Fatalf("get=%d err=%v", got, err)
-	}
 	n, err = store.Decr(ctx, id)
 	if err != nil || n != 1 {
 		t.Fatalf("decr1 n=%d err=%v", n, err)
@@ -51,10 +47,6 @@ func TestUserPresenceStore_IncrDecrFloor(t *testing.T) {
 	n, err = store.Decr(ctx, id)
 	if err != nil || n != 0 {
 		t.Fatalf("decr missing n=%d err=%v", n, err)
-	}
-	got, err = store.Get(ctx, id)
-	if err != nil || got != 0 {
-		t.Fatalf("get=%d err=%v", got, err)
 	}
 }
 
@@ -84,28 +76,6 @@ func TestUserPresenceStore_AtomicIncrTTLAndThrottle(t *testing.T) {
 	ok, err = store.TryMarkActivityTouch(ctx, a)
 	if err != nil || ok {
 		t.Fatalf("throttled ok=%v err=%v", ok, err)
-	}
-}
-
-func TestUserPresenceStore_AreOnline(t *testing.T) {
-	t.Parallel()
-	_, store := newTestPresenceStore(t, 90*time.Second, time.Minute)
-	a := uuid.MustParse("01900000-0000-7000-8000-0000000000b1")
-	b := uuid.MustParse("01900000-0000-7000-8000-0000000000b2")
-	ctx := context.Background()
-	if _, err := store.Incr(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	online, err := store.AreOnline(ctx, []uuid.UUID{a, b})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !online[a] || online[b] {
-		t.Fatalf("%v", online)
-	}
-	empty, err := store.AreOnline(ctx, nil)
-	if err != nil || len(empty) != 0 {
-		t.Fatalf("empty=%v err=%v", empty, err)
 	}
 }
 

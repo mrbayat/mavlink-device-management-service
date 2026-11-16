@@ -5,7 +5,6 @@ type Status string
 
 const (
 	StatusActive    Status = "ACTIVE"
-	StatusPaused    Status = "PAUSED"
 	StatusCompleted Status = "COMPLETED"
 	StatusDisabled  Status = "DISABLED"
 )

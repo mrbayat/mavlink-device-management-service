@@ -13,8 +13,3 @@ export function missingId() {
 export function uniqueToken() {
   return `it${Date.now().toString(36)}${randomBytes(5).toString('hex')}`;
 }
-
-/** Response timestamps are RFC3339 at second precision. */
-export function toRfc3339Seconds(date) {
-  return `${date.toISOString().slice(0, 19)}Z`;
-}

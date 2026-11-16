@@ -5,12 +5,7 @@ import { dmLinkScope } from './dm-link-fixtures.js';
 import { droneScope } from './drone-fixtures.js';
 import { gcsControllerScope } from './gcs-controller-fixtures.js';
 
-export {
-  missingId as missingConnectionId,
-  RFC3339_UTC_RE,
-  uniqueToken,
-  UUID_RE,
-} from './fixtures.js';
+export { RFC3339_UTC_RE, UUID_RE } from './fixtures.js';
 
 async function removeConnections(ids) {
   if (ids.length === 0) return;

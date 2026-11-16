@@ -25,9 +25,6 @@ type RouterPublicationItemResponse struct {
 	UpdatedAt   string  `json:"updated_at"`
 }
 
-// RouterPublicationListResponse is a page of publications.
-type RouterPublicationListResponse = PageResponse[RouterPublicationItemResponse]
-
 // RouterPublicationDetailResponse is one publication including the stored snapshot JSON.
 type RouterPublicationDetailResponse struct {
 	RouterPublicationItemResponse

@@ -22,9 +22,6 @@ type UserResponse struct {
 	LastActivityAt *string `json:"last_activity_at"`
 }
 
-// UserListResponse is a page of operators.
-type UserListResponse = PageResponse[UserResponse]
-
 // FromUser maps a domain user to the HTTP body (online from Postgres mirror).
 func FromUser(u user.User) UserResponse {
 	return UserResponse{

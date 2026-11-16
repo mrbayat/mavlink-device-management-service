@@ -2,13 +2,7 @@ import { hardDeleteDMLinks, optionalDb } from './db.js';
 import { uniqueToken } from './fixtures.js';
 import { dmLinkApi } from './dm-link-client.js';
 
-export {
-  FINGERPRINT_RE,
-  missingId as missingDMLinkId,
-  RFC3339_UTC_RE,
-  uniqueToken,
-  UUID_RE,
-} from './fixtures.js';
+export { FINGERPRINT_RE, RFC3339_UTC_RE, UUID_RE } from './fixtures.js';
 
 async function removeDMLinks(ids) {
   if (ids.length === 0) return;

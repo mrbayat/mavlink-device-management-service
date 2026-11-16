@@ -13,7 +13,6 @@ type CounterStore interface {
 	Incr(ctx context.Context, userID uuid.UUID) (int64, error)
 	Decr(ctx context.Context, userID uuid.UUID) (int64, error)
 	RefreshTTL(ctx context.Context, userID uuid.UUID) (bool, error)
-	Get(ctx context.Context, userID uuid.UUID) (int64, error)
 	TryMarkActivityTouch(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
@@ -91,18 +90,6 @@ func (s *Service) OnSocketHeartbeat(ctx context.Context, userID uuid.UUID) {
 	if marked {
 		s.touch(ctx, userID)
 	}
-}
-
-// IsOnline reports whether the Redis counter is positive (live sockets).
-func (s *Service) IsOnline(ctx context.Context, userID uuid.UUID) (bool, error) {
-	if s == nil || s.store == nil || userID == uuid.Nil {
-		return false, nil
-	}
-	n, err := s.store.Get(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
 }
 
 func (s *Service) repairMissingCounter(ctx context.Context, userID uuid.UUID) {

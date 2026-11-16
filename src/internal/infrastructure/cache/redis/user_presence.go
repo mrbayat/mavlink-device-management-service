@@ -120,54 +120,6 @@ func (s *UserPresenceStore) Decr(ctx context.Context, userID uuid.UUID) (int64, 
 	}
 }
 
-// Get returns the live socket count (0 if missing).
-func (s *UserPresenceStore) Get(ctx context.Context, userID uuid.UUID) (int64, error) {
-	if err := s.validate(); err != nil {
-		return 0, err
-	}
-	n, err := s.redis.Get(ctx, s.key(userID)).Int64()
-	if err == goredis.Nil {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("user presence get: %w", err)
-	}
-	if n < 0 {
-		return 0, nil
-	}
-	return n, nil
-}
-
-// AreOnline reports online status for each id (missing/error keys → false in map).
-func (s *UserPresenceStore) AreOnline(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
-	out := make(map[uuid.UUID]bool, len(userIDs))
-	if len(userIDs) == 0 {
-		return out, nil
-	}
-	if err := s.validate(); err != nil {
-		return nil, err
-	}
-	keys := make([]string, len(userIDs))
-	for i, id := range userIDs {
-		keys[i] = s.key(id)
-		out[id] = false
-	}
-	vals, err := s.redis.MGet(ctx, keys...).Result()
-	if err != nil {
-		return nil, fmt.Errorf("user presence mget: %w", err)
-	}
-	for i, v := range vals {
-		if v == nil {
-			continue
-		}
-		n, convErr := strconv.ParseInt(fmt.Sprint(v), 10, 64)
-		if convErr == nil && n > 0 {
-			out[userIDs[i]] = true
-		}
-	}
-	return out, nil
-}
-
 // TryMarkActivityTouch sets a short-lived throttle key. true means caller should touch Postgres.
 func (s *UserPresenceStore) TryMarkActivityTouch(ctx context.Context, userID uuid.UUID) (bool, error) {
 	if s.activityTouchTTL <= 0 {

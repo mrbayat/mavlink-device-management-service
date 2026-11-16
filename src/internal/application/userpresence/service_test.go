@@ -97,26 +97,6 @@ func TestOnSocketHeartbeat_RepairsMissingKey(t *testing.T) {
 	}
 }
 
-func TestIsOnline(t *testing.T) {
-	t.Parallel()
-	a := uuid.MustParse("01900000-0000-7000-8000-0000000000a1")
-	b := uuid.MustParse("01900000-0000-7000-8000-0000000000a2")
-	store := &fakeStore{counts: map[uuid.UUID]int64{a: 2}}
-	svc := NewService(store, &fakeUsers{})
-	online, err := svc.IsOnline(context.Background(), a)
-	if err != nil || !online {
-		t.Fatalf("a online=%v err=%v", online, err)
-	}
-	online, err = svc.IsOnline(context.Background(), b)
-	if err != nil || online {
-		t.Fatalf("b online=%v err=%v", online, err)
-	}
-	online, err = svc.IsOnline(context.Background(), uuid.Nil)
-	if err != nil || online {
-		t.Fatalf("nil id online=%v err=%v", online, err)
-	}
-}
-
 func TestOnSocketConnected_NilGuardsAndStoreError(t *testing.T) {
 	t.Parallel()
 	users := &fakeUsers{}
@@ -204,10 +184,6 @@ func (f *fakeStore) Decr(_ context.Context, userID uuid.UUID) (int64, error) {
 func (f *fakeStore) RefreshTTL(context.Context, uuid.UUID) (bool, error) {
 	f.refreshN++
 	return f.refreshOK, nil
-}
-
-func (f *fakeStore) Get(_ context.Context, userID uuid.UUID) (int64, error) {
-	return f.counts[userID], nil
 }
 
 func (f *fakeStore) TryMarkActivityTouch(context.Context, uuid.UUID) (bool, error) {

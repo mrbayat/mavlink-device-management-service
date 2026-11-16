@@ -2,13 +2,7 @@ import { hardDeleteGCSControllers, optionalDb } from './db.js';
 import { uniqueToken } from './fixtures.js';
 import { gcsControllerApi } from './gcs-controller-client.js';
 
-export {
-  FINGERPRINT_RE,
-  missingId as missingGCSControllerId,
-  RFC3339_UTC_RE,
-  uniqueToken,
-  UUID_RE,
-} from './fixtures.js';
+export { FINGERPRINT_RE, RFC3339_UTC_RE, UUID_RE } from './fixtures.js';
 
 async function removeGCSControllers(ids) {
   if (ids.length === 0) return;
