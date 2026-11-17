@@ -19,16 +19,34 @@ type Service struct {
 	rows   port.PresenceConnectionRepository
 	status port.PresenceEndpointStatusRepository
 	tx     port.Tx
+	notify *deviceNotifier
 }
 
-// NewService wires inbox, connection/status repositories, and transactions.
+// NewService wires inbox, connection/status repositories, endpoint lookups, and transactions.
+// dmLinks and gcs may be nil; then device broadcasts are skipped (cannot resolve display info).
 func NewService(
 	inbox port.PresenceEventInbox,
 	rows port.PresenceConnectionRepository,
 	status port.PresenceEndpointStatusRepository,
 	tx port.Tx,
+	dmLinks port.DMLinkRepository,
+	gcs port.GCSControllerRepository,
 ) *Service {
-	return &Service{inbox: inbox, rows: rows, status: status, tx: tx}
+	return &Service{
+		inbox:  inbox,
+		rows:   rows,
+		status: status,
+		tx:     tx,
+		notify: &deviceNotifier{dmLinks: dmLinks, gcs: gcs},
+	}
+}
+
+// SetDeviceConnectionBroadcaster attaches optional socket broadcast (may be nil).
+func (s *Service) SetDeviceConnectionBroadcaster(b DeviceConnectionBroadcaster) {
+	if s == nil {
+		return
+	}
+	s.notify.setBroadcaster(b)
 }
 
 // HandleKafkaValue parses one Kafka value and applies it. Returns nil when the
@@ -58,7 +76,8 @@ func (s *Service) HandleKafkaValue(ctx context.Context, value []byte) error {
 
 // ApplyConnected opens a presence interval, reconciling any prior open row for the endpoint.
 func (s *Service) ApplyConnected(ctx context.Context, ev dompresence.Parsed) error {
-	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+	var opened bool
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		inserted, err := s.inbox.TryInsert(ctx, ev.EventID, time.Now().UTC())
 		if err != nil {
 			return err
@@ -92,13 +111,26 @@ func (s *Service) ApplyConnected(ctx context.Context, ev dompresence.Parsed) err
 		}); err != nil {
 			return err
 		}
-		return s.status.MarkOnline(ctx, ev.EndpointType, ev.EndpointID, ev.SessionID, ev.RouterInstanceID, ev.At)
+		if err := s.status.MarkOnline(ctx, ev.EndpointType, ev.EndpointID, ev.SessionID, ev.RouterInstanceID, ev.At); err != nil {
+			return err
+		}
+		opened = true
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if opened {
+		s.notify.notify(ctx, ev.EndpointType, ev.EndpointID, DeviceStatusConnected)
+	}
+	return nil
 }
 
 // ApplyDisconnected closes the interval identified by session_id when still open.
 func (s *Service) ApplyDisconnected(ctx context.Context, ev dompresence.Parsed) error {
-	return s.tx.WithTx(ctx, func(ctx context.Context) error {
+	var notifyType string
+	var notifyID uuid.UUID
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		inserted, err := s.inbox.TryInsert(ctx, ev.EventID, time.Now().UTC())
 		if err != nil {
 			return err
@@ -119,7 +151,7 @@ func (s *Service) ApplyDisconnected(ctx context.Context, ev dompresence.Parsed) 
 		if err := s.rows.Close(ctx, ev.SessionID, ev.At, ev.Reason, ev.EventID); err != nil {
 			return err
 		}
-		return s.status.MarkOfflineIfSession(
+		applied, err := s.status.MarkOfflineIfSession(
 			ctx,
 			got.EndpointType,
 			got.EndpointID,
@@ -128,5 +160,20 @@ func (s *Service) ApplyDisconnected(ctx context.Context, ev dompresence.Parsed) 
 			ev.At,
 			ev.Reason,
 		)
+		if err != nil {
+			return err
+		}
+		if applied {
+			notifyType = got.EndpointType
+			notifyID = got.EndpointID
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if notifyID != uuid.Nil {
+		s.notify.notify(ctx, notifyType, notifyID, DeviceStatusDisconnected)
+	}
+	return nil
 }

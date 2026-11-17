@@ -166,7 +166,7 @@ func (r *PresenceEndpointStatusRepository) MarkOfflineIfSession(
 	endpointID, sessionID, routerInstanceID uuid.UUID,
 	disconnectedAt time.Time,
 	reason string,
-) error {
+) (bool, error) {
 	now := time.Now().UTC()
 	reasonCopy := reason
 	status := dompresence.EndpointStatus{
@@ -180,9 +180,9 @@ func (r *PresenceEndpointStatusRepository) MarkOfflineIfSession(
 		UpdatedAt:            now,
 	}
 	if err := status.Validate(); err != nil {
-		return err
+		return false, err
 	}
-	_, err := r.pool.Exec(ctx, sqlPresenceEndpointStatusMarkOfflineIfSession,
+	tag, err := r.pool.Exec(ctx, sqlPresenceEndpointStatusMarkOfflineIfSession,
 		endpointType,
 		endpointID,
 		routerInstanceID,
@@ -191,7 +191,10 @@ func (r *PresenceEndpointStatusRepository) MarkOfflineIfSession(
 		now,
 		sessionID,
 	)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }

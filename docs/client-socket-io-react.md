@@ -4,6 +4,10 @@
 
 برای handoff کوتاه فقط دربارهٔ event `config`، ببینید: [`client-socket-config.md`](./client-socket-config.md).
 
+برای handoff کوتاه logout و قطع سوکت، ببینید: [`client-socket-logout.md`](./client-socket-logout.md).
+
+برای handoff وصل/قطع device (`device_connection`)، ببینید: [`client-socket-device-connection.md`](./client-socket-device-connection.md).
+
 ---
 
 ## خلاصهٔ سریع
@@ -22,6 +26,9 @@
 | Event سرور→کلاینت هنگام پایان session | `session_ended` |
 | Payloadی `session_ended` | `{ "reason": "logout" \| "password_changed" }` |
 | بعد از logout / change-password | سرور سوکت را force-disconnect می‌کند؛ کلاینت هم باید `disconnect` بزند |
+| Room خودکار device | `device_presence` |
+| Event سرور→کلاینت وصل/قطع device | `device_connection` |
+| Payloadی `device_connection` | `{ "device_type", "status", "id", "device_info" }` |
 
 ---
 

@@ -77,6 +77,8 @@ type Root struct {
 	producer         *kafka.Producer
 	relay            *outbox.Relay
 	presenceConsumer *kafka.Consumer
+	presenceSvc      *apppresence.Service
+	staleRecovery    *apppresence.StaleRecovery
 	socket           *realtime.Server
 
 	schedulerCancel context.CancelFunc
@@ -248,6 +250,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.socket = sock
 		auth.logout.SetSessionTerminator(sock)
 		auth.changePassword.SetUserTerminator(sock)
+		r.wireDeviceConnectionBroadcaster(sock)
 		mux := http.NewServeMux()
 		mux.Handle(sock.Path()+"/", sock.Handler())
 		mux.Handle("/", ginEngine)
@@ -446,6 +449,18 @@ func (r *Root) startRelay(repo port.OutboxRepository, pubs port.PolicyRepository
 	return nil
 }
 
+func (r *Root) wireDeviceConnectionBroadcaster(sock *realtime.Server) {
+	if sock == nil {
+		return
+	}
+	if r.presenceSvc != nil {
+		r.presenceSvc.SetDeviceConnectionBroadcaster(sock)
+	}
+	if r.staleRecovery != nil {
+		r.staleRecovery.SetDeviceConnectionBroadcaster(sock)
+	}
+}
+
 func (r *Root) startPresenceConsumer() error {
 	if !r.Cfg.Kafka.Enabled {
 		return nil
@@ -460,12 +475,15 @@ func (r *Root) startPresenceConsumer() error {
 		pgpresence.NewPresenceConnectionRepository(r.pg),
 		pgpresence.NewPresenceEndpointStatusRepository(r.pg),
 		r.pg,
+		pgdmlink.NewDMLinkRepository(r.pg),
+		pggcscontroller.NewGCSControllerRepository(r.pg),
 	)
 	cons, err := r.kafka.Consume(topic, groupID, svc.HandleKafkaValue, nil)
 	if err != nil {
 		return r.fail("presence consumer", err)
 	}
 	r.presenceConsumer = cons
+	r.presenceSvc = svc
 	slog.Info("presence consumer started", "topic", topic, "group_id", groupID)
 	return nil
 }
@@ -494,7 +512,10 @@ func (r *Root) startScheduler() error {
 		pgpresence.NewPresenceConnectionRepository(r.pg),
 		pgpresence.NewPresenceEndpointStatusRepository(r.pg),
 		redis.NewPresenceRouterLiveness(r.redis, r.Cfg.Presence.RedisKeys.RouterPrefix),
+		pgdmlink.NewDMLinkRepository(r.pg),
+		pggcscontroller.NewGCSControllerRepository(r.pg),
 	)
+	r.staleRecovery = staleRecovery
 	if err := registry.Register(
 		domjob.Target{Service: r.Cfg.Identity.ServiceName, Action: apprunner.PresenceStaleAction},
 		apprunner.NewPresenceStale(staleRecovery),

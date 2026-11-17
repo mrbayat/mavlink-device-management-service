@@ -116,6 +116,7 @@ func New(opts Options) (*Server, error) {
 			presence.OnSocketConnected(context.Background(), p.UserID)
 		}
 		s.On("disconnect", func(...any) {
+			leaveDevicePresenceRoom(s)
 			if p, ok := socketPrincipal(s); ok && presence != nil {
 				presence.OnSocketDisconnected(context.Background(), p.UserID)
 			}

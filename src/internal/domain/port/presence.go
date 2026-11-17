@@ -38,5 +38,6 @@ type PresenceEndpointStatusRepository interface {
 	MarkOnline(ctx context.Context, endpointType string, endpointID, sessionID, routerInstanceID uuid.UUID, connectedAt time.Time) error
 	// MarkOfflineIfSession sets offline only when current_session_id matches sessionID (or no row yet).
 	// routerInstanceID is stored on insert; on update the existing router_instance_id is kept.
-	MarkOfflineIfSession(ctx context.Context, endpointType string, endpointID, sessionID, routerInstanceID uuid.UUID, disconnectedAt time.Time, reason string) error
+	// applied is false when the update was a no-op (session mismatch / already offline).
+	MarkOfflineIfSession(ctx context.Context, endpointType string, endpointID, sessionID, routerInstanceID uuid.UUID, disconnectedAt time.Time, reason string) (applied bool, err error)
 }

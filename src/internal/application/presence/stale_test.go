@@ -58,7 +58,7 @@ func TestStaleRecovery_ClosesDeadRouter(t *testing.T) {
 	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{alive: map[uuid.UUID]bool{
 		deadRouter:  false,
 		aliveRouter: true,
-	}})
+	}}, nil, nil)
 	got, err := svc.Recover(context.Background(), apppresence.StaleConfig{
 		MinAge:    45 * time.Second,
 		BatchSize: 50,
@@ -113,7 +113,7 @@ func TestStaleRecovery_RedisErrorDoesNotClose(t *testing.T) {
 	}
 	_ = rows.Create(context.Background(), row)
 
-	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{err: errors.New("redis down")})
+	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{err: errors.New("redis down")}, nil, nil)
 	_, err := svc.Recover(context.Background(), apppresence.StaleConfig{
 		MinAge:    time.Second,
 		BatchSize: 10,
@@ -146,7 +146,7 @@ func TestStaleRecovery_SkipsYoungRows(t *testing.T) {
 	}
 	_ = rows.Create(context.Background(), row)
 
-	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{alive: map[uuid.UUID]bool{}})
+	svc := apppresence.NewStaleRecovery(memTx{}, rows, status, memLive{alive: map[uuid.UUID]bool{}}, nil, nil)
 	got, err := svc.Recover(context.Background(), apppresence.StaleConfig{
 		MinAge:    45 * time.Second,
 		BatchSize: 10,

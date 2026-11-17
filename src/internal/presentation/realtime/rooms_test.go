@@ -18,6 +18,9 @@ func TestSessionAndUserRoomNames(t *testing.T) {
 	if got := UserRoom(userID); got != "user:01900000-0000-7000-8000-000000000002" {
 		t.Fatalf("UserRoom=%q", got)
 	}
+	if got := DevicePresenceRoom(); got != "device_presence" {
+		t.Fatalf("DevicePresenceRoom=%q", got)
+	}
 }
 
 func TestSessionEndedJSON(t *testing.T) {

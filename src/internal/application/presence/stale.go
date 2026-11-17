@@ -58,15 +58,15 @@ func ParseStaleConfig(raw []byte) (StaleConfig, error) {
 
 // StaleResult is stored on job_executions.result.
 type StaleResult struct {
-	Scanned         int         `json:"scanned"`
-	Closed          int         `json:"closed"`
-	SkippedAlive    int         `json:"skipped_alive"`
-	SkippedRace     int         `json:"skipped_race"`
-	ClosedSessions  []uuid.UUID `json:"closed_sessions,omitempty"`
-	DeadRouters     []uuid.UUID `json:"dead_routers,omitempty"`
-	MinAge          string      `json:"min_age"`
-	BatchSize       int         `json:"batch_size"`
-	FinishedAt      string      `json:"finished_at"`
+	Scanned        int         `json:"scanned"`
+	Closed         int         `json:"closed"`
+	SkippedAlive   int         `json:"skipped_alive"`
+	SkippedRace    int         `json:"skipped_race"`
+	ClosedSessions []uuid.UUID `json:"closed_sessions,omitempty"`
+	DeadRouters    []uuid.UUID `json:"dead_routers,omitempty"`
+	MinAge         string      `json:"min_age"`
+	BatchSize      int         `json:"batch_size"`
+	FinishedAt     string      `json:"finished_at"`
 }
 
 // StaleRecovery closes open presence rows whose router instance heartbeat is gone.
@@ -75,23 +75,36 @@ type StaleRecovery struct {
 	rows   port.PresenceConnectionRepository
 	status port.PresenceEndpointStatusRepository
 	live   port.PresenceRouterLiveness
+	notify *deviceNotifier
 	now    func() time.Time
 }
 
 // NewStaleRecovery wires Postgres presence rows/status and Redis router liveness.
+// dmLinks and gcs may be nil; then device broadcasts are skipped.
 func NewStaleRecovery(
 	tx port.Tx,
 	rows port.PresenceConnectionRepository,
 	status port.PresenceEndpointStatusRepository,
 	live port.PresenceRouterLiveness,
+	dmLinks port.DMLinkRepository,
+	gcs port.GCSControllerRepository,
 ) *StaleRecovery {
 	return &StaleRecovery{
 		tx:     tx,
 		rows:   rows,
 		status: status,
 		live:   live,
+		notify: &deviceNotifier{dmLinks: dmLinks, gcs: gcs},
 		now:    func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// SetDeviceConnectionBroadcaster attaches optional socket broadcast (may be nil).
+func (s *StaleRecovery) SetDeviceConnectionBroadcaster(b DeviceConnectionBroadcaster) {
+	if s == nil {
+		return
+	}
+	s.notify.setBroadcaster(b)
 }
 
 // Recover scans one batch of open rows older than min_age and closes orphans.
@@ -129,11 +142,12 @@ func (s *StaleRecovery) Recover(ctx context.Context, cfg StaleConfig) (StaleResu
 			result.DeadRouters = append(result.DeadRouters, row.RouterInstanceID)
 		}
 
+		var applied bool
 		err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 			if err := s.rows.Close(ctx, row.SessionID, now, dompresence.ReasonStale, uuid.Nil); err != nil {
 				return err
 			}
-			return s.status.MarkOfflineIfSession(
+			ok, err := s.status.MarkOfflineIfSession(
 				ctx,
 				row.EndpointType,
 				row.EndpointID,
@@ -142,6 +156,11 @@ func (s *StaleRecovery) Recover(ctx context.Context, cfg StaleConfig) (StaleResu
 				now,
 				dompresence.ReasonStale,
 			)
+			if err != nil {
+				return err
+			}
+			applied = ok
+			return nil
 		})
 		if errors.Is(err, domain.ErrPresenceConnectionNotFound) {
 			result.SkippedRace++
@@ -152,6 +171,9 @@ func (s *StaleRecovery) Recover(ctx context.Context, cfg StaleConfig) (StaleResu
 		}
 		result.Closed++
 		result.ClosedSessions = append(result.ClosedSessions, row.SessionID)
+		if applied {
+			s.notify.notify(ctx, row.EndpointType, row.EndpointID, DeviceStatusDisconnected)
+		}
 	}
 
 	result.FinishedAt = now.Format(time.RFC3339Nano)
