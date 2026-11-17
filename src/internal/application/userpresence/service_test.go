@@ -209,6 +209,7 @@ func (f *fakeUsers) TouchLastActivity(_ context.Context, _ uuid.UUID, at time.Ti
 	f.lastAt = at
 	return nil
 }
+func (f *fakeUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 
 func (f *fakeUsers) SetPresence(_ context.Context, _ uuid.UUID, online bool, at time.Time) error {
 	f.presenceSets++

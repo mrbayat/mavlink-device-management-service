@@ -41,6 +41,8 @@ func (r *UserRepository) Insert(ctx context.Context, u domuser.User) error {
 		u.FailedAttempts,
 		u.LockedUntil,
 		u.LastActivityAt,
+		u.LastLogin,
+		u.LastLogout,
 		u.Online,
 	)
 	if pg.IsUniqueViolation(err) {
@@ -51,31 +53,22 @@ func (r *UserRepository) Insert(ctx context.Context, u domuser.User) error {
 
 // TouchLastActivity updates only last_activity_at for socket presence durability.
 func (r *UserRepository) TouchLastActivity(ctx context.Context, id uuid.UUID, at time.Time) error {
-	tag, err := r.pool.Exec(ctx, sqlUserTouchLastActivity, id, at.UTC())
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return domain.ErrUserNotFound
-	}
-	return nil
+	return r.execByID(ctx, sqlUserTouchLastActivity, id, at.UTC())
+}
+
+// TouchLastLogout updates only last_logout after a successful session revoke.
+func (r *UserRepository) TouchLastLogout(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return r.execByID(ctx, sqlUserTouchLastLogout, id, at.UTC())
 }
 
 // SetPresence mirrors a Redis 0↔1 socket transition into Postgres (online + last_activity_at).
 func (r *UserRepository) SetPresence(ctx context.Context, id uuid.UUID, online bool, at time.Time) error {
-	tag, err := r.pool.Exec(ctx, sqlUserSetPresence, id, online, at.UTC())
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return domain.ErrUserNotFound
-	}
-	return nil
+	return r.execByID(ctx, sqlUserSetPresence, id, online, at.UTC())
 }
 
-// Update stores status and login-lock fields. The trigger refreshes updated_at.
+// Update stores status, login-lock, and last_login fields. The trigger refreshes updated_at.
 func (r *UserRepository) Update(ctx context.Context, u domuser.User) error {
-	tag, err := r.pool.Exec(ctx, sqlUserUpdate,
+	return r.execByID(ctx, sqlUserUpdate,
 		u.ID,
 		u.PasswordHash,
 		u.Fullname,
@@ -84,7 +77,12 @@ func (r *UserRepository) Update(ctx context.Context, u domuser.User) error {
 		u.UpdatedBy,
 		u.FailedAttempts,
 		u.LockedUntil,
+		u.LastLogin,
 	)
+}
+
+func (r *UserRepository) execByID(ctx context.Context, sql string, id uuid.UUID, args ...any) error {
+	tag, err := r.pool.Exec(ctx, sql, append([]any{id}, args...)...)
 	if err != nil {
 		return err
 	}
@@ -180,7 +178,7 @@ func scanUserRow(row pg.RowScanner) (domuser.User, error) {
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Fullname, &u.Role, &u.Status,
 		&u.CreatedAt, &u.UpdatedAt, &u.CreatedBy, &u.UpdatedBy, &u.FailedAttempts, &u.LockedUntil,
-		&u.LastActivityAt, &u.Online,
+		&u.LastActivityAt, &u.LastLogin, &u.LastLogout, &u.Online,
 	); err != nil {
 		return domuser.User{}, err
 	}
@@ -188,5 +186,7 @@ func scanUserRow(row pg.RowScanner) (domuser.User, error) {
 	u.UpdatedAt = u.UpdatedAt.UTC()
 	u.LockedUntil = pg.UTCPtr(u.LockedUntil)
 	u.LastActivityAt = pg.UTCPtr(u.LastActivityAt)
+	u.LastLogin = pg.UTCPtr(u.LastLogin)
+	u.LastLogout = pg.UTCPtr(u.LastLogout)
 	return u, nil
 }

@@ -58,6 +58,8 @@ type User struct {
 	FailedAttempts int
 	LockedUntil    *time.Time
 	LastActivityAt *time.Time
+	LastLogin      *time.Time
+	LastLogout     *time.Time
 	Online         bool
 }
 
@@ -149,6 +151,13 @@ func (u *User) RegisterLoginFailure(now time.Time, threshold int, lockDuration t
 func (u *User) RegisterLoginSuccess() {
 	u.FailedAttempts = 0
 	u.LockedUntil = nil
+}
+
+// RecordLogin clears lockout and stamps last_login.
+func (u *User) RecordLogin(now time.Time) {
+	u.RegisterLoginSuccess()
+	at := now.UTC()
+	u.LastLogin = &at
 }
 
 // SetPasswordHash stores a new hash, records the actor, and clears lockout.

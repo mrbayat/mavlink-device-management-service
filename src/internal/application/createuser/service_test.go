@@ -156,6 +156,7 @@ func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, er
 	return nil, 0, nil
 }
 func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }
+func (f *fakeUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *fakeUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }
 
 type fakeHasher struct{}

@@ -179,7 +179,7 @@ func (s *Service) finishLogin(ctx context.Context, userID uuid.UUID, seenHash, p
 	if current.Status != user.StatusActive {
 		return Result{}, ErrInvalidCredentials
 	}
-	current.RegisterLoginSuccess()
+	current.RecordLogin(now)
 	if err := s.users.Update(ctx, current); err != nil {
 		return Result{}, fmt.Errorf("record login success: %w", err)
 	}

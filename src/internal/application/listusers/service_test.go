@@ -194,4 +194,5 @@ func (f *fakeUsers) List(_ context.Context, filter user.ListFilter) ([]user.User
 	return append(out, f.rows...), len(f.rows), nil
 }
 func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }
+func (f *fakeUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *fakeUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }

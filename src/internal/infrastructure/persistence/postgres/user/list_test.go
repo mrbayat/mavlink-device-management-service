@@ -69,16 +69,18 @@ func TestUserListQuery_OnlineFilter(t *testing.T) {
 }
 
 func TestUserColumns_IncludePresenceFields(t *testing.T) {
-	if !strings.Contains(userColumns, "last_activity_at") {
-		t.Fatalf("missing last_activity_at in %q", userColumns)
-	}
-	if !strings.Contains(userColumns, "online") {
-		t.Fatalf("missing online in %q", userColumns)
+	for _, col := range []string{"last_activity_at", "last_login", "last_logout", "online"} {
+		if !strings.Contains(userColumns, col) {
+			t.Fatalf("missing %s in %q", col, userColumns)
+		}
 	}
 	if !strings.Contains(sqlUserSetPresence, "online = $2") || !strings.Contains(sqlUserSetPresence, "last_activity_at = $3") {
 		t.Fatalf("SetPresence sql drifted: %s", sqlUserSetPresence)
 	}
-	if !strings.Contains(sqlUserInsert, "$14") {
-		t.Fatalf("insert must bind online as $14: %s", sqlUserInsert)
+	if !strings.Contains(sqlUserTouchLastLogout, "last_logout = $2") {
+		t.Fatalf("TouchLastLogout sql drifted: %s", sqlUserTouchLastLogout)
+	}
+	if !strings.Contains(sqlUserInsert, "$16") {
+		t.Fatalf("insert must bind online as $16: %s", sqlUserInsert)
 	}
 }

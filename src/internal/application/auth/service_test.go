@@ -109,8 +109,12 @@ func TestLoginSuccessInsertsFamilyAndToken(t *testing.T) {
 	if tokens.inserted[0].FamilyID == nil || *tokens.inserted[0].FamilyID != families.inserted[0].FamilyID {
 		t.Fatal("family not joined")
 	}
-	if users.rows[account.Username].FailedAttempts != 0 {
+	got := users.rows[account.Username]
+	if got.FailedAttempts != 0 {
 		t.Fatal("success did not clear failures")
+	}
+	if got.LastLogin == nil || !got.LastLogin.Equal(now) {
+		t.Fatalf("last_login=%v want %v", got.LastLogin, now)
 	}
 }
 
@@ -218,6 +222,7 @@ func (f *fakeUsers) Update(_ context.Context, u user.User) error {
 }
 func (f *fakeUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) { return nil, 0, nil }
 func (f *fakeUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error    { return nil }
+func (f *fakeUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *fakeUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }
 
 // hashFlipUsers returns one hash before the row lock and another after, so
@@ -247,6 +252,7 @@ func (f *hashFlipUsers) List(context.Context, user.ListFilter) ([]user.User, int
 func (f *hashFlipUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error {
 	return nil
 }
+func (f *hashFlipUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *hashFlipUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }
 
 type fakeTokens struct {

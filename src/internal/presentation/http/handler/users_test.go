@@ -202,7 +202,7 @@ func TestUsersCreate_AdminCreatesAdmin(t *testing.T) {
 	if body["username"] != "ada" || body["fullname"] != "Ada Lovelace" || body["role"] != "ADMIN" || body["status"] != "ACTIVE" {
 		t.Fatalf("body=%v", body)
 	}
-	if body["id"] == nil || body["created_at"] == nil || body["online"] != false || body["last_activity_at"] != nil || len(body) != 8 {
+	if body["id"] == nil || body["created_at"] == nil || body["online"] != false || body["last_activity_at"] != nil || body["last_login"] != nil || body["last_logout"] != nil || len(body) != 10 {
 		t.Fatalf("body=%v", body)
 	}
 	if users.inserted == nil {
@@ -306,8 +306,10 @@ func TestUsersList_AdminSeesSuperadminWithoutHash(t *testing.T) {
 	if first["online"] != false {
 		t.Fatalf("online=%v", first["online"])
 	}
-	if _, ok := first["last_activity_at"]; !ok {
-		t.Fatal("missing last_activity_at")
+	for _, key := range []string{"last_activity_at", "last_login", "last_logout"} {
+		if _, ok := first[key]; !ok {
+			t.Fatalf("missing %s", key)
+		}
 	}
 }
 
@@ -367,6 +369,11 @@ func TestUsersList_OnlineQuery(t *testing.T) {
 	}
 	if first["last_activity_at"] != "2026-11-16T10:00:00Z" {
 		t.Fatalf("last_activity_at=%v", first["last_activity_at"])
+	}
+	for _, key := range []string{"last_login", "last_logout"} {
+		if first[key] != nil {
+			t.Fatalf("%s=%v", key, first[key])
+		}
 	}
 }
 

@@ -157,6 +157,25 @@ func TestLoginLock(t *testing.T) {
 	}
 }
 
+func TestRecordLogin(t *testing.T) {
+	t.Parallel()
+	u, err := user.New("ada", "hash", "Ada", user.RoleAdmin, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	until := now.Add(time.Minute)
+	u.FailedAttempts = 3
+	u.LockedUntil = &until
+	u.RecordLogin(now)
+	if u.FailedAttempts != 0 || u.LockedUntil != nil {
+		t.Fatalf("lockout: %+v", u)
+	}
+	if u.LastLogin == nil || !u.LastLogin.Equal(now) {
+		t.Fatalf("last_login=%v", u.LastLogin)
+	}
+}
+
 func TestSetPasswordHash(t *testing.T) {
 	t.Parallel()
 	u, err := user.New("ada", "old-hash", "Ada", user.RoleAdmin, actor)

@@ -380,7 +380,7 @@ func (r *Root) buildAuth(resp response.Responder) (authStack, error) {
 	if err != nil {
 		return authStack{}, r.fail("auth refresh", err)
 	}
-	logoutSvc, err := applogout.NewService(families, r.pg)
+	logoutSvc, err := applogout.NewService(families, users, r.pg)
 	if err != nil {
 		return authStack{}, r.fail("auth logout", err)
 	}

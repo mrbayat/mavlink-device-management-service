@@ -10,6 +10,7 @@ import (
 
 	"mavlink-device-management-service/internal/domain"
 	"mavlink-device-management-service/internal/domain/refreshtoken"
+	"mavlink-device-management-service/internal/domain/user"
 )
 
 var (
@@ -20,27 +21,35 @@ var (
 
 func TestLogoutRevokesTheCallersSession(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	users := &fakeLogoutUsers{}
+	svc := newLogout(t, sessions, users)
 	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
 		t.Fatalf("Logout: %v", err)
 	}
 	if sessions.revokedUser != userID || sessions.revokedSession != sessionID || !sessions.revokedAt.Equal(fixedNow) {
 		t.Fatalf("revoke = %s %s %s", sessions.revokedUser, sessions.revokedSession, sessions.revokedAt)
 	}
+	if users.logoutID != userID || !users.logoutAt.Equal(fixedNow) {
+		t.Fatalf("last_logout = %s %s", users.logoutID, users.logoutAt)
+	}
 }
 
 func TestLogoutOfAnUnknownSessionDoesNotRevoke(t *testing.T) {
 	sessions := &fakeSessions{}
-	svc := newLogout(t, sessions)
+	users := &fakeLogoutUsers{}
+	svc := newLogout(t, sessions, users)
 	err := svc.Logout(context.Background(), userID, sessionID)
 	if !errors.Is(err, ErrSessionNotFound) || sessions.revokedUser != uuid.Nil {
 		t.Fatalf("error %v revoked %s", err, sessions.revokedUser)
+	}
+	if users.logoutID != uuid.Nil {
+		t.Fatalf("must not touch last_logout: %s", users.logoutID)
 	}
 }
 
 func TestLogoutRejectsANilSessionID(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	err := svc.Logout(context.Background(), userID, uuid.Nil)
 	if !errors.Is(err, domain.ErrInvalidSessionID) || sessions.revokedUser != uuid.Nil {
 		t.Fatalf("error %v", err)
@@ -49,7 +58,7 @@ func TestLogoutRejectsANilSessionID(t *testing.T) {
 
 func TestLogoutRepeatAfterRevokeSucceeds(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +69,7 @@ func TestLogoutRepeatAfterRevokeSucceeds(t *testing.T) {
 
 func TestLogoutCallsSessionTerminatorAfterRevoke(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	term := &fakeTerminator{}
 	svc.SetSessionTerminator(term)
 	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
@@ -73,7 +82,7 @@ func TestLogoutCallsSessionTerminatorAfterRevoke(t *testing.T) {
 
 func TestLogoutNilTerminatorSafe(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	svc.SetSessionTerminator(nil)
 	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
 		t.Fatal(err)
@@ -82,7 +91,7 @@ func TestLogoutNilTerminatorSafe(t *testing.T) {
 
 func TestLogoutSkipsTerminatorWhenSessionMissing(t *testing.T) {
 	sessions := &fakeSessions{}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	term := &fakeTerminator{}
 	svc.SetSessionTerminator(term)
 	err := svc.Logout(context.Background(), userID, sessionID)
@@ -96,16 +105,16 @@ func TestLogoutSkipsTerminatorWhenSessionMissing(t *testing.T) {
 
 func TestLogoutTerminatorErrorDoesNotFailLogout(t *testing.T) {
 	sessions := &fakeSessions{exists: true}
-	svc := newLogout(t, sessions)
+	svc := newLogout(t, sessions, &fakeLogoutUsers{})
 	svc.SetSessionTerminator(&fakeTerminator{err: errors.New("disconnect failed")})
 	if err := svc.Logout(context.Background(), userID, sessionID); err != nil {
 		t.Fatalf("logout must succeed: %v", err)
 	}
 }
 
-func newLogout(t *testing.T, sessions *fakeSessions) *Service {
+func newLogout(t *testing.T, sessions *fakeSessions, users *fakeLogoutUsers) *Service {
 	t.Helper()
-	svc, err := NewService(sessions, passTx{})
+	svc, err := NewService(sessions, users, passTx{})
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
@@ -147,6 +156,37 @@ func (f *fakeSessions) RevokeByUserAndSession(_ context.Context, userID, session
 	f.revokedUser = userID
 	f.revokedSession = sessionID
 	f.revokedAt = at
+	return nil
+}
+
+type fakeLogoutUsers struct {
+	logoutID uuid.UUID
+	logoutAt time.Time
+}
+
+func (f *fakeLogoutUsers) Insert(context.Context, user.User) error { return nil }
+func (f *fakeLogoutUsers) GetByID(context.Context, uuid.UUID) (user.User, error) {
+	return user.User{}, domain.ErrUserNotFound
+}
+func (f *fakeLogoutUsers) GetByUsername(context.Context, string) (user.User, error) {
+	return user.User{}, domain.ErrUserNotFound
+}
+func (f *fakeLogoutUsers) GetByIDForUpdate(context.Context, uuid.UUID) (user.User, error) {
+	return user.User{}, domain.ErrUserNotFound
+}
+func (f *fakeLogoutUsers) Update(context.Context, user.User) error { return nil }
+func (f *fakeLogoutUsers) List(context.Context, user.ListFilter) ([]user.User, int, error) {
+	return nil, 0, nil
+}
+func (f *fakeLogoutUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error {
+	return nil
+}
+func (f *fakeLogoutUsers) TouchLastLogout(_ context.Context, id uuid.UUID, at time.Time) error {
+	f.logoutID = id
+	f.logoutAt = at
+	return nil
+}
+func (f *fakeLogoutUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error {
 	return nil
 }
 

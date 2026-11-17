@@ -20,6 +20,8 @@ type UserResponse struct {
 	CreatedAt      string  `json:"created_at"`
 	Online         bool    `json:"online"`
 	LastActivityAt *string `json:"last_activity_at"`
+	LastLogin      *string `json:"last_login"`
+	LastLogout     *string `json:"last_logout"`
 }
 
 // FromUser maps a domain user to the HTTP body (online from Postgres mirror).
@@ -33,6 +35,8 @@ func FromUser(u user.User) UserResponse {
 		CreatedAt:      rfc3339UTC(u.CreatedAt),
 		Online:         u.Online,
 		LastActivityAt: rfc3339UTCPtr(u.LastActivityAt),
+		LastLogin:      rfc3339UTCPtr(u.LastLogin),
+		LastLogout:     rfc3339UTCPtr(u.LastLogout),
 	}
 }
 

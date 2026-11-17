@@ -139,7 +139,7 @@ func TestRefresh_SetsCookiesWithoutRawTokens(t *testing.T) {
 
 func TestLogout_ClearsCookies(t *testing.T) {
 	sessions := &authFamiliesWith{exists: true}
-	logoutSvc := mustLogoutService(t, sessions)
+	logoutSvc := mustLogoutService(t, sessions, &authUsers{})
 	codec := &refreshCodec{access: appauth.TokenClaims{
 		Use:       appauth.TokenUseAccess,
 		Subject:   user.SuperadminID,
@@ -223,7 +223,7 @@ func mustChangeAuth(t *testing.T, users *authUsers, sessions refreshtoken.Family
 	return NewAuth(
 		mustLoginService(t, &authUsers{}, &authHasher{password: "secret", stored: "stored"}, &authSigner{}),
 		nil,
-		mustLogoutService(t, sessions),
+		mustLogoutService(t, sessions, users),
 		mustChangeService(t, users, sessions),
 		response.New(),
 		testCookies(),
@@ -257,7 +257,7 @@ func newAuthHandler(t *testing.T, login *appauth.Service, refresh *apprefresh.Se
 		refresh = mustRefreshService(t, &authTokens{}, &authFamilies{}, &authReplay{}, &authCipher{}, &authSigner{})
 	}
 	if logout == nil {
-		logout = mustLogoutService(t, &authFamilies{})
+		logout = mustLogoutService(t, &authFamilies{}, &authUsers{})
 	}
 	return NewAuth(login, refresh, logout, mustChangeService(t, &authUsers{}, &authFamilies{}), response.New(), cookie)
 }
@@ -336,6 +336,7 @@ func (f *authUsers) List(_ context.Context, filter user.ListFilter) ([]user.User
 	return append(out, f.list...), len(f.list), nil
 }
 func (f *authUsers) TouchLastActivity(context.Context, uuid.UUID, time.Time) error { return nil }
+func (f *authUsers) TouchLastLogout(context.Context, uuid.UUID, time.Time) error { return nil }
 func (f *authUsers) SetPresence(context.Context, uuid.UUID, bool, time.Time) error { return nil }
 
 type authTokens struct{}
@@ -487,9 +488,9 @@ func mustRefreshService(t *testing.T, tokens refreshtoken.RefreshTokenRepository
 	return svc
 }
 
-func mustLogoutService(t *testing.T, sessions refreshtoken.FamilyRepository) *applogout.Service {
+func mustLogoutService(t *testing.T, sessions refreshtoken.FamilyRepository, users user.Repository) *applogout.Service {
 	t.Helper()
-	svc, err := applogout.NewService(sessions, authTx{})
+	svc, err := applogout.NewService(sessions, users, authTx{})
 	if err != nil {
 		t.Fatal(err)
 	}
