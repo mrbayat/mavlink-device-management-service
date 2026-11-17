@@ -164,6 +164,20 @@ func (h *Connections) parseListQuery(c *gin.Context) (appconnection.ListInput, b
 		}
 		in.Page = n
 	}
+	if raw := strings.TrimSpace(c.Query("dm_link_id")); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return appconnection.ListInput{}, false
+		}
+		in.DMLinkID = id
+	}
+	if raw := strings.TrimSpace(c.Query("gcs_controller_id")); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return appconnection.ListInput{}, false
+		}
+		in.GCSControllerID = id
+	}
 	if raw := strings.TrimSpace(c.Query("presence_status")); raw != "" {
 		ps, err := domconnection.ParsePresenceStatus(raw)
 		if err != nil {

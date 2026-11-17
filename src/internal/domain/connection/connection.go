@@ -22,11 +22,13 @@ const (
 	StatusInactive Status = "INACTIVE"
 )
 
-// ListFilter is the repository page plus optional presence summary filter.
+// ListFilter is the repository page plus optional endpoint and presence filters.
 type ListFilter struct {
-	PresenceStatus PresenceStatus // empty = no presence filter
-	Limit          int
-	Offset         int
+	DMLinkID         uuid.UUID      // uuid.Nil = no filter
+	GCSControllerID  uuid.UUID      // uuid.Nil = no filter
+	PresenceStatus   PresenceStatus // empty = no presence filter
+	Limit            int
+	Offset           int
 }
 
 // ListItem is one connection row enriched with endpoint display fields.

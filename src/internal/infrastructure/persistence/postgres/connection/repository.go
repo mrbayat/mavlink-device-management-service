@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -112,10 +113,29 @@ func (r *ConnectionRepository) ListAll(ctx context.Context) ([]domconnection.Con
 }
 
 func connectionListWhere(filter domconnection.ListFilter) (string, []any) {
-	if filter.PresenceStatus == "" {
-		return "", nil
+	var b strings.Builder
+	args := make([]any, 0, 3)
+	n := 1
+	and := func(cond string, v any) {
+		if b.Len() == 0 {
+			b.WriteString(" WHERE ")
+		} else {
+			b.WriteString(" AND ")
+		}
+		fmt.Fprintf(&b, cond, n)
+		args = append(args, v)
+		n++
 	}
-	return fmt.Sprintf(" WHERE %s = $1", connectionPresenceStatusExpr), []any{string(filter.PresenceStatus)}
+	if filter.DMLinkID != uuid.Nil {
+		and("c.dm_link_id = $%d", filter.DMLinkID)
+	}
+	if filter.GCSControllerID != uuid.Nil {
+		and("c.gcs_controller_id = $%d", filter.GCSControllerID)
+	}
+	if filter.PresenceStatus != "" {
+		and(connectionPresenceStatusExpr+" = $%d", string(filter.PresenceStatus))
+	}
+	return b.String(), args
 }
 
 func connectionListQuery(filter domconnection.ListFilter) (string, []any) {

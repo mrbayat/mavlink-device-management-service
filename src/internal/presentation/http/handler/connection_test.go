@@ -215,6 +215,54 @@ func TestConnectionsList_RejectsBadPresenceStatus(t *testing.T) {
 	}
 }
 
+func TestConnectionsList_RejectsBadDMLinkID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _, _ := newConnectionsHandler(t)
+	req := httptest.NewRequest(http.MethodGet, "/connections?dm_link_id=not-a-uuid", nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() != 0 {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestConnectionsList_EndpointIDFilters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Now().UTC()
+	session := uuid.Must(uuid.NewV7())
+	online := &dompresence.EndpointStatus{Online: true, CurrentSessionID: &session, UpdatedAt: now}
+	itemA := presenceListItem("01900000-0000-7000-8000-0000000000c1", domconnection.PresenceStatusOnline, now, online, online)
+	itemA.DMLinkID = connTestLink
+	itemA.GCSControllerID = connTestGCS
+	itemB := presenceListItem("01900000-0000-7000-8000-0000000000c2", domconnection.PresenceStatusOnline, now, online, online)
+	itemB.DMLinkID = uuid.MustParse("01900000-0000-7000-8000-0000000000d2")
+	itemB.GCSControllerID = uuid.MustParse("01900000-0000-7000-8000-0000000000d3")
+	repo := &memConnectionsRepo{list: []domconnection.ListItem{itemA, itemB}}
+	h := NewConnections(
+		appconnection.NewService(repo, &memConnPackages{}, memConnAgentBinaries{}, memConnDrones{newConnRefStore()}, memConnDMLinks{newConnRefStore()}, memConnGCSControllers{newConnRefStore()}, &memConnCASource{}, mustSettingsCipher(t), &memConnDownloadTokens{}, testConnPackagePolicy()),
+		response.New(),
+		config.ListConfig{DefaultLimit: 20, DefaultPage: 1, MaxLimit: 100},
+	)
+	req := httptest.NewRequest(http.MethodGet, "/connections?dm_link_id="+connTestLink.String()+"&gcs_controller_id="+connTestGCS.String(), nil)
+	req = req.WithContext(middleware.WithPrincipal(context.Background(), middleware.Principal{UserID: testActor}))
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	h.List(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var got dto.ConnectionListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].ID != itemA.ID.String() {
+		t.Fatalf("items=%+v", got.Items)
+	}
+}
+
 func TestConnectionsList_PresenceStatusFilter(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
@@ -581,6 +629,12 @@ func (m *memConnectionsRepo) List(_ context.Context, filter domconnection.ListFi
 	filtered := make([]domconnection.ListItem, 0, len(out))
 	for _, item := range out {
 		item = ensureConnectionListPresence(item)
+		if filter.DMLinkID != uuid.Nil && item.DMLinkID != filter.DMLinkID {
+			continue
+		}
+		if filter.GCSControllerID != uuid.Nil && item.GCSControllerID != filter.GCSControllerID {
+			continue
+		}
 		if filter.PresenceStatus != "" && item.PresenceStatus != filter.PresenceStatus {
 			continue
 		}

@@ -176,6 +176,21 @@ func TestList_ForwardsPresenceStatusFilter(t *testing.T) {
 	}
 }
 
+func TestList_ForwardsEndpointIDFilters(t *testing.T) {
+	t.Parallel()
+	repo := &memConnections{}
+	svc := newService(repo, activeRefs())
+	_, _, err := svc.List(context.Background(), appconnection.ListInput{
+		Limit: 10, Page: 1, DMLinkID: testLink, GCSControllerID: testGCS,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.last.DMLinkID != testLink || repo.last.GCSControllerID != testGCS {
+		t.Fatalf("last filter=%+v", repo.last)
+	}
+}
+
 func TestDeactivateActivate_TogglesStatus(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
