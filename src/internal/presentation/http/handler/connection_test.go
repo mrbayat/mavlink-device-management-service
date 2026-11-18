@@ -21,6 +21,7 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompolicy "mavlink-device-management-service/internal/domain/policy"
 	dompresence "mavlink-device-management-service/internal/domain/presence"
 	domsoftwarepackage "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
@@ -69,6 +70,35 @@ func TestConnectionsCreate_RejectsUnknownField(t *testing.T) {
 	w := postJSON(connectionsRouter(h), "/connections", body, testActor)
 	if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
+	}
+}
+
+func TestConnectionsCreate_PublishPolicy(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name      string
+		extra     []string
+		wantCalls int
+	}{
+		{name: "true_publishes", extra: []string{`"publish_policy":true`}, wantCalls: 1},
+		{name: "omitted_skips", wantCalls: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, _ := newConnectionsHandler(t)
+			pub := &stubConnPolicyPublisher{}
+			h.app.SetPolicyPublisher(pub)
+			w := postJSON(connectionsRouter(h), "/connections", connectionCreateJSON(tc.extra...), testActor)
+			if w.Code != http.StatusCreated {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+			}
+			if pub.calls != tc.wantCalls {
+				t.Fatalf("publish calls=%d want %d", pub.calls, tc.wantCalls)
+			}
+			if tc.wantCalls > 0 && pub.actor != testActor {
+				t.Fatalf("actor=%s", pub.actor)
+			}
+		})
 	}
 }
 
@@ -500,6 +530,17 @@ func connectionCreateJSON(extra ...string) string {
 		body += `,` + field
 	}
 	return body + `}`
+}
+
+type stubConnPolicyPublisher struct {
+	calls int
+	actor uuid.UUID
+}
+
+func (s *stubConnPolicyPublisher) Publish(_ context.Context, actor uuid.UUID) (dompolicy.Publication, error) {
+	s.calls++
+	s.actor = actor
+	return dompolicy.Publication{}, nil
 }
 
 func newConnectionsHandler(t *testing.T) (*Connections, *memConnectionsRepo, *memConnDownloadTokens) {

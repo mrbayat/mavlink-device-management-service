@@ -8,6 +8,7 @@ type CreateConnectionRequest struct {
 	DroneID         string `json:"drone_id"`
 	DMLinkID        string `json:"dm_link_id"`
 	GCSControllerID string `json:"gcs_controller_id"`
+	PublishPolicy   bool   `json:"publish_policy"`
 }
 
 // ConnectionPackageResponse is the create-package body (download URL only).

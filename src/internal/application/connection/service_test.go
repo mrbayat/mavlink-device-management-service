@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompolicy "mavlink-device-management-service/internal/domain/policy"
 	domsoftwarepackage "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
@@ -37,7 +39,7 @@ func TestCreate_PersistsActiveConnection(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
 	svc := newService(repo, activeRefs())
-	got, err := svc.Create(context.Background(), testActor, " note ", testDrone.String(), testLink.String(), testGCS.String())
+	got, err := svc.Create(context.Background(), testActor, " note ", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +58,50 @@ func TestCreate_RejectsDuplicateDMLink(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
 	svc := newService(repo, activeRefs())
-	if _, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String()); err != nil {
+	if _, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false); err != nil {
 		t.Fatal(err)
 	}
-	_, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	_, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != domain.ErrConnectionConflict {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestCreate_PublishPolicy(t *testing.T) {
+	t.Parallel()
+	publishErr := errors.New("publish failed")
+	cases := []struct {
+		name      string
+		publish   bool
+		pubErr    error
+		wantCalls int
+		wantErr   error
+	}{
+		{name: "false_skips", publish: false, wantCalls: 0},
+		{name: "true_publishes", publish: true, wantCalls: 1},
+		{name: "true_propagates_error", publish: true, pubErr: publishErr, wantCalls: 1, wantErr: publishErr},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pub := &stubPolicyPublisher{err: tc.pubErr}
+			svc := newService(&memConnections{}, activeRefs())
+			svc.SetPolicyPublisher(pub)
+			_, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), tc.publish)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("got %v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if pub.calls != tc.wantCalls {
+				t.Fatalf("publish calls=%d want %d", pub.calls, tc.wantCalls)
+			}
+			if tc.wantCalls > 0 && pub.actor != testActor {
+				t.Fatalf("actor=%s", pub.actor)
+			}
+		})
 	}
 }
 
@@ -93,7 +133,7 @@ func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			svc := newService(&memConnections{}, tc.refs)
-			_, err := svc.Create(context.Background(), testActor, "", tc.drone, tc.link, tc.gcs)
+			_, err := svc.Create(context.Background(), testActor, "", tc.drone, tc.link, tc.gcs, false)
 			if err != tc.want {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
@@ -104,7 +144,7 @@ func TestCreate_RejectsMissingInactiveOrDeletedRefs(t *testing.T) {
 func TestGet_ReturnsConnection(t *testing.T) {
 	t.Parallel()
 	svc := newService(&memConnections{}, activeRefs())
-	created, err := svc.Create(context.Background(), testActor, "note", testDrone.String(), testLink.String(), testGCS.String())
+	created, err := svc.Create(context.Background(), testActor, "note", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +173,7 @@ func TestList_PagesItems(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
 	svc := newService(repo, activeRefs())
-	first, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	first, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +181,7 @@ func TestList_PagesItems(t *testing.T) {
 	refs := activeRefs()
 	refs.links[secondLink] = domdmlink.Link{ID: secondLink, Status: domdmlink.StatusActive}
 	svc2 := newService(repo, refs)
-	second, err := svc2.Create(context.Background(), testActor, "", testDrone.String(), secondLink.String(), testGCS.String())
+	second, err := svc2.Create(context.Background(), testActor, "", testDrone.String(), secondLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +235,7 @@ func TestDeactivateActivate_TogglesStatus(t *testing.T) {
 	t.Parallel()
 	repo := &memConnections{}
 	svc := newService(repo, activeRefs())
-	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +277,7 @@ func TestCreatePackage_StoresUnusedZip(t *testing.T) {
 	tokens := &memDownloadTokens{}
 	refs := packageRefs(t)
 	svc := newPackageService(t, connRepo, pkgRepo, tokens, refs)
-	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +351,7 @@ func TestCreatePackage_IncludesLatestSoftwareBinaries(t *testing.T) {
 		softwarePkg(domsoftwarepackage.SoftwareTypeGCSConnector, domsoftwarepackage.OSTypeWindows, "2.0.0", gcsBinary, gcsChecksum),
 	}}
 	svc := newPackageServiceWithSoftware(t, connRepo, pkgRepo, pkgs, &memDownloadTokens{}, refs)
-	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +389,7 @@ func TestCreatePackage_SkipsMissingOrEmptySoftwareBinaries(t *testing.T) {
 			pkgRepo := &memPackages{}
 			refs := packageRefs(t)
 			svc := newPackageServiceWithSoftware(t, connRepo, pkgRepo, tc.pkgs, &memDownloadTokens{}, refs)
-			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -403,7 +443,7 @@ func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
 		}, domain.ErrConnectionNotFound},
 		{"connection_inactive", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
 			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
-			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -414,7 +454,7 @@ func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
 		}, domain.ErrInvalidConnection},
 		{"link_inactive", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
 			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
-			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -425,7 +465,7 @@ func TestCreatePackage_RejectsInactiveOrMissing(t *testing.T) {
 		}, domain.ErrInvalidConnection},
 		{"link_missing", func(t *testing.T, connRepo *memConnections, refs *refStore) uuid.UUID {
 			svc := newPackageService(t, connRepo, &memPackages{}, &memDownloadTokens{}, refs)
-			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String())
+			created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -697,6 +737,18 @@ func assertZipHasCerts(t *testing.T, raw []byte, caPEM string) {
 			t.Fatalf("connector.yaml missing %q\n%s", wantLine, connector)
 		}
 	}
+}
+
+type stubPolicyPublisher struct {
+	calls int
+	actor uuid.UUID
+	err   error
+}
+
+func (s *stubPolicyPublisher) Publish(_ context.Context, actor uuid.UUID) (dompolicy.Publication, error) {
+	s.calls++
+	s.actor = actor
+	return dompolicy.Publication{}, s.err
 }
 
 func withInactiveDrone() *refStore {

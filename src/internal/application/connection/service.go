@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,11 +14,17 @@ import (
 	domdmlink "mavlink-device-management-service/internal/domain/dmlink"
 	domdrone "mavlink-device-management-service/internal/domain/drone"
 	domgcscontroller "mavlink-device-management-service/internal/domain/gcscontroller"
+	dompolicy "mavlink-device-management-service/internal/domain/policy"
 	"mavlink-device-management-service/internal/domain/port"
 	domsoftwarepackage "mavlink-device-management-service/internal/domain/softwarepackage"
 	domsettings "mavlink-device-management-service/internal/domain/systemsettings"
 	appcrypto "mavlink-device-management-service/internal/infrastructure/crypto"
 )
+
+// PolicyPublisher publishes the current router policy.
+type PolicyPublisher interface {
+	Publish(ctx context.Context, actor uuid.UUID) (dompolicy.Publication, error)
+}
 
 // ListInput is one page of connections plus optional endpoint and presence filters.
 type ListInput struct {
@@ -70,6 +77,7 @@ type Service struct {
 	cipher         MaterialCipher
 	tokens         DownloadTokenCache
 	policy         Policy
+	publisher      PolicyPublisher
 }
 
 // NewService wires the repositories and certificate dependencies supplied by composition.
@@ -99,11 +107,20 @@ func NewService(
 	}
 }
 
+// SetPolicyPublisher attaches optional router-policy Publish after connection create.
+func (s *Service) SetPolicyPublisher(p PolicyPublisher) {
+	if s != nil {
+		s.publisher = p
+	}
+}
+
 // Create stores an active connection after validating endpoint refs are present and ACTIVE.
+// When publishPolicy is true, it also publishes the current router policy.
 func (s *Service) Create(
 	ctx context.Context,
 	actor uuid.UUID,
 	description, droneIDRaw, dmLinkIDRaw, gcsControllerIDRaw string,
+	publishPolicy bool,
 ) (domconnection.Connection, error) {
 	droneID, err := parseUUID(droneIDRaw)
 	if err != nil {
@@ -127,7 +144,22 @@ func (s *Service) Create(
 	if err := s.repo.Create(ctx, got); err != nil {
 		return domconnection.Connection{}, err
 	}
+	if publishPolicy {
+		if err := s.publishRouterPolicy(ctx, actor); err != nil {
+			return domconnection.Connection{}, err
+		}
+	}
 	return got, nil
+}
+
+func (s *Service) publishRouterPolicy(ctx context.Context, actor uuid.UUID) error {
+	if s.publisher == nil {
+		return errors.New("policy publisher is not configured")
+	}
+	if _, err := s.publisher.Publish(ctx, actor); err != nil {
+		return fmt.Errorf("publish policy: %w", err)
+	}
+	return nil
 }
 
 // List returns one page of connections with endpoint display fields and presence.

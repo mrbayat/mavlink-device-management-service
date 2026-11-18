@@ -43,7 +43,7 @@ func (h *Connections) Create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	got, err := h.app.Create(c.Request.Context(), actor, req.Description, req.DroneID, req.DMLinkID, req.GCSControllerID)
+	got, err := h.app.Create(c.Request.Context(), actor, req.Description, req.DroneID, req.DMLinkID, req.GCSControllerID, req.PublishPolicy)
 	if err != nil {
 		h.fail(c, err)
 		return

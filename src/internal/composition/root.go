@@ -155,7 +155,7 @@ func Build(cfg *config.Config) (*Root, error) {
 		r.pg,
 	), resp, cfg.List)
 	connectionRepo := pgconnection.NewConnectionRepository(r.pg)
-	policy := handler.NewPolicy(apppolicy.NewService(
+	policySvc := apppolicy.NewService(
 		dmLinkRepo,
 		gcsControllerRepo,
 		connectionRepo,
@@ -164,8 +164,9 @@ func Build(cfg *config.Config) (*Root, error) {
 		outboxRepo,
 		r.pg,
 		cfg.Outbox,
-	), resp, cfg.List)
-	connections := handler.NewConnections(appconnection.NewService(
+	)
+	policy := handler.NewPolicy(policySvc, resp, cfg.List)
+	connectionSvc := appconnection.NewService(
 		connectionRepo,
 		pgconnectionpackage.NewConnectionPackageRepository(r.pg),
 		pkgRepo,
@@ -195,7 +196,9 @@ func Build(cfg *config.Config) (*Root, error) {
 				BinaryFilenamePattern: cfg.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 			},
 		},
-	), resp, cfg.List)
+	)
+	connectionSvc.SetPolicyPublisher(policySvc)
+	connections := handler.NewConnections(connectionSvc, resp, cfg.List)
 	auth, err := r.buildAuth(resp)
 	if err != nil {
 		r.CloseInfra()
