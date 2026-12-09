@@ -338,7 +338,7 @@ list_serial_devices() {
   fi
 }
 
-log_serial_by_id_hint() {
+list_serial_by_id() {
   local links=()
   local f
   shopt -s nullglob
@@ -348,10 +348,73 @@ log_serial_by_id_hint() {
     fi
   done
   shopt -u nullglob
-  if [[ "${#links[@]}" -eq 0 ]]; then
+  if [[ "${#links[@]}" -gt 0 ]]; then
+    printf '%s\n' "${links[@]}"
+  fi
+}
+
+usb_device_base() {
+  local name="${1##*/}"
+  printf '%s' "${name%-if[0-9][0-9]}"
+}
+
+# One USB device may expose several CDC interfaces (e.g. Pixhawk: -if00 MAVLink, -if02 console).
+# Pick the -if00 interface of that device; stable by-id path survives ttyACM renumbering.
+select_serial_by_id() {
+  local links=("$@")
+  local link base first_base=""
+  for link in "${links[@]}"; do
+    base="$(usb_device_base "${link}")"
+    if [[ -z "${first_base}" ]]; then
+      first_base="${base}"
+    elif [[ "${base}" != "${first_base}" ]]; then
+      die "multiple serial devices found: ${links[*]}; disconnect extras or leave exactly one, then retry"
+    fi
+  done
+
+  if [[ "${#links[@]}" -eq 1 ]]; then
+    if [[ "${links[0]}" =~ -if(0[1-9]|[1-9][0-9])$ ]]; then
+      die "device ${first_base} exposes only ${links[0]}; its MAVLink interface -if00 is missing, reconnect the flight controller and retry"
+    fi
+    printf '%s' "${links[0]}"
     return 0
   fi
-  log DEBUG "serial by-id links: ${links[*]}"
+  for link in "${links[@]}"; do
+    if [[ "${link}" == *-if00 ]]; then
+      printf '%s' "${link}"
+      return 0
+    fi
+  done
+  die "device ${first_base} exposes ${#links[@]} serial interfaces without -if00: ${links[*]}; unplug the extra USB serial ports and retry"
+}
+
+detect_serial_device() {
+  local links=()
+  local devices=()
+  local line
+
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    links+=("${line}")
+  done < <(list_serial_by_id)
+  if [[ "${#links[@]}" -gt 0 ]]; then
+    log DEBUG "serial by-id links: ${links[*]}"
+    select_serial_by_id "${links[@]}"
+    return 0
+  fi
+
+  while IFS= read -r line; do
+    [[ -n "${line}" ]] || continue
+    devices+=("${line}")
+  done < <(list_serial_devices)
+
+  if [[ "${#devices[@]}" -eq 0 ]]; then
+    die "no serial device found under /dev/serial/by-id, /dev/ttyACM* or /dev/ttyUSB*; connect the flight controller and retry"
+  fi
+  if [[ "${#devices[@]}" -gt 1 ]]; then
+    die "multiple serial devices found: ${devices[*]}; disconnect extras or leave exactly one, then retry"
+  fi
+  printf '%s' "${devices[0]}"
 }
 
 fix_agent_yaml_owner() {
@@ -364,7 +427,7 @@ fix_agent_yaml_owner() {
   chmod 0640 "${yaml_path}"
 }
 
-# Detect exactly one /dev/ttyACM*|USB*, keep link.baud from yaml, rewrite mode/device/baud.
+# Detect the serial device (by-id preferred), keep link.baud from yaml, rewrite mode/device/baud.
 resolve_serial_and_rewrite_agent_yaml() {
   local yaml_path="${1:-}"
   if [[ -z "${yaml_path}" ]]; then
@@ -380,23 +443,8 @@ resolve_serial_and_rewrite_agent_yaml() {
 
   log INFO "resolving serial device from OS into ${yaml_path}"
 
-  local devices=()
-  local line
-  while IFS= read -r line; do
-    [[ -n "${line}" ]] || continue
-    devices+=("${line}")
-  done < <(list_serial_devices)
-
-  log_serial_by_id_hint
-
-  if [[ "${#devices[@]}" -eq 0 ]]; then
-    die "no serial device found under /dev/ttyACM* or /dev/ttyUSB*; connect the flight controller and retry"
-  fi
-  if [[ "${#devices[@]}" -gt 1 ]]; then
-    die "multiple serial devices found: ${devices[*]}; disconnect extras or leave exactly one, then retry"
-  fi
-
-  local detected="${devices[0]}"
+  local detected
+  detected="$(detect_serial_device)"
   local baud
   baud="$(
     python3 - "${yaml_path}" <<'PY'
