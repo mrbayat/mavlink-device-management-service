@@ -35,7 +35,7 @@ const wantAgentVideoYAML = `video:
         height: 720
         fps: 30
     encoder:
-        bitrate_bps: 1000000
+        bitrate_bps: 2000000
         gop: 20
     srt:
         address: mavlink.router.oracium.ir:8890
@@ -103,6 +103,37 @@ func TestBuildGCSConnectorVideoYAML_Golden(t *testing.T) {
 
 // The agent publishes the path and the ground station reads it. If the two
 // files ever disagree there is no picture and no error on either side.
+func TestBuildAgentVideoYAML_Bitrate(t *testing.T) {
+	for _, tc := range []struct {
+		configured int
+		want       string // "" = rejected
+	}{
+		{0, "bitrate_bps: 2000000"},
+		{1_000_000, "bitrate_bps: 1000000"},
+		{VideoMinBitrateBPS, "bitrate_bps: 250000"},
+		{VideoMaxBitrateBPS, "bitrate_bps: 8000000"},
+		{VideoMinBitrateBPS - 1, ""},
+		{VideoMaxBitrateBPS + 1, ""},
+		{-5, ""},
+	} {
+		ep := videoTestEP
+		ep.BitrateBPS = tc.configured
+		got, err := buildAgentVideoYAML(ep, "mavlink.router.oracium.ir", videoAgentP, videoTestLink)
+		if tc.want == "" {
+			if err == nil {
+				t.Fatalf("bitrate %d accepted", tc.configured)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("bitrate %d: %v", tc.configured, err)
+		}
+		if !strings.Contains(got, tc.want+"\n") {
+			t.Fatalf("bitrate %d: want %q in:\n%s", tc.configured, tc.want, got)
+		}
+	}
+}
+
 func TestVideoYAMLs_AgreeOnStreamPath(t *testing.T) {
 	t.Parallel()
 	agent, err := buildAgentVideoYAML(videoTestEP, "r.example", videoAgentP, videoTestLink)

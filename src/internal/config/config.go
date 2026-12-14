@@ -104,6 +104,13 @@ type ConnectionPackagesConfig struct {
 	Video            VideoPackageConfig        `yaml:"video"`
 }
 
+// Accepted range of connection_packages.video.bitrate_bps; the package builder
+// (application/connection) enforces the same range when it writes video.yaml.
+const (
+	videoMinBitrateBPS = 250_000
+	videoMaxBitrateBPS = 8_000_000
+)
+
 // VideoPackageConfig says where devices reach the Video Service. When enabled,
 // packages include video.yaml (agent) and connector-video.yaml (ground station).
 type VideoPackageConfig struct {
@@ -113,6 +120,8 @@ type VideoPackageConfig struct {
 	SRTPort   int    `yaml:"srt_port"`
 	TokenPort int    `yaml:"token_port"`
 	WHEPPort  int    `yaml:"whep_port"`
+	// BitrateBPS is the encoder target bitrate on the Pi. 0 or absent means the default.
+	BitrateBPS int `yaml:"bitrate_bps"`
 }
 
 // AgentPackageConfig is the Linux cert paths and agent binary name written into the package.
@@ -392,6 +401,10 @@ func (c *Config) Validate(env string) error {
 			if p.port < 1 || p.port > 65535 {
 				v.add("%s must be between 1 and 65535, got %d", p.key, p.port)
 			}
+		}
+		if b := c.ConnectionPackages.Video.BitrateBPS; b != 0 && (b < videoMinBitrateBPS || b > videoMaxBitrateBPS) {
+			v.add("connection_packages.video.bitrate_bps must be 0 (default) or between %d and %d, got %d",
+				videoMinBitrateBPS, videoMaxBitrateBPS, b)
 		}
 	}
 

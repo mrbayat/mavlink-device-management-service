@@ -196,11 +196,12 @@ func Build(cfg *config.Config) (*Root, error) {
 				BinaryFilenamePattern: cfg.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 			},
 			Video: appconnection.VideoEndpoints{
-				Enabled:   cfg.ConnectionPackages.Video.Enabled,
-				Host:      cfg.ConnectionPackages.Video.Host,
-				SRTPort:   cfg.ConnectionPackages.Video.SRTPort,
-				TokenPort: cfg.ConnectionPackages.Video.TokenPort,
-				WHEPPort:  cfg.ConnectionPackages.Video.WHEPPort,
+				Enabled:    cfg.ConnectionPackages.Video.Enabled,
+				Host:       cfg.ConnectionPackages.Video.Host,
+				SRTPort:    cfg.ConnectionPackages.Video.SRTPort,
+				TokenPort:  cfg.ConnectionPackages.Video.TokenPort,
+				WHEPPort:   cfg.ConnectionPackages.Video.WHEPPort,
+				BitrateBPS: cfg.ConnectionPackages.Video.BitrateBPS,
 			},
 		},
 	)

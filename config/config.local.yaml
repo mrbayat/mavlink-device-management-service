@@ -65,6 +65,9 @@ connection_packages:
     srt_port: 8890
     token_port: 8443
     whep_port: 8889
+    # Encoder target on the Pi in bit/s (the encoder uses about 70 % of it).
+    # 0 or absent = 2000000. Applies to packages created after a change.
+    bitrate_bps: 2000000
 
 dm_links:
   package_serial:

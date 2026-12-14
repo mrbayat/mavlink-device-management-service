@@ -17,12 +17,11 @@ const (
 
 // Video stream settings every package gets. They are the values proven on the
 // real internet path (RTT about 150 ms): SRT latency 400 ms on the Pi and a
-// 300 ms reorder window on the ground station gave a clean picture at 1 Mbit/s.
+// 300 ms reorder window on the ground station gave a clean picture.
 const (
 	videoCameraWidth       = 1280
 	videoCameraHeight      = 720
 	videoCameraFPS         = 30
-	videoBitrateBPS        = 1_000_000
 	videoGOP               = 20
 	videoSRTLatencyMS      = 400
 	videoSRTQueueMS        = 500
@@ -31,6 +30,17 @@ const (
 	videoOutputHost        = "127.0.0.1"
 	videoOutputPort        = 5600
 	videoOutputPayloadType = 96
+)
+
+// Encoder target bitrate. The Pi encoder treats it as a ceiling and uses about
+// 70 % of it. Measured with the 720p USB camera: 2 Mbit/s looked clearly better
+// than 1 Mbit/s and 3 Mbit/s only slightly better than 2, because the camera
+// itself is the limit. Until the agent adapts its bitrate to the link, a higher
+// value is a higher load on a weak uplink.
+const (
+	VideoDefaultBitrateBPS = 2_000_000
+	VideoMinBitrateBPS     = 250_000
+	VideoMaxBitrateBPS     = 8_000_000
 )
 
 // VideoEndpoints says where the Video Service is reachable from devices.
@@ -42,6 +52,18 @@ type VideoEndpoints struct {
 	SRTPort   int
 	TokenPort int
 	WHEPPort  int
+	// BitrateBPS is the encoder target on the Pi; 0 means VideoDefaultBitrateBPS.
+	BitrateBPS int
+}
+
+func (v VideoEndpoints) bitrateBPS() (int, error) {
+	if v.BitrateBPS == 0 {
+		return VideoDefaultBitrateBPS, nil
+	}
+	if v.BitrateBPS < VideoMinBitrateBPS || v.BitrateBPS > VideoMaxBitrateBPS {
+		return 0, fmt.Errorf("video bitrate %d out of range", v.BitrateBPS)
+	}
+	return v.BitrateBPS, nil
 }
 
 func (v VideoEndpoints) host(routerAddress string) (string, error) {
@@ -125,6 +147,10 @@ func buildAgentVideoYAML(v VideoEndpoints, routerAddress string, paths AgentPath
 	if err != nil {
 		return "", err
 	}
+	bitrate, err := v.bitrateBPS()
+	if err != nil {
+		return "", err
+	}
 	caFile := strings.TrimSpace(paths.CAFile)
 	certFile := strings.TrimSpace(paths.CertFile)
 	keyFile := strings.TrimSpace(paths.KeyFile)
@@ -136,7 +162,7 @@ func buildAgentVideoYAML(v VideoEndpoints, routerAddress string, paths AgentPath
 	b.Enabled = true
 	b.Camera.Device = "auto"
 	b.Camera.Width, b.Camera.Height, b.Camera.FPS = videoCameraWidth, videoCameraHeight, videoCameraFPS
-	b.Encoder.BitrateBPS, b.Encoder.GOP = videoBitrateBPS, videoGOP
+	b.Encoder.BitrateBPS, b.Encoder.GOP = bitrate, videoGOP
 	b.SRT.Address = net.JoinHostPort(host, strconv.Itoa(v.SRTPort))
 	b.SRT.StreamID = "publish:" + videoStreamPath(dmLinkID)
 	b.SRT.LatencyMS = videoSRTLatencyMS
