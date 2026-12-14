@@ -80,9 +80,9 @@ type DMLinkPackageSerialConfig struct {
 
 // PresenceConfig is the Kafka consumer for router presence connection events.
 type PresenceConfig struct {
-	Topic     string             `yaml:"topic"`
-	GroupID   string             `yaml:"group_id"`
-	RedisKeys PresenceRedisKeys  `yaml:"redis_keys"`
+	Topic     string            `yaml:"topic"`
+	GroupID   string            `yaml:"group_id"`
+	RedisKeys PresenceRedisKeys `yaml:"redis_keys"`
 }
 
 // PresenceRedisKeys are Redis key prefixes shared with the Router presence writer.
@@ -101,6 +101,18 @@ type ConnectionPackagesConfig struct {
 	DownloadTokenTTL Duration                  `yaml:"download_token_ttl"`
 	Agent            AgentPackageConfig        `yaml:"agent"`
 	GCSConnector     GCSConnectorPackageConfig `yaml:"gcs_connector"`
+	Video            VideoPackageConfig        `yaml:"video"`
+}
+
+// VideoPackageConfig says where devices reach the Video Service. When enabled,
+// packages include video.yaml (agent) and connector-video.yaml (ground station).
+type VideoPackageConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// Host is the Video Service host; empty means the router address from system settings.
+	Host      string `yaml:"host"`
+	SRTPort   int    `yaml:"srt_port"`
+	TokenPort int    `yaml:"token_port"`
+	WHEPPort  int    `yaml:"whep_port"`
 }
 
 // AgentPackageConfig is the Linux cert paths and agent binary name written into the package.
@@ -368,6 +380,20 @@ func (c *Config) Validate(env string) error {
 		"connection_packages.gcs_connector.binary_filename_pattern",
 		c.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 	)
+	if c.ConnectionPackages.Video.Enabled {
+		for _, p := range []struct {
+			key  string
+			port int
+		}{
+			{"connection_packages.video.srt_port", c.ConnectionPackages.Video.SRTPort},
+			{"connection_packages.video.token_port", c.ConnectionPackages.Video.TokenPort},
+			{"connection_packages.video.whep_port", c.ConnectionPackages.Video.WHEPPort},
+		} {
+			if p.port < 1 || p.port > 65535 {
+				v.add("%s must be between 1 and 65535, got %d", p.key, p.port)
+			}
+		}
+	}
 
 	v.requireString("dm_links.package_serial.mode", c.DMLinks.PackageSerial.Mode)
 	v.requireString("dm_links.package_serial.device", c.DMLinks.PackageSerial.Device)

@@ -195,6 +195,13 @@ func Build(cfg *config.Config) (*Root, error) {
 				KeyFile:               cfg.ConnectionPackages.GCSConnector.KeyFile,
 				BinaryFilenamePattern: cfg.ConnectionPackages.GCSConnector.BinaryFilenamePattern,
 			},
+			Video: appconnection.VideoEndpoints{
+				Enabled:   cfg.ConnectionPackages.Video.Enabled,
+				Host:      cfg.ConnectionPackages.Video.Host,
+				SRTPort:   cfg.ConnectionPackages.Video.SRTPort,
+				TokenPort: cfg.ConnectionPackages.Video.TokenPort,
+				WHEPPort:  cfg.ConnectionPackages.Video.WHEPPort,
+			},
 		},
 	)
 	connectionSvc.SetPolicyPublisher(policySvc)

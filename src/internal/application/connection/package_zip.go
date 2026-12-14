@@ -9,15 +9,16 @@ import (
 )
 
 const (
-	folderDMLink        = "dm_link"
-	folderGCSController = "gcs_controller"
+	folderDMLink            = "dm_link"
+	folderGCSController     = "gcs_controller"
 	fileCA                  = "ca.pem"
 	fileClientCert          = "client.pem"
 	fileClientKey           = "client.key"
 	fileChecksumSHA256      = "checksum.sha256"
-	fileDMLinkInstallScript  = "install.sh"
-	fileGCSInstallScript     = "install.ps1"
-	fileGCSUninstallScript   = "uninstall.ps1"
+	fileDMLinkInstallScript = "install.sh"
+	fileGCSInstallScript    = "install.ps1"
+	fileGCSInstallLauncher  = "install.cmd"
+	fileReadme              = "README.txt"
 )
 
 type certBundle struct {
@@ -38,11 +39,19 @@ func (b packageBinaryFile) present() bool {
 	return strings.TrimSpace(b.filename) != "" && len(b.data) > 0 && strings.TrimSpace(b.checksum) != ""
 }
 
-func buildConnectionPackageZip(
-	dmLink, gcsController certBundle,
-	agentYAML, gcsConnectorYAML string,
-	agentBinary, gcsBinary packageBinaryFile,
-) ([]byte, error) {
+// packageContents is everything that goes into one connection package zip.
+// The video YAMLs are optional: empty means the package has no video config.
+type packageContents struct {
+	dmLink, gcsController           certBundle
+	agentYAML, gcsConnectorYAML     string
+	agentVideoYAML, gcsVideoYAML    string
+	agentBinary, gcsConnectorBinary packageBinaryFile
+}
+
+func buildConnectionPackageZip(c packageContents) ([]byte, error) {
+	dmLink, gcsController := c.dmLink, c.gcsController
+	agentYAML, gcsConnectorYAML := c.agentYAML, c.gcsConnectorYAML
+	agentBinary, gcsBinary := c.agentBinary, c.gcsConnectorBinary
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	fail := func(err error) ([]byte, error) {
@@ -115,14 +124,33 @@ func buildConnectionPackageZip(
 	if err := writeText(folderGCSController, fileConnectorYAML, gcsConnectorYAML); err != nil {
 		return fail(err)
 	}
-	if err := writeInstallAsset(folderDMLink, fileDMLinkInstallScript, dmLinkInstallScript, modeExec); err != nil {
-		return fail(err)
+	for _, optional := range []struct {
+		folder, name, content string
+	}{
+		{folderDMLink, fileAgentVideoYAML, c.agentVideoYAML},
+		{folderGCSController, fileConnectorVideoYAML, c.gcsVideoYAML},
+	} {
+		if optional.content == "" {
+			continue
+		}
+		if err := writeBytes(optional.folder, optional.name, []byte(optional.content)); err != nil {
+			return fail(err)
+		}
 	}
-	if err := writeInstallAsset(folderGCSController, fileGCSInstallScript, gcsInstallScript, modeFile); err != nil {
-		return fail(err)
-	}
-	if err := writeInstallAsset(folderGCSController, fileGCSUninstallScript, gcsUninstallScript, modeFile); err != nil {
-		return fail(err)
+	for _, asset := range []struct {
+		folder, name string
+		data         []byte
+		mode         fs.FileMode
+	}{
+		{folderDMLink, fileDMLinkInstallScript, dmLinkInstallScript, modeExec},
+		{folderDMLink, fileReadme, dmLinkReadme, modeFile},
+		{folderGCSController, fileGCSInstallScript, gcsInstallScript, modeFile},
+		{folderGCSController, fileGCSInstallLauncher, gcsInstallLauncher, modeFile},
+		{folderGCSController, fileReadme, gcsReadme, modeFile},
+	} {
+		if err := writeInstallAsset(asset.folder, asset.name, asset.data, asset.mode); err != nil {
+			return fail(err)
+		}
 	}
 	for _, entry := range []struct {
 		folder string

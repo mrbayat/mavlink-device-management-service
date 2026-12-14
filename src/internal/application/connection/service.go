@@ -28,8 +28,8 @@ type PolicyPublisher interface {
 
 // ListInput is one page of connections plus optional endpoint and presence filters.
 type ListInput struct {
-	DMLinkID        uuid.UUID                   // uuid.Nil = no filter
-	GCSControllerID uuid.UUID                   // uuid.Nil = no filter
+	DMLinkID        uuid.UUID                    // uuid.Nil = no filter
+	GCSControllerID uuid.UUID                    // uuid.Nil = no filter
 	PresenceStatus  domconnection.PresenceStatus // empty = no presence filter
 	Limit           int
 	Page            int
@@ -41,6 +41,7 @@ type Policy struct {
 	DownloadTokenTTL time.Duration
 	Agent            AgentPaths
 	GCSConnector     GCSConnectorPaths
+	Video            VideoEndpoints
 }
 
 // CASource loads decrypted system settings CA material.
@@ -225,14 +226,29 @@ func (s *Service) CreatePackage(ctx context.Context, actor, connectionID uuid.UU
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
 	}
-	zipBytes, err := buildConnectionPackageZip(
-		certBundle{caPEM: settings.CA.Certificate, clientPEM: dmLink.Certificate, clientKey: dmLink.PrivateKey},
-		certBundle{caPEM: settings.CA.Certificate, clientPEM: gcs.Certificate, clientKey: gcs.PrivateKey},
-		agentYAML,
-		connectorYAML,
-		s.optionalAgentBinary(ctx),
-		s.optionalGCSConnectorBinary(ctx),
-	)
+	var agentVideoYAML, connectorVideoYAML string
+	if s.policy.Video.Enabled {
+		agentVideoYAML, err = buildAgentVideoYAML(s.policy.Video, settings.RouterAddress, s.policy.Agent, dmLink.ID)
+		if err != nil {
+			return "", domain.ErrInvalidConnectionPackage
+		}
+		connectorVideoYAML, err = buildGCSConnectorVideoYAML(
+			s.policy.Video, settings.RouterAddress, s.policy.GCSConnector, dmLink.ID, gcs.IdentifierID,
+		)
+		if err != nil {
+			return "", domain.ErrInvalidConnectionPackage
+		}
+	}
+	zipBytes, err := buildConnectionPackageZip(packageContents{
+		dmLink:             certBundle{caPEM: settings.CA.Certificate, clientPEM: dmLink.Certificate, clientKey: dmLink.PrivateKey},
+		gcsController:      certBundle{caPEM: settings.CA.Certificate, clientPEM: gcs.Certificate, clientKey: gcs.PrivateKey},
+		agentYAML:          agentYAML,
+		gcsConnectorYAML:   connectorYAML,
+		agentVideoYAML:     agentVideoYAML,
+		gcsVideoYAML:       connectorVideoYAML,
+		agentBinary:        s.optionalAgentBinary(ctx),
+		gcsConnectorBinary: s.optionalGCSConnectorBinary(ctx),
+	})
 	if err != nil {
 		return "", domain.ErrInvalidConnectionPackage
 	}

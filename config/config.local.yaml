@@ -57,6 +57,14 @@ connection_packages:
     cert_file: client.pem
     key_file: client.key
     binary_filename_pattern: mavlink-device-gcs-connector-{version}
+  # Video Service endpoints written into video.yaml / connector-video.yaml.
+  # host empty = same host as the router (system settings).
+  video:
+    enabled: true
+    host: ""
+    srt_port: 8890
+    token_port: 8443
+    whep_port: 8889
 
 dm_links:
   package_serial:

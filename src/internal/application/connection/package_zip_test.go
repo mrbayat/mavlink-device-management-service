@@ -96,7 +96,11 @@ func mustBuildPackageZip(t *testing.T, agent, gcs packageBinaryFile) []byte {
 	t.Helper()
 	dm := certBundle{caPEM: "ca", clientPEM: "c", clientKey: "k"}
 	gcsCerts := certBundle{caPEM: "ca", clientPEM: "gc", clientKey: "gk"}
-	raw, err := buildConnectionPackageZip(dm, gcsCerts, "agent: true\n", "connector: true\n", agent, gcs)
+	raw, err := buildConnectionPackageZip(packageContents{
+		dmLink: dm, gcsController: gcsCerts,
+		agentYAML: "agent: true\n", gcsConnectorYAML: "connector: true\n",
+		agentBinary: agent, gcsConnectorBinary: gcs,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,33 +116,14 @@ func assertInstallScripts(t *testing.T, raw []byte) {
 	if _, ok := files[folderGCSController+"/"+fileDMLinkInstallScript]; ok {
 		t.Fatal("gcs_controller must not include install.sh")
 	}
+	if _, ok := files[folderGCSController+"/uninstall.ps1"]; ok {
+		t.Fatal("uninstall.ps1 was replaced by the installer's Remove action and must not be packaged")
+	}
 	assertInstallScript(t, files, folderDMLink+"/"+fileDMLinkInstallScript, "mavlink-device-agent", true)
-	assertDMLinkInstallSerialDetect(t, files)
+	assertInstallScript(t, files, folderDMLink+"/"+fileReadme, "install.sh", false)
 	assertInstallScript(t, files, folderGCSController+"/"+fileGCSInstallScript, "mavlink-device-gcs-connector", false)
-	assertInstallScript(t, files, folderGCSController+"/"+fileGCSUninstallScript, "mavlink-device-gcs-connector", false)
-}
-
-func assertDMLinkInstallSerialDetect(t *testing.T, files map[string]*zip.File) {
-	t.Helper()
-	path := folderDMLink + "/" + fileDMLinkInstallScript
-	f := files[path]
-	if f == nil {
-		t.Fatalf("missing %s", path)
-	}
-	body := readZipEntry(t, f)
-	for _, want := range []string{
-		"ttyACM",
-		"ttyUSB",
-		"serial configured",
-		"resolve_serial_and_rewrite_agent_yaml",
-		`resolve_serial_and_rewrite_agent_yaml "${CONFIG_PATH}"`,
-		"INSTALL_TMPDIR",
-		"cleanup_install_tmp",
-	} {
-		if !bytes.Contains(body, []byte(want)) {
-			t.Fatalf("%s missing serial-detect marker %q", path, want)
-		}
-	}
+	assertInstallScript(t, files, folderGCSController+"/"+fileGCSInstallLauncher, "install.ps1", false)
+	assertInstallScript(t, files, folderGCSController+"/"+fileReadme, "install.cmd", false)
 }
 
 func assertInstallScript(t *testing.T, files map[string]*zip.File, path, serviceMarker string, wantExec bool) {

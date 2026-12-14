@@ -326,6 +326,69 @@ func TestCreatePackage_StoresUnusedZip(t *testing.T) {
 	}
 }
 
+func TestCreatePackage_IncludesVideoConfigWhenEnabled(t *testing.T) {
+	t.Parallel()
+	refs := packageRefs(t)
+	policy := testPackagePolicy()
+	policy.Video = appconnection.VideoEndpoints{Enabled: true, SRTPort: 8890, TokenPort: 8443, WHEPPort: 8889}
+	connRepo, pkgRepo := &memConnections{}, &memPackages{}
+	svc := appconnection.NewService(connRepo, pkgRepo, &memSoftwarePackages{}, memDrones{refs}, memDMLinks{refs},
+		memGCSControllers{refs}, &memCASource{settings: refs.settings}, mustCipher(t), &memDownloadTokens{}, policy)
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreatePackage(context.Background(), testActor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := zipEntries(t, pkgRepo.rows[0].BinaryData)
+	agent, gcs := string(got["dm_link/video.yaml"]), string(got["gcs_controller/connector-video.yaml"])
+	path := "dm/" + testLink.String() + "/cam0"
+	for _, want := range []string{
+		"address: mavlink.router.local:8890\n",
+		"streamid: publish:" + path + "\n",
+		"token_url: https://mavlink.router.local:8443/v1/token\n",
+		"cert_file: /etc/mavlink-device-agent/certs/client.pem\n",
+	} {
+		if !strings.Contains(agent, want) {
+			t.Fatalf("dm_link/video.yaml missing %q:\n%s", want, agent)
+		}
+	}
+	for _, want := range []string{
+		"whep_base_url: https://mavlink.router.local:8889\n",
+		"path: " + path + "\n",
+		// Same certificate folder as connector.yaml for GCS identifier 1001.
+		`key_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\client.key` + "\n",
+	} {
+		if !strings.Contains(gcs, want) {
+			t.Fatalf("gcs_controller/connector-video.yaml missing %q:\n%s", want, gcs)
+		}
+	}
+	connector := string(got["gcs_controller/connector.yaml"])
+	if !strings.Contains(connector, `key_file: C:\ProgramData\mavlink-device-gcs-connector\1001\certs\client.key`) {
+		t.Fatalf("connector.yaml and connector-video.yaml must share certificate paths:\n%s", connector)
+	}
+}
+
+func TestCreatePackage_OmitsVideoConfigWhenDisabled(t *testing.T) {
+	t.Parallel()
+	connRepo, pkgRepo := &memConnections{}, &memPackages{}
+	svc := newPackageService(t, connRepo, pkgRepo, &memDownloadTokens{}, packageRefs(t))
+	created, err := svc.Create(context.Background(), testActor, "", testDrone.String(), testLink.String(), testGCS.String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreatePackage(context.Background(), testActor, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := zipEntries(t, pkgRepo.rows[0].BinaryData)
+	for _, name := range []string{"dm_link/video.yaml", "gcs_controller/connector-video.yaml"} {
+		if _, ok := got[name]; ok {
+			t.Fatalf("%s present although video is disabled", name)
+		}
+	}
+}
+
 func TestDownloadPackage_MissingToken(t *testing.T) {
 	t.Parallel()
 	svc := newPackageService(t, &memConnections{}, &memPackages{}, &memDownloadTokens{}, packageRefs(t))
@@ -674,8 +737,11 @@ func assertZipInstallScripts(t *testing.T, got map[string]string) {
 	if strings.TrimSpace(got["gcs_controller/install.ps1"]) == "" {
 		t.Fatal("missing or empty gcs_controller/install.ps1")
 	}
-	if strings.TrimSpace(got["gcs_controller/uninstall.ps1"]) == "" {
-		t.Fatal("missing or empty gcs_controller/uninstall.ps1")
+	if strings.TrimSpace(got["gcs_controller/install.cmd"]) == "" {
+		t.Fatal("missing or empty gcs_controller/install.cmd")
+	}
+	if _, ok := got["gcs_controller/uninstall.ps1"]; ok {
+		t.Fatal("gcs_controller must not include uninstall.ps1")
 	}
 	if _, ok := got["gcs_controller/install.sh"]; ok {
 		t.Fatal("gcs_controller must not include install.sh")
