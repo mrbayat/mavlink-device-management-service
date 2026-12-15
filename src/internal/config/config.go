@@ -122,6 +122,8 @@ type VideoPackageConfig struct {
 	WHEPPort  int    `yaml:"whep_port"`
 	// BitrateBPS is the encoder target bitrate on the Pi. 0 or absent means the default.
 	BitrateBPS int `yaml:"bitrate_bps"`
+	// AdaptiveBitrate lets the Pi lower the bitrate on a weak link (agent 0.2.4 and later).
+	AdaptiveBitrate bool `yaml:"adaptive_bitrate"`
 }
 
 // AgentPackageConfig is the Linux cert paths and agent binary name written into the package.

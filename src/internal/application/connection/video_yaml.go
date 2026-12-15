@@ -41,6 +41,10 @@ const (
 	VideoDefaultBitrateBPS = 2_000_000
 	VideoMinBitrateBPS     = 250_000
 	VideoMaxBitrateBPS     = 8_000_000
+
+	// With adaptive bitrate the agent moves between this floor and the target
+	// above, following the link. Agents older than 0.2.4 ignore both keys.
+	videoAdaptiveFloorBPS = 300_000
 )
 
 // VideoEndpoints says where the Video Service is reachable from devices.
@@ -54,6 +58,8 @@ type VideoEndpoints struct {
 	WHEPPort  int
 	// BitrateBPS is the encoder target on the Pi; 0 means VideoDefaultBitrateBPS.
 	BitrateBPS int
+	// AdaptiveBitrate lets the agent lower the bitrate on a weak link.
+	AdaptiveBitrate bool
 }
 
 func (v VideoEndpoints) bitrateBPS() (int, error) {
@@ -123,8 +129,10 @@ type agentVideoBody struct {
 		FPS    int    `yaml:"fps"`
 	} `yaml:"camera"`
 	Encoder struct {
-		BitrateBPS int `yaml:"bitrate_bps"`
-		GOP        int `yaml:"gop"`
+		BitrateBPS    int  `yaml:"bitrate_bps"`
+		GOP           int  `yaml:"gop"`
+		Adaptive      bool `yaml:"adaptive"`
+		MinBitrateBPS int  `yaml:"min_bitrate_bps,omitempty"`
 	} `yaml:"encoder"`
 	SRT struct {
 		Address         string `yaml:"address"`
@@ -163,6 +171,10 @@ func buildAgentVideoYAML(v VideoEndpoints, routerAddress string, paths AgentPath
 	b.Camera.Device = "auto"
 	b.Camera.Width, b.Camera.Height, b.Camera.FPS = videoCameraWidth, videoCameraHeight, videoCameraFPS
 	b.Encoder.BitrateBPS, b.Encoder.GOP = bitrate, videoGOP
+	if v.AdaptiveBitrate {
+		b.Encoder.Adaptive = true
+		b.Encoder.MinBitrateBPS = min(videoAdaptiveFloorBPS, bitrate)
+	}
 	b.SRT.Address = net.JoinHostPort(host, strconv.Itoa(v.SRTPort))
 	b.SRT.StreamID = "publish:" + videoStreamPath(dmLinkID)
 	b.SRT.LatencyMS = videoSRTLatencyMS

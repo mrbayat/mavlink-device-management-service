@@ -37,6 +37,7 @@ const wantAgentVideoYAML = `video:
     encoder:
         bitrate_bps: 2000000
         gop: 20
+        adaptive: false
     srt:
         address: mavlink.router.oracium.ir:8890
         streamid: publish:dm/01a241b2-5196-78ee-a02a-fb8fc5f77198/cam0
@@ -130,6 +131,27 @@ func TestBuildAgentVideoYAML_Bitrate(t *testing.T) {
 		}
 		if !strings.Contains(got, tc.want+"\n") {
 			t.Fatalf("bitrate %d: want %q in:\n%s", tc.configured, tc.want, got)
+		}
+	}
+}
+
+func TestBuildAgentVideoYAML_AdaptiveBitrate(t *testing.T) {
+	for _, tc := range []struct {
+		bitrate int
+		want    string
+	}{
+		{0, "bitrate_bps: 2000000\n        gop: 20\n        adaptive: true\n        min_bitrate_bps: 300000\n"},
+		// A target below the usual floor leaves nothing to adapt.
+		{VideoMinBitrateBPS, "bitrate_bps: 250000\n        gop: 20\n        adaptive: true\n        min_bitrate_bps: 250000\n"},
+	} {
+		ep := videoTestEP
+		ep.BitrateBPS, ep.AdaptiveBitrate = tc.bitrate, true
+		got, err := buildAgentVideoYAML(ep, "mavlink.router.oracium.ir", videoAgentP, videoTestLink)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Fatalf("bitrate %d: want %q in:\n%s", tc.bitrate, tc.want, got)
 		}
 	}
 }

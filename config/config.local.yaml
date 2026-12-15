@@ -68,6 +68,9 @@ connection_packages:
     # Encoder target on the Pi in bit/s (the encoder uses about 70 % of it).
     # 0 or absent = 2000000. Applies to packages created after a change.
     bitrate_bps: 2000000
+    # The Pi lowers the bitrate by itself when the link is weak and raises it
+    # again up to bitrate_bps. Needs agent 0.2.4 or later; older agents ignore it.
+    adaptive_bitrate: true
 
 dm_links:
   package_serial:
